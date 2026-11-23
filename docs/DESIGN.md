@@ -18,6 +18,7 @@ This document is a first proposal. The research behind it is in `docs/research/`
 | [interchange-formats.md](research/interchange-formats.md) | Which open formats to use, and whether to make our own |
 | [headless-tools-and-skills.md](research/headless-tools-and-skills.md) | Which tools run headless, and the default skill set |
 | [review-ui.md](research/review-ui.md) | The desktop UI, video playback, annotation and boards |
+| [version-control.md](research/version-control.md) | How to track versions of the source: snapshots, a change log, or both |
 
 ## 1. Goals
 
@@ -46,13 +47,13 @@ Non-goals for the first version:
   │ egui + wgpu  │  │   users, reviews, notes      │   │ licensed DCC │
   └──────────────┘  │ ► agent sessions (Agent SDK) │   │ tools, caches│
   ┌──────────────┐  │ ► git: repos and worktrees   │   └──────────────┘
-  │ web (later)  │◄─┼─► media store (by hash)      │   ┌──────────────┐
+  │ web (later)  │◄─┼─► asset store (by hash)      │   ┌──────────────┐
   └──────────────┘  │ ► render queue, license pool │◄─►│ worker ...   │
                     └──────────────────────────────┘   └──────────────┘
 ```
 
 - **`cograph --serve`** starts the server for a studio or a team. It holds the projects, the
-  threads, the user accounts, the media store and the render queue. It runs the agent
+  threads, the user accounts, the asset store and the render queue. It runs the agent
   sessions, as the covey daemon does.
 - **`cograph`** starts the client. The client connects to one or more servers. It shows the
   projects on the left, the threads of each project below the project, and the conversation
@@ -96,13 +97,15 @@ each message.
 
 | Term | Meaning |
 | --- | --- |
-| Project | One git repository and its media store |
+| Project | One git repository and its asset store |
 | Thread | One agent session on one branch in one worktree, for one task |
 | Board | An infinite canvas of frames: storyboards, style frames, references |
 | Shot | A short piece of animation with its own source and its own render |
 | Sequence | An ordered list of shots, with sound |
 | Edit | The full timeline: sequences, sound and titles |
-| Render | The media that one commit of a thread makes |
+| Version | A numbered save point of the source, like "Increment and Save" in After Effects |
+| Change | One recorded change to the source: who made it, why, and which files it read and wrote |
+| Render | The media that one version makes. A render is not under version control |
 | Review package | A render plus its proxy, contact sheet, waveform and manifest |
 | Note | A comment on a frame or a frame range, with an optional drawing |
 | Pass | One round of notes and the answer of the agent to them |
@@ -162,7 +165,7 @@ The rules of the format:
   `cograph fmt` writes this form, so two agents never make a diff from formatting alone.
 - Time is a rational number (frames over a rate), as in OTIO.
 - A binary asset (an image, a `.blend`, an EXR sequence, a WAV) is not in git. The source
-  refers to it by its content hash, and the media store holds it.
+  refers to it by its content hash, and the asset store holds it.
 - Each author can write a layer of overrides, as in USD. An explicit layer order decides which
   value wins. This removes many merge conflicts between people.
 - A git merge driver and `textconv` drivers make merges and diffs readable.
@@ -285,14 +288,52 @@ the skill folder. The default skills ship as a Claude Code plugin, as covey ship
   review.
 - Pin the version of each tool in the project. A skill refuses to run on a different version.
 
-## 8. The media store
+## 8. Version control and the asset store
 
-Renders, proxies and binary assets do not go into git. The server keeps them in a store by
-content hash (SHA-256), with metadata in SQLite. The client fetches a proxy with HTTP range
-requests. A project can move old full-resolution renders to cold storage and keep the proxies.
+Version control covers the **source** only: text source, scripts, and binary source assets
+such as textures, footage, audio, `.aep` and `.blend` files. It does not cover renders. A
+version is like a new save of an After Effects project. Two renders of one version can be
+different, for example from an effect with random values, and that is correct.
+See [version-control.md](research/version-control.md).
 
-Git LFS is an option for binary source assets that people edit in a GUI, such as a `.blend`
-or an `.aep`. Section 10 lists this as an open question.
+cograph uses three parts together:
+
+- **Git** holds the text source. Git is the source of truth for the state of the project.
+- **A change log** records how the source changed. Each `change` record names the person or
+  agent, the reason (often a note), the script that ran, the source files that it read and
+  wrote by hash, and the commits before and after. Each commit carries a
+  `Cograph-Change:` trailer that links it to its record. The server keeps the log in SQLite.
+  Records never change, so the logs of two branches merge as a plain union.
+- **An asset store** holds the binary source assets by content hash (SHA-256). The source
+  refers to an asset by its hash. The server speaks the Git LFS protocol over this store, so
+  that `git lfs` and LFS tools work with it. UDIM tiles and footage frames are a `sequence`
+  record: one list of hashes.
+
+The log does not replace git. Agent scripts do not commute: "scale all layers" and then "add a
+layer" gives a different result in the other order. So a merge uses the diff in git, and never
+a replay of the scripts. The log tells a reviewer why the source changed.
+
+Rules:
+
+- An agent runs an edit script through `cograph change`. The command hashes the source before
+  and after, runs the script, writes the record and adds the trailer. The automated reviewer
+  checks that each agent commit has a trailer.
+- A person brings a binary asset in with `cograph import`.
+- A binary file that no tool can merge, such as an `.aep` or a `.blend`, needs a lock before
+  an edit. The lock holds until the change merges into `main`, not only until a push.
+- `cograph version` tags a commit as a numbered version. A note points to a version and a frame
+  range.
+
+### Renders and review media
+
+A render carries the label of its version and its commit. It is not a tracked artifact. The
+server keeps the review package of a render (the proxy, the contact sheet and the waveform)
+as a cache, so that the client can play it with HTTP range requests. The project decides where
+full-resolution renders go and how long they stay.
+
+The review UI shows, for each version, the changes since the last approved version: who made
+each change, why, the script and the diff. It also shows the assets that changed, and a blame
+of each layer that links to the change records.
 
 ## 9. The plan
 
@@ -304,33 +345,37 @@ Each phase ends with something a person can use.
    runs threads for one user, as covey does.
 2. **Media proof of concept.** In the desktop client: open a ProRes proxy, play it with sound
    in sync, step frames, scrub, compare A/B. This is the largest risk, so do it early.
-3. **Render loop.** `cograph render`, one worker on the server machine, review packages, the
+3. **Source versions.** The asset store with the LFS protocol, the change log,
+   `cograph change`, `cograph import`, locks and `cograph version`.
+4. **Render loop.** `cograph render`, one worker on the server machine, review packages, the
    automated checks, and the render result as a message to the thread.
-4. **Notes.** Draw on frames, write notes, send them to the thread, and export them to ORI.
-5. **Users and `--serve`.** Accounts, roles, one queue of messages for each thread, and remote
+5. **Notes.** Draw on frames, write notes on a version, send them to the thread, and export
+   them to ORI. Show the changes since the last approved version.
+6. **Users and `--serve`.** Accounts, roles, one queue of messages for each thread, and remote
    workers with `cograph --worker`.
-6. **The core of the project format.** The canonical JSON rules, one file for each entity,
+7. **The core of the project format.** The canonical JSON rules, one file for each entity,
    rational time, `cograph fmt` and `cograph validate`.
-7. **Boards.** The board schema on the core format, the canvas in the client, passes and
+8. **Boards.** The board schema on the core format, the canvas in the client, passes and
    approval, and threads made from the frames of a board.
-8. **Exporters.** Lottie and OTIO first, then USD, DAWproject and the NLE formats.
-9. **Skills.** The default skill set, tier A first.
+9. **Exporters.** Lottie and OTIO first, then USD, DAWproject and the NLE formats.
+10. **Skills.** The default skill set, tier A first.
 
-After phase 1, phases 2 and 6 do not depend on each other, and different threads can do
-them at the same time. Phase 7 needs phase 6, because a board is a set of files in the
-project format. Phase 8 needs phase 6.
+After phase 1, phases 2, 3 and 7 do not depend on each other, and different threads can do
+them at the same time. Phase 4 needs phase 3, because a render carries a version label.
+Phase 5 needs phases 2 and 3. Phase 8 needs phase 7, because a board is a set of files in the
+project format. Phase 9 needs phase 7.
 
 ## 10. Open questions
 
 - **Accounts.** Which login do we use? A Tailscale identity per user, an identity provider,
   or local accounts on the server?
-- **Binary source in git.** Do we use Git LFS for `.blend` and `.aep` files, or only the media
-  store?
+- **Store growth.** Large `.blend` and `.aep` files make many versions. Measure the growth
+  before we add chunk deduplication (for example Xet), and set a retention rule per project.
 - **Licenses.** Who owns the license pool for each tool? Is it per server or per worker?
 - **Model review of media.** How good is a vision model at a review of a contact sheet against
   a board frame? Measure this before the reviewer agent depends on it.
 - **Many writers on one thread.** Covey never tested messages from many people to one agent
-  session. Test it before phase 5 depends on it.
+  session. Test it before phase 6 depends on it.
 - **Covey updates.** How do we take later fixes from covey? Do we merge them, or copy single
   changes by hand?
 - **Dates and prices.** Some 2026 facts in the research come from secondary sources, for
