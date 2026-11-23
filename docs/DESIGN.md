@@ -267,7 +267,7 @@ or an `.aep`. Section 10 lists this as an open question.
 Each phase ends with something a person can use.
 
 1. **Fork.** Copy the covey daemon, protocol, CLI, plugin and desktop crates into this
-   repository. Rename covey to cograph. Keep the covey MIT license notice. The result runs as
+   repository. Rename covey to cograph. The result runs as
    covey does, with one user.
 2. **Media proof of concept.** In the desktop client: open a ProRes proxy, play it with sound
    in sync, step frames, scrub, compare A/B. This is the largest risk, so do it early.
