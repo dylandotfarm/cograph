@@ -147,8 +147,9 @@ person merges. The cograph loop adds media to each step:
 6. Each note goes to the thread as a message, with the frame number and an image of the
    drawing on the frame. The agent answers with a new commit. This starts the next pass.
 
-An approval merges the branch of the thread into the main branch of the project. The rule
-from covey stays: no agent merges unless a person said so.
+An approval puts the branch of the thread into the merge queue of the project (see section
+8). The rule from covey stays: no agent merges unless a person said so. The approval of a
+person is that permission.
 
 ## 5. The project format
 
@@ -305,15 +306,15 @@ cograph uses three parts together:
   `Cograph-Change:` trailer that links it to its record. The server keeps the log in SQLite.
   Records never change, so the logs of two branches merge as a plain union.
 - **An asset manifest** in git lists each binary asset that the project uses: its path in the
-  worktree and its content hash (SHA-256). UDIM tiles and footage frames are one entry with a
-  list of hashes. The manifest is text, so it diffs and merges as text.
+  worktree, its content hash (SHA-256) and its kind (working or reference). UDIM tiles and
+  footage frames are one entry with a list of hashes. The manifest is text, so it diffs and
+  merges as text.
 - **A project asset store** on the server keeps one copy of each asset, by hash. It is a local
   cache of what the users supplied, not version control. The users keep their own masters in
   their own systems.
 
-The log does not replace git. Agent scripts do not commute: "scale all layers" and then "add a
-layer" gives a different result in the other order. So a merge uses the diff in git, and never
-a replay of the scripts. The log tells a reviewer why the source changed.
+The log does not replace git. Git holds the final state of each branch, and the log holds
+the intent of each change. The merge queue uses both (see "Approval and the merge queue").
 
 ### Binary assets
 
@@ -323,7 +324,18 @@ version of the background image; use it in shots 2 and 3". Then:
 
 1. cograph hashes the file and puts a copy in the project asset store.
 2. The thread writes the new hash into the asset manifest on its own branch.
-3. cograph puts the file into the worktree of that thread, as a link to the store.
+3. cograph puts the file into the worktree of that thread. How it does this depends on the kind
+   of the file.
+
+There are two kinds of binary asset:
+
+- **A working file** is a file that the thread changes and saves, for example an `.aep` or a
+  `.blend`. cograph copies it into the worktree. When the thread saves it, cograph hashes the
+  new file, puts it in the store, and writes the new hash into the manifest. Each save is thus
+  a new version, and the copy in the store never changes.
+- **A reference file** is a file that a working file uses but does not change, for example an
+  image that is a layer in an After Effects project. cograph links it into the worktree from
+  the store, read-only. It does not copy it.
 
 Each worktree thus has the files of the manifest on its branch. A new asset in one thread does
 not change the other threads. Another thread gets the asset only when it merges the branch
@@ -339,6 +351,46 @@ Rules:
   manifest entry and a change record with the person who supplied the file.
 - `cograph version` tags a commit as a numbered version. A note points to a version and a frame
   range.
+
+### Old asset versions
+
+An asset stays in the project store until a user removes it. cograph never removes an asset by
+itself. To remove assets, the user has three tools:
+
+- **Cleanup** in the control panel of the project. It lists the assets that no manifest on a
+  live branch uses, and removes the ones that the user selects.
+- **A slash command** (`/cleanup`) that does the same from a thread.
+- **A file explorer** of the project store. It shows each asset, its versions, its size and the
+  branches that use it. The user decides what to delete.
+
+### Approval and the merge queue
+
+An approval does not merge a branch directly. It puts the branch into the **merge queue** of
+the project. The queue takes one branch at a time, in the order of approval.
+
+For each branch, the queue starts a **merge thread**. The merge thread reads:
+
+- the final state of the worktree of the approved branch,
+- the change log of that branch, with the reason for each change,
+- the changes that reached `main` after the branch started.
+
+If git merges the branch with no conflict, the merge thread checks the result and merges it.
+Most merges are like this, because people seldom work on the same artifact at the same time.
+For example, one person works on the boards while another works on the After Effects project.
+
+If the branches conflict, the merge thread does not select one side. It applies the intent of
+both. Example: thread A scaled all layers, and thread B added a layer. A merge of the two
+states gives a new layer that is not scaled. The merge thread reads in the log that A wanted
+all layers scaled, and scales the new layer too.
+
+Rules:
+
+- The merge thread records its own `change` with the kind `merge`, and a reason that names the
+  changes that it combined.
+- If the merge thread cannot find one result that satisfies both requests, it stops. It asks
+  the people who approved the two branches, and the branch stays in the queue.
+- After a merge with a conflict, cograph renders the result. The automated checks and a person
+  review it as a new version before it is final.
 
 ### Renders and review media
 
@@ -365,8 +417,9 @@ Each phase ends with something a person can use.
    `cograph change`, `cograph import` and `cograph version`.
 4. **Render loop.** `cograph render`, one worker on the server machine, review packages, the
    automated checks, and the render result as a message to the thread.
-5. **Notes.** Draw on frames, write notes on a version, send them to the thread, and export
-   them to ORI. Show the changes since the last approved version.
+5. **Notes and approval.** Draw on frames, write notes on a version, send them to the thread,
+   and export them to ORI. Show the changes since the last approved version. Approval puts a
+   branch into the merge queue, and a merge thread merges it.
 6. **Users and `--serve`.** Accounts, roles, one queue of messages for each thread, and remote
    workers with `cograph --worker`.
 7. **The core of the project format.** The canonical JSON rules, one file for each entity,
@@ -385,10 +438,11 @@ project format. Phase 9 needs phase 7.
 
 - **Accounts.** Which login do we use? A Tailscale identity per user, an identity provider,
   or local accounts on the server?
-- **Store growth.** Each supplied version of an asset stays in the project store while a
-  manifest on a live branch uses it. Which rule removes the old versions, and when?
-- **Links into worktrees.** Hard links, reflinks or copies? A tool that writes into an asset
-  file in place must not change the copy in the store.
+- **Read-only links.** A reference file is a read-only link into the store. Some tools
+  (for example After Effects on a network drive) may not open a file through a link. Test each
+  tier B tool.
+- **Merge quality.** How often does a merge thread combine two intents correctly? Measure it on
+  real conflicts before a merge with a conflict goes to `main` with only the automated checks.
 - **Licenses.** Who owns the license pool for each tool? Is it per server or per worker?
 - **Model review of media.** How good is a vision model at a review of a contact sheet against
   a board frame? Measure this before the reviewer agent depends on it.
