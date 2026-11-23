@@ -164,8 +164,8 @@ The rules of the format:
 - Canonical JSON: a fixed key order, a fixed number format, and one keyframe on each line.
   `cograph fmt` writes this form, so two agents never make a diff from formatting alone.
 - Time is a rational number (frames over a rate), as in OTIO.
-- A binary asset (an image, a `.blend`, an EXR sequence, a WAV) is not in git. The source
-  refers to it by its content hash, and the asset store holds it.
+- A binary asset (an image, a `.blend`, an EXR sequence, a WAV) is not in git. The asset
+  manifest in git names it by its content hash (see section 8).
 - Each author can write a layer of overrides, as in USD. An explicit layer order decides which
   value wins. This removes many merge conflicts between people.
 - A git merge driver and `textconv` drivers make merges and diffs readable.
@@ -290,8 +290,8 @@ the skill folder. The default skills ship as a Claude Code plugin, as covey ship
 
 ## 8. Version control and the asset store
 
-Version control covers the **source** only: text source, scripts, and binary source assets
-such as textures, footage, audio, `.aep` and `.blend` files. It does not cover renders. A
+Version control covers the **text source** only: scene files, scripts and the asset manifest.
+It does not cover binary assets or renders. A
 version is like a new save of an After Effects project. Two renders of one version can be
 different, for example from an effect with random values, and that is correct.
 See [version-control.md](research/version-control.md).
@@ -304,23 +304,39 @@ cograph uses three parts together:
   wrote by hash, and the commits before and after. Each commit carries a
   `Cograph-Change:` trailer that links it to its record. The server keeps the log in SQLite.
   Records never change, so the logs of two branches merge as a plain union.
-- **An asset store** holds the binary source assets by content hash (SHA-256). The source
-  refers to an asset by its hash. The server speaks the Git LFS protocol over this store, so
-  that `git lfs` and LFS tools work with it. UDIM tiles and footage frames are a `sequence`
-  record: one list of hashes.
+- **An asset manifest** in git lists each binary asset that the project uses: its path in the
+  worktree and its content hash (SHA-256). UDIM tiles and footage frames are one entry with a
+  list of hashes. The manifest is text, so it diffs and merges as text.
+- **A project asset store** on the server keeps one copy of each asset, by hash. It is a local
+  cache of what the users supplied, not version control. The users keep their own masters in
+  their own systems.
 
 The log does not replace git. Agent scripts do not commute: "scale all layers" and then "add a
 layer" gives a different result in the other order. So a merge uses the diff in git, and never
 a replay of the scripts. The log tells a reviewer why the source changed.
+
+### Binary assets
+
+Users keep their binary assets (textures, footage, audio, `.aep` and `.blend` files) in their
+own systems. They give cograph a copy when a thread needs it. For example: "here is a new
+version of the background image; use it in shots 2 and 3". Then:
+
+1. cograph hashes the file and puts a copy in the project asset store.
+2. The thread writes the new hash into the asset manifest on its own branch.
+3. cograph puts the file into the worktree of that thread, as a link to the store.
+
+Each worktree thus has the files of the manifest on its branch. A new asset in one thread does
+not change the other threads. Another thread gets the asset only when it merges the branch
+that changed the manifest. If two branches change the hash of one path, the merge conflicts
+in the manifest, and a person selects one of the two versions.
 
 Rules:
 
 - An agent runs an edit script through `cograph change`. The command hashes the source before
   and after, runs the script, writes the record and adds the trailer. The automated reviewer
   checks that each agent commit has a trailer.
-- A person brings a binary asset in with `cograph import`.
-- A binary file that no tool can merge, such as an `.aep` or a `.blend`, needs a lock before
-  an edit. The lock holds until the change merges into `main`, not only until a push.
+- A person or an agent brings a binary asset in with `cograph import`. The command writes the
+  manifest entry and a change record with the person who supplied the file.
 - `cograph version` tags a commit as a numbered version. A note points to a version and a frame
   range.
 
@@ -345,8 +361,8 @@ Each phase ends with something a person can use.
    runs threads for one user, as covey does.
 2. **Media proof of concept.** In the desktop client: open a ProRes proxy, play it with sound
    in sync, step frames, scrub, compare A/B. This is the largest risk, so do it early.
-3. **Source versions.** The asset store with the LFS protocol, the change log,
-   `cograph change`, `cograph import`, locks and `cograph version`.
+3. **Source versions.** The asset manifest, the project asset store, the change log,
+   `cograph change`, `cograph import` and `cograph version`.
 4. **Render loop.** `cograph render`, one worker on the server machine, review packages, the
    automated checks, and the render result as a message to the thread.
 5. **Notes.** Draw on frames, write notes on a version, send them to the thread, and export
@@ -369,8 +385,10 @@ project format. Phase 9 needs phase 7.
 
 - **Accounts.** Which login do we use? A Tailscale identity per user, an identity provider,
   or local accounts on the server?
-- **Store growth.** Large `.blend` and `.aep` files make many versions. Measure the growth
-  before we add chunk deduplication (for example Xet), and set a retention rule per project.
+- **Store growth.** Each supplied version of an asset stays in the project store while a
+  manifest on a live branch uses it. Which rule removes the old versions, and when?
+- **Links into worktrees.** Hard links, reflinks or copies? A tool that writes into an asset
+  file in place must not change the copy in the store.
 - **Licenses.** Who owns the license pool for each tool? Is it per server or per worker?
 - **Model review of media.** How good is a vision model at a review of a contact sheet against
   a board frame? Measure this before the reviewer agent depends on it.

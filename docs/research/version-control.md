@@ -263,6 +263,8 @@ to the new hash.
 
 ## 7. Recommendation for cograph
 
+Note: `docs/DESIGN.md` section 8 changes this recommendation for binary assets. The owner decided that binary assets stay in the systems of the users. cograph keeps a local copy in a project asset store, and a manifest of hashes in git. The design does not use the Git LFS protocol or locks.
+
 ### 7.1 Two kinds of script
 
 - **An edit script** changes the source once. Example: an agent writes and runs
