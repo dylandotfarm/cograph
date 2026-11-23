@@ -74,8 +74,8 @@ Non-goals for the first version:
 | Machine resource probe (`resources.ts`) | Change | It becomes the worker probe for GPUs, tools and licenses |
 | Upload and file routes | Change | Renders are larger than the covey limits; media goes to a store by hash |
 | Tailscale `whois` auth, fleets, thread moves | Replace | Covey has one owner. cograph has users, roles and one server |
-| TUI | Remove at first | A terminal cannot play video (see section 6) |
-| Rust desktop client | Change | Keep `covey-client` and `covey-protocol`. Write a new app crate on egui with wgpu. Do not keep `covey-grid` (see section 6) |
+| TUI in the terminal | Remove | A terminal cannot play video. The desktop client keeps the look of a TUI (see section 6) |
+| Rust desktop client | Change | Keep `covey-client` and `covey-protocol`. Keep `covey-grid` for the TUI look. Write a new app crate on egui with wgpu, with pixel panes for media (see section 6) |
 
 [covey-architecture.md](research/covey-architecture.md) section 5 lists the files to copy
 first.
@@ -192,6 +192,25 @@ A terminal cannot do this work. Kitty graphics gives about 28 frames each second
 machine, less on SSH, and no sound. The mouse reports cells, not pixels. So cograph has a
 desktop client. See [review-ui.md](research/review-ui.md).
 
+### The look
+
+cograph has no TUI in a terminal, but the visual design of the desktop client is a TUI. The
+client draws a grid of monospace character cells in a window, with box-drawing lines, as
+covey's desktop client does. The sidebar, the conversation, the control panel, the file
+explorer and the queues are all cells.
+
+Media cannot be cells. A video, a frame with drawings, a waveform and a board need pixels,
+zoom and pan. So the grid gives each of them a **pixel pane**: a rectangle of cells that the
+media owns. Inside the pane, wgpu draws at the full resolution of the screen. The frame of the
+pane, its title, the timecode and the controls round it stay cells. `covey-grid` already has
+this idea: a rectangle of cells that a picture owns.
+
+Rules for the look:
+
+- Each pixel pane aligns to the cell grid. Its edges are cell edges.
+- Text in a pixel pane (a note, a label on a board) uses the font of the grid.
+- The mouse reports pixels in a pixel pane, and cells outside it.
+
 The recommended stack:
 
 - **egui on wgpu** for the UI. Covey's desktop client uses egui 0.32 with the default `glow`
@@ -231,9 +250,10 @@ with H.264 proxies.
   `covey-protocol` (the serde types).
 - **Copy parts of:** `covey-app`, for the connection to the daemon, the queue of events into
   the UI, and the HTTP client for media (`http.rs`).
-- **Do not keep:** `covey-grid` and the cell layout. The cell grid cannot hold a pixel canvas
-  with zoom, pan and vector shapes, and review and boards need all three. The new app uses
-  ordinary egui panels.
+- **Keep and extend:** `covey-grid` and the cell layout, for the TUI look. Extend its media
+  placements into pixel panes that draw with wgpu and take mouse input in pixels. A pixel
+  pane holds the canvas, the zoom, the pan and the vector shapes that review and boards
+  need.
 - **Do not keep:** the video code in `media.rs`. It runs the `ffmpeg` command at 480 pixels
   and 12 frames each second, with no sound and no seek.
 
