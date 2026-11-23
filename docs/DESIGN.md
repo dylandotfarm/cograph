@@ -74,7 +74,7 @@ Non-goals for the first version:
 | Machine resource probe (`resources.ts`) | Change | It becomes the worker probe for GPUs, tools and licenses |
 | Upload and file routes | Change | Renders are larger than the covey limits; media goes to a store by hash |
 | Tailscale `whois` auth, fleets, thread moves | Replace | Covey has one owner. cograph has users, roles and one server |
-| TUI in the terminal | Remove | A terminal cannot play video. The desktop client keeps the look of a TUI (see section 6) |
+| TUI in the terminal | Remove in option A, keep in option B | A terminal cannot play video. Option B keeps the TUI and opens media in a separate window (see section 6) |
 | Rust desktop client | Change | Keep `covey-client` and `covey-protocol`. Keep `covey-grid` for the TUI look. Write a new app crate on egui with wgpu, with pixel panes for media (see section 6) |
 
 [covey-architecture.md](research/covey-architecture.md) section 5 lists the files to copy
@@ -192,7 +192,10 @@ A terminal cannot do this work. Kitty graphics gives about 28 frames each second
 machine, less on SSH, and no sound. The mouse reports cells, not pixels. So cograph has a
 desktop client. See [review-ui.md](research/review-ui.md).
 
-### The look
+There are two options for the client. Both use the same media viewer, so phase 2 of the plan
+is the same for both.
+
+### Option A: one window with the look of a TUI
 
 cograph has no TUI in a terminal, but the visual design of the desktop client is a TUI. The
 client draws a grid of monospace character cells in a window, with box-drawing lines, as
@@ -210,6 +213,35 @@ Rules for the look:
 - Each pixel pane aligns to the cell grid. Its edges are cell edges.
 - Text in a pixel pane (a note, a label on a board) uses the font of the grid.
 - The mouse reports pixels in a pixel pane, and cells outside it.
+
+### Option B: a TUI in the terminal, with a window for media
+
+cograph forks the covey TUI and runs it in the terminal. The TUI shows the projects, the
+threads, the conversation, the queues and the control panel, as covey does. A row for a render
+or a board shows a thumbnail where the terminal can draw one.
+
+When the user clicks a video, a frame or a board, the TUI starts the **media viewer**: a
+borderless window with the same egui and wgpu code as the pixel panes of option A. The viewer
+connects to the same server, and it shows the media, the notes and the drawing tools. A note
+that the user writes in the viewer goes to the thread, and the TUI shows it at once.
+
+Rules for option B:
+
+- The TUI starts the viewer as a separate process, and gives it the server, the project, the
+  version and the frame. One viewer can hold several pieces of media in tabs.
+- The viewer has the look of the TUI: the same font, the same colors and the same box-drawing
+  frame.
+- The viewer opens on the screen of the machine that runs the TUI. If the TUI runs over SSH,
+  there is no local screen. Then the TUI prints a `cograph view` command that the user runs on
+  their own machine.
+
+| | Option A: one window | Option B: TUI and a viewer |
+| --- | --- | --- |
+| Where it runs | A desktop app | Any terminal, plus a window for media |
+| Code from covey | `covey-grid`, the desktop crates | The TUI (TypeScript) and the desktop crates |
+| Media and the conversation | Side by side in one window | In two windows, which the user arranges |
+| Over SSH | No | Yes, for all but the media |
+| Work for us | One client | Two clients that must agree on state |
 
 The recommended stack:
 
@@ -431,8 +463,9 @@ Each phase ends with something a person can use.
    section 5 into this repository, and rename covey to cograph. Do not copy the daemon
    whole. Split the parts of `engine.ts` that cograph needs into smaller modules. The result
    runs threads for one user, as covey does.
-2. **Media proof of concept.** In the desktop client: open a ProRes proxy, play it with sound
-   in sync, step frames, scrub, compare A/B. This is the largest risk, so do it early.
+2. **Media proof of concept.** Build the media viewer as a crate that both client options can
+   use: open a ProRes proxy, play it with sound in sync, step frames, scrub, compare A/B. This
+   is the largest risk, so do it early.
 3. **Source versions.** The asset manifest, the project asset store, the change log,
    `cograph change`, `cograph import` and `cograph version`.
 4. **Render loop.** `cograph render`, one worker on the server machine, review packages, the
@@ -461,6 +494,8 @@ project format. Phase 9 needs phase 7.
 - **Read-only links.** A reference file is a read-only link into the store. Some tools
   (for example After Effects on a network drive) may not open a file through a link. Test each
   tier B tool.
+- **Client option.** Option A or option B in section 6, or both? Decide after the media proof of
+  concept in phase 2, because both options use its viewer.
 - **Merge quality.** How often does a merge thread combine two intents correctly? Measure it on
   real conflicts before a merge with a conflict goes to `main` with only the automated checks.
 - **Licenses.** Who owns the license pool for each tool? Is it per server or per worker?
