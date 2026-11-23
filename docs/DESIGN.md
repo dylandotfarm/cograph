@@ -66,14 +66,15 @@ Non-goals for the first version:
 | Part of covey | In cograph | Why |
 | --- | --- | --- |
 | Protocol: JSON on one WebSocket, replay on reconnect | Keep | It works, and the Rust client already speaks it |
-| Agent sessions (`claude.ts`, `sessionStore.ts`, `auth.ts`) | Keep | Resume, approvals and token recovery are hard to write again |
+| Agent sessions (`claude.ts`, `sessionStore.ts`, `auth.ts`) | Keep, with small changes | Resume, approvals and token recovery are hard to write again |
+| Daemon engine (`engine.ts`) | Replace, with parts copied | It is one file of 4,400 lines for one user and GitHub pull requests. Copy its session, timer and approval logic into smaller modules |
 | Secrets, redaction, timers, skill plugin delivery | Keep | No change is necessary |
 | Pull request watch and automated reviewer | Change | The events are "render done" and "review note", not only CI results |
 | Machine resource probe (`resources.ts`) | Change | It becomes the worker probe for GPUs, tools and licenses |
 | Upload and file routes | Change | Renders are larger than the covey limits; media goes to a store by hash |
 | Tailscale `whois` auth, fleets, thread moves | Replace | Covey has one owner. cograph has users, roles and one server |
 | TUI | Remove at first | A terminal cannot play video (see section 6) |
-| Rust desktop client | Change | Keep the egui shell and the protocol crate; replace the media layer |
+| Rust desktop client | Change | Keep `covey-client` and `covey-protocol`. Write a new app crate on egui with wgpu. Do not keep `covey-grid` (see section 6) |
 
 [covey-architecture.md](research/covey-architecture.md) section 5 lists the files to copy
 first.
@@ -189,8 +190,9 @@ desktop client. See [review-ui.md](research/review-ui.md).
 
 The recommended stack:
 
-- **egui on wgpu** for the UI. Covey's desktop client already uses egui, so the shell, the
-  sidebar and the conversation pane come from the fork.
+- **egui on wgpu** for the UI. Covey's desktop client uses egui 0.32 with the default `glow`
+  renderer. cograph turns on the `wgpu` feature of eframe, because the video textures and
+  the compare shader need wgpu.
 - **FFmpeg in the process** (`rsmpeg` or `ffmpeg-next`) to decode video, and **cpal** to play
   sound. The sound clock drives the picture.
 - **Intra-only proxies** (ProRes Proxy, DNxHR LB or MJPEG) for review. Each frame decodes
@@ -200,6 +202,36 @@ The recommended stack:
 
 The fallback stack is Tauri with a web UI. Use it if the egui media layer fails the proof of
 concept in section 9.
+
+### Why not a browser client first
+
+The two research reports do not agree here. [covey-architecture.md](research/covey-architecture.md)
+section 4.3 recommends a browser client first. [review-ui.md](research/review-ui.md) recommends
+egui on wgpu. This design selects egui, for these reasons:
+
+- The browser `<video>` element does not step to an exact frame. `currentTime` seeks to the
+  nearest frame that the browser selects. Exact frames in a browser need WebCodecs and a
+  decoder written in JavaScript, which is the same work as FFmpeg in Rust.
+- Browsers do not play ProRes or DNxHR, and they do not read EXR. These are the usual review
+  and source formats in mograph.
+- Color management with OpenColorIO, and A/B compare at full resolution, need control of the
+  GPU pipeline.
+- A native client reads large local media files with no upload.
+
+The browser stays useful for a quick look from a phone. Covey's web client can do that later,
+with H.264 proxies.
+
+### What the fork keeps from the covey desktop client
+
+- **Keep:** `covey-client` (the WebSocket connection, reconnect and replay) and
+  `covey-protocol` (the serde types).
+- **Copy parts of:** `covey-app`, for the connection to the daemon, the queue of events into
+  the UI, and the HTTP client for media (`http.rs`).
+- **Do not keep:** `covey-grid` and the cell layout. The cell grid cannot hold a pixel canvas
+  with zoom, pan and vector shapes, and review and boards need all three. The new app uses
+  ordinary egui panels.
+- **Do not keep:** the video code in `media.rs`. It runs the `ffmpeg` command at 480 pixels
+  and 12 frames each second, with no sound and no seek.
 
 ### Notes and drawings
 
@@ -266,9 +298,10 @@ or an `.aep`. Section 10 lists this as an open question.
 
 Each phase ends with something a person can use.
 
-1. **Fork.** Copy the covey daemon, protocol, CLI, plugin and desktop crates into this
-   repository. Rename covey to cograph. The result runs as
-   covey does, with one user.
+1. **Fork.** Copy the files in [covey-architecture.md](research/covey-architecture.md)
+   section 5 into this repository, and rename covey to cograph. Do not copy the daemon
+   whole. Split the parts of `engine.ts` that cograph needs into smaller modules. The result
+   runs threads for one user, as covey does.
 2. **Media proof of concept.** In the desktop client: open a ProRes proxy, play it with sound
    in sync, step frames, scrub, compare A/B. This is the largest risk, so do it early.
 3. **Render loop.** `cograph render`, one worker on the server machine, review packages, the
@@ -276,14 +309,16 @@ Each phase ends with something a person can use.
 4. **Notes.** Draw on frames, write notes, send them to the thread, and export them to ORI.
 5. **Users and `--serve`.** Accounts, roles, one queue of messages for each thread, and remote
    workers with `cograph --worker`.
-6. **Boards.** The board format, the canvas in the client, passes and approval, and threads
-   made from the frames of a board.
-7. **The project format.** `cograph fmt`, `cograph validate`, and the Lottie and OTIO
-   exporters.
-8. **Skills.** The default skill set, tier A first.
+6. **The core of the project format.** The canonical JSON rules, one file for each entity,
+   rational time, `cograph fmt` and `cograph validate`.
+7. **Boards.** The board schema on the core format, the canvas in the client, passes and
+   approval, and threads made from the frames of a board.
+8. **Exporters.** Lottie and OTIO first, then USD, DAWproject and the NLE formats.
+9. **Skills.** The default skill set, tier A first.
 
-Phases 2, 6 and 7 do not depend on each other after phase 1. Different threads can do them
-at the same time.
+After phase 1, phases 2 and 6 do not depend on each other, and different threads can do
+them at the same time. Phase 7 needs phase 6, because a board is a set of files in the
+project format. Phase 8 needs phase 6.
 
 ## 10. Open questions
 
@@ -294,6 +329,8 @@ at the same time.
 - **Licenses.** Who owns the license pool for each tool? Is it per server or per worker?
 - **Model review of media.** How good is a vision model at a review of a contact sheet against
   a board frame? Measure this before the reviewer agent depends on it.
+- **Many writers on one thread.** Covey never tested messages from many people to one agent
+  session. Test it before phase 5 depends on it.
 - **Covey updates.** How do we take later fixes from covey? Do we merge them, or copy single
   changes by hand?
 - **Dates and prices.** Some 2026 facts in the research come from secondary sources, for

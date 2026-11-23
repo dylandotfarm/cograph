@@ -204,8 +204,8 @@ Cograph differs from covey in six ways:
 - Workspace: `desktop/Cargo.toml`, four crates, Rust 1.85, about 440 crates in
   `Cargo.lock`.
 - `covey-app` uses `eframe` 0.32 and `egui` 0.32 (immediate mode). Both `egui_glow` and
-  `egui-wgpu` (wgpu 25) are in the lock file, on `winit` 0.30. I did not check which renderer
-  `NativeOptions` in `covey-app/src/main.rs` picks.
+  `egui-wgpu` (wgpu 25) are in the lock file, on `winit` 0.30. `covey-app` uses eframe with
+  its default features, so the renderer is `glow`. The `wgpu` feature is not on.
 - `covey-grid` is a styled cell grid with "media placements": a rectangle of cells that a
   picture owns (`covey-grid/src/lib.rs`). `paint.rs` draws the grid with egui; `render.rs`
   draws the same grid to a PNG with `ab_glyph` for headless tests.
@@ -239,6 +239,9 @@ not.
   a frame is possible. But frame-accurate playback with audio sync needs a real decoder
   (for example GStreamer or libmpv bindings, or `ffmpeg` libraries). Covey's rule of "no
   native dependency" excludes those. This part is my assessment, not something covey tried.
+
+Note: `docs/DESIGN.md` section 6 does not follow this recommendation. It selects egui on
+wgpu, and it gives the reasons.
 
 Recommendation (opinion): build the first cograph client in the browser. `<video>` with
 `requestVideoFrameCallback`, a `<canvas>` overlay for annotations, and a board canvas cover
@@ -291,7 +294,6 @@ Rust, only if a native client follows:
 
 ## 6. Open questions
 
-- Which egui renderer the desktop app uses at run time (glow or wgpu). Not checked.
 - How `mobile/` and `firmware/` relate to the rest. Not read.
 - Whether the SDK session store handles many concurrent users who write to one thread. Covey
   never tested this, because it has one user.
