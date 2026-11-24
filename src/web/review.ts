@@ -553,8 +553,32 @@ export function mountReview(el: HTMLElement, opts: ReviewOptions = {}): () => vo
       render.info?.hasAudio ? h("button.small", { onclick: () => { muted = !muted; if (audio) audio.gain.gain.value = muted ? 0 : 1; paintTransport(); } }, muted ? "♪ muted" : "♪ sound") : h("span.dim", null, "no sound"),
       h("span.spacer"),
       h("a.small", { href: mediaUrl(`/api/renders/${render.id}/file/video.mp4?download=1`) }, "⇩ mp4"),
-      h("a.small", { href: mediaUrl(`/api/renders/${render.id}/file/contact.png`), target: "_blank" }, "contact sheet"));
+      h("a.small", { href: mediaUrl(`/api/renders/${render.id}/file/contact.png`), target: "_blank" }, "contact sheet"),
+      currentThread() ? h("button.small", { title: "put this frame, with the drawing in progress, in the space as an image", onclick: frameToSpace }, "⧉ frame to space") : null);
     paintFrameLabel();
+  }
+
+  /** Put the frame on screen, with the drawing in progress, in the space as an image: a drawover. */
+  async function frameToSpace() {
+    const t = currentThread();
+    const img = frames?.get(frame);
+    if (!t || !img) { toast("the frame is still loading", "error"); return; }
+    const c = document.createElement("canvas");
+    c.width = img.naturalWidth; c.height = img.naturalHeight;
+    const x = c.getContext("2d")!;
+    x.drawImage(img, 0, 0);
+    drawShapes(x, draft, c.width, c.height);
+    const blob: Blob | null = await new Promise((r) => c.toBlob(r, "image/png"));
+    if (!blob) return;
+    const label = String(render.target).startsWith("file:") ? render.target.slice(5).replace(/\.[^.]+$/, "") : `${render.draft ? "draft" : `v${render.version}`}-${render.target.replace(":", "-")}`;
+    const q = new URLSearchParams({ name: `${label}-frame-${frame}.png`, note: draft.length ? `drawover on frame ${frame}` : `frame ${frame}` });
+    const ok = await act(async () => {
+      const res = await fetch(`/api/threads/${t.id}/space/file?${q}`, { method: "POST", body: blob, headers: { "content-type": "application/octet-stream" } });
+      const j = await res.json();
+      if (!res.ok) throw new Error(j.error);
+      return j;
+    });
+    if (ok) { toast(`frame ${frame} is in the space`); draft = []; dirty = true; notePlaceholder(); }
   }
 
   function paintTools() {

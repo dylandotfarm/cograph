@@ -70,7 +70,7 @@ function header(t: any): HTMLElement {
 function composer(t: any): HTMLElement {
   if (state.me?.role === "reviewer") return h("div.composer.dim", null, "A reviewer draws and writes notes in the space; only an artist or an owner writes to the agent.");
   if (t.state === "merged" || t.state === "archived") return h("div.composer.dim", null, `The thread is ${t.state}.`);
-  const ta = h("textarea.input", { rows: 3, placeholder: `Write to the agent as ${state.me?.name}. Enter sends, shift+enter is a new line. Drop files here.` }) as HTMLTextAreaElement;
+  const ta = h("textarea.input", { rows: 3, placeholder: `Write to the agent as ${state.me?.name}. Enter sends, shift+enter is a new line. Drop or paste files here; they go into the space too.` }) as HTMLTextAreaElement;
   ta.value = drafts.get(t.id) ?? "";
   ta.addEventListener("input", () => drafts.set(t.id, ta.value));
   const files = h("div.files");
@@ -91,6 +91,15 @@ function composer(t: any): HTMLElement {
   };
   ta.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); }
+  });
+  // A pasted screenshot goes with the message, and into the space.
+  ta.addEventListener("paste", (e) => {
+    const files = Array.from(e.clipboardData?.files ?? []);
+    if (!files.length) return;
+    e.preventDefault();
+    const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
+    pending.push(...files.map((f, i) => (f.name && f.name !== "image.png" ? f : new File([f], `pasted-${stamp}${i ? `-${i}` : ""}.png`, { type: f.type }))));
+    showFiles();
   });
   const wrap = h("div.composer", null, files, ta, h("div.btns", null,
     h("button", { onclick: () => fileInput.click() }, "+ file"), fileInput,

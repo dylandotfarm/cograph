@@ -11,7 +11,7 @@ import { drawShapes, type Shape } from "../format/annotate.js";
 type Tool = "none" | "pen" | "arrow" | "box" | "ellipse" | "text";
 const COLORS = ["#ef4444", "#f59e0b", "#10b981", "#7c87ff", "#f5f5f5"];
 
-export function mountImage(el: HTMLElement, item: any): () => void {
+export function mountImage(el: HTMLElement, item: any, others: any[] = []): () => void {
   let disposed = false;
   let notes: any[] = [];
   let tool: Tool = "pen";
@@ -23,6 +23,11 @@ export function mountImage(el: HTMLElement, item: any): () => void {
   const img = new Image();
   img.onload = () => { dirty = true; };
   img.src = mediaUrl(`/api/space/${item.id}/file`);
+  // Another image of the space, to compare with: side by side, or a wipe.
+  let other: HTMLImageElement | null = null;
+  let otherItem: any = null;
+  let mode: "side" | "wipe" = "side";
+  let wipe = 0.5;
 
   const canvas = h("canvas.player") as HTMLCanvasElement;
   const ctx = canvas.getContext("2d")!;
@@ -34,11 +39,17 @@ export function mountImage(el: HTMLElement, item: any): () => void {
     h("div.review-left", null, stage, tools, form),
     h("div.review-right", null, box("notes", list, "notes-box")))));
 
+  function fitIn(x: number, y: number, W: number, H: number, iw: number, ih: number): DOMRect {
+    const k = Math.min(W / iw, H / ih);
+    return new DOMRect(x + (W - iw * k) / 2, y + (H - ih * k) / 2, iw * k, ih * k);
+  }
+
+  /** The rectangle of the image that takes drawings; in side by side, the left one. */
   function rect(): DOMRect {
     const W = canvas.width, H = canvas.height;
     const iw = img.naturalWidth || 16, ih = img.naturalHeight || 9;
-    const k = Math.min(W / iw, H / ih);
-    return new DOMRect((W - iw * k) / 2, (H - ih * k) / 2, iw * k, ih * k);
+    if (other && mode === "side") return fitIn(0, 0, W / 2 - 3, H, iw, ih);
+    return fitIn(0, 0, W, H, iw, ih);
   }
 
   function draw() {
@@ -50,6 +61,22 @@ export function mountImage(el: HTMLElement, item: any): () => void {
     if (!img.complete || !img.naturalWidth) return;
     const r = rect();
     ctx.drawImage(img, r.x, r.y, r.width, r.height);
+    if (other?.complete && other.naturalWidth) {
+      const dpr = window.devicePixelRatio || 1;
+      if (mode === "side") {
+        const b = fitIn(canvas.width / 2 + 3, 0, canvas.width / 2 - 3, canvas.height, other.naturalWidth, other.naturalHeight);
+        ctx.drawImage(other, b.x, b.y, b.width, b.height);
+      } else {
+        // The other image fills the same rectangle; the wipe shows it right of the line.
+        const x = r.x + r.width * wipe;
+        ctx.save();
+        ctx.beginPath(); ctx.rect(x, r.y, r.x + r.width - x, r.height); ctx.clip();
+        ctx.drawImage(other, r.x, r.y, r.width, r.height);
+        ctx.restore();
+        ctx.fillStyle = "#f5f5f5";
+        ctx.fillRect(x - dpr, r.y, 2 * dpr, r.height);
+      }
+    }
     for (const n of notes) {
       if (n.parent_id || (n.status === "resolved" && selected !== n.id)) continue;
       ctx.globalAlpha = selected && selected !== n.id ? 0.35 : 1;
@@ -66,8 +93,12 @@ export function mountImage(el: HTMLElement, item: any): () => void {
     const b = canvas.getBoundingClientRect(), dpr = window.devicePixelRatio || 1, r = rect();
     return [((e.clientX - b.left) * dpr - r.x) / r.width, ((e.clientY - b.top) * dpr - r.y) / r.height];
   };
+  let wiping = false;
   canvas.addEventListener("pointerdown", (e) => {
-    if (tool === "none") return;
+    if (tool === "none") {
+      if (other && mode === "wipe") { wiping = true; canvas.setPointerCapture(e.pointerId); wipe = Math.max(0, Math.min(1, norm(e)[0])); dirty = true; }
+      return;
+    }
     canvas.setPointerCapture(e.pointerId);
     const p = norm(e), w = 0.004;
     if (tool === "text") {
@@ -81,6 +112,7 @@ export function mountImage(el: HTMLElement, item: any): () => void {
     dirty = true;
   });
   canvas.addEventListener("pointermove", (e) => {
+    if (wiping) { wipe = Math.max(0, Math.min(1, norm(e)[0])); dirty = true; return; }
     if (!drawing) return;
     const p = norm(e);
     if (drawing.type === "pen") drawing.points.push(p);
@@ -89,6 +121,7 @@ export function mountImage(el: HTMLElement, item: any): () => void {
     dirty = true;
   });
   canvas.addEventListener("pointerup", () => {
+    wiping = false;
     if (!drawing) return;
     if (drawing.type === "box" || drawing.type === "ellipse") {
       if (drawing.w < 0) { drawing.x += drawing.w; drawing.w = -drawing.w; }
@@ -107,7 +140,24 @@ export function mountImage(el: HTMLElement, item: any): () => void {
       h("button.small", { onclick: () => { draft.pop(); dirty = true; paintForm(); } }, "undo"),
       h("button.small", { onclick: () => { draft = []; dirty = true; paintForm(); } }, "clear"),
       h("span.spacer"),
+      others.length ? h("select.input.small-select", { onchange: (e: Event) => setOther((e.target as HTMLSelectElement).value) },
+        h("option", { value: "" }, "compare with…"),
+        others.map((o) => h("option", { value: o.id, selected: otherItem?.id === o.id }, o.title))) : null,
+      other ? (["side", "wipe"] as const).map((m) => h(`button.small${mode === m ? ".on" : ""}`, { onclick: () => { mode = m; tool = m === "wipe" ? "none" : tool; dirty = true; paintTools(); } }, m)) : null,
       h("a.small", { href: mediaUrl(`/api/space/${item.id}/file?download=1`) }, "⇩ download"));
+  }
+
+  function setOther(id: string) {
+    otherItem = others.find((o) => o.id === id) ?? null;
+    other = null;
+    if (otherItem) {
+      other = new Image();
+      other.onload = () => { dirty = true; };
+      other.src = mediaUrl(`/api/space/${otherItem.id}/file`);
+      if (tool === "none" && mode === "side") tool = "pen";
+    }
+    dirty = true;
+    paintTools();
   }
 
   function paintForm() {

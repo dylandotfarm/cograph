@@ -86,17 +86,19 @@ export class Space {
   }
 
   /** Put a file of the asset store in the space. A video or a sound file gets a review package. */
-  addFile(threadId: string, hash: string, name: string, actor: Actor, extra: { title?: string; x?: number; y?: number; note?: string } = {}): Row {
+  addFile(threadId: string, hash: string, name: string, actor: Actor, extra: { title?: string; x?: number; y?: number; note?: string; sent?: boolean } = {}): Row {
     const t = this.app.thread(threadId);
     if (!this.app.store.has(hash)) throw new HttpError(404, "the file is not in the asset store");
     const mime = mimeOf(name);
     const cls = mediaClass(mime);
     let renderId: string | null = null;
     if (cls === "video" || cls === "audio") renderId = this.renders.ingest(t.project_id, t.id, hash, name, actor).id;
-    return this.add(threadId, {
+    const item = this.add(threadId, {
       kind: "media", title: extra.title ?? name, ref: hash, x: extra.x, y: extra.y,
       meta: { name: basename(name), mime, class: cls, size: this.app.store.sizeOf(hash), renderId, note: extra.note ?? null },
     }, actor);
+    if (extra.sent && !item.sent) this.markSent(threadId, [item.id]);
+    return { ...item, sent: item.sent || !!extra.sent };
   }
 
   /** Put a render in the space of its thread, once. */

@@ -15,6 +15,7 @@ import { mountImage } from "./image.js";
 import { renderShotFrame, renderTimelineFrame, sceneShot } from "../format/render.js";
 import { buildTarget } from "../format/timeline.js";
 import { parseTarget, type Project } from "../format/types.js";
+import { drawShapes } from "../format/annotate.js";
 
 function size(n: number): string {
   if (n < 1024) return `${n} B`;
@@ -51,7 +52,19 @@ export function mountSpace(el: HTMLElement): () => void {
   focusEl.hidden = true;
 
   const t = () => currentThread();
-  const applyView = () => { world.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.k})`; };
+  const viewKey = () => `cograph-space-view:${t()?.id ?? ""}`;
+  let saveTimer: number | null = null;
+  const applyView = () => {
+    world.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.k})`;
+    // Keep the pan and the zoom of each space, for the next visit.
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = window.setTimeout(() => localStorage.setItem(viewKey(), JSON.stringify(view)), 300);
+  };
+  try {
+    const saved = JSON.parse(localStorage.getItem(viewKey()) ?? "null");
+    if (saved && Number.isFinite(saved.k)) view = saved;
+  } catch { /* no saved view */ }
+  const hadView = !!localStorage.getItem(viewKey());
 
   // ------------------------------------------------------------ data
 
@@ -149,6 +162,17 @@ export function mountSpace(el: HTMLElement): () => void {
     }
   }
   fileInput.addEventListener("change", () => { uploadFiles(Array.from(fileInput.files ?? [])); fileInput.value = ""; });
+  // Paste a screenshot (or any file) from the clipboard into the space.
+  const onPaste = (e: ClipboardEvent) => {
+    const tag = (document.activeElement as HTMLElement)?.tagName;
+    if (focus || tag === "INPUT" || tag === "TEXTAREA") return;
+    const files = Array.from(e.clipboardData?.files ?? []);
+    if (!files.length) return;
+    e.preventDefault();
+    const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
+    uploadFiles(files.map((f, i) => (f.name && f.name !== "image.png" ? f : new File([f], `pasted-${stamp}${i ? `-${i}` : ""}.${(f.type.split("/")[1] || "png").replace("jpeg", "jpg")}`, { type: f.type }))));
+  };
+  document.addEventListener("paste", onPaste);
 
   // ------------------------------------------------------------ cards
 
@@ -168,7 +192,21 @@ export function mountSpace(el: HTMLElement): () => void {
         r.checks && it.kind === "render" ? h(`span.badge.right.${r.checks.status}`, null, `checks ${r.checks.status}`) : null,
         r.review && r.review !== "none" ? h(`span.badge.bottom.review-state.${r.review}`, null, r.review) : null);
     }
-    if (it.kind === "media" && it.meta.class === "image") return h("div.card-media", null, h("img", { src: mediaUrl(`/api/space/${it.id}/file`), loading: "lazy", draggable: "false" }));
+    if (it.kind === "media" && it.meta.class === "image") {
+      const shapes = notes.filter((n) => n.item_id === it.id && !n.parent_id && n.status !== "resolved").flatMap((n) => n.shapes);
+      const img = h("img", { src: mediaUrl(`/api/space/${it.id}/file`), loading: "lazy", draggable: "false" }) as HTMLImageElement;
+      const wrap = h("div.card-media", null, img);
+      if (shapes.length) {
+        // The drawings of the open notes, over the image.
+        const c = h("canvas.card-overlay") as HTMLCanvasElement;
+        img.addEventListener("load", () => {
+          c.width = img.naturalWidth; c.height = img.naturalHeight;
+          drawShapes(c.getContext("2d"), shapes, c.width, c.height);
+        });
+        wrap.append(c);
+      }
+      return wrap;
+    }
     if (it.kind === "media") return h("div.card-file", null, h("div.big", null, "▤"), h("div", null, it.meta.name), h("div.dim", null, size(it.meta.size ?? 0)),
       h("a.small", { href: mediaUrl(`/api/space/${it.id}/file?download=1`), onclick: (e: Event) => e.stopPropagation() }, "⇩ download"));
     if (it.kind === "board" || it.kind === "preview") {
@@ -324,7 +362,7 @@ export function mountSpace(el: HTMLElement): () => void {
     if (it.kind === "render" || (it.kind === "media" && it.render)) {
       unmount = mountReview(body, { renderId: it.render?.id ?? it.ref, itemId: it.id, fileItem: it.kind === "media" });
     } else if (it.kind === "media" && it.meta.class === "image") {
-      unmount = mountImage(body, it);
+      unmount = mountImage(body, it, items.filter((x) => x.kind === "media" && x.meta.class === "image" && x.id !== it.id));
     } else if (it.kind === "board") {
       state.boardId = it.ref;
       unmount = mountBoard(body, { itemId: it.id });
@@ -378,6 +416,6 @@ export function mountSpace(el: HTMLElement): () => void {
     }
   });
   applyView();
-  load().then(() => { if (items.length) fit(); if (state.renderId) focusRender(state.renderId); }).catch((e) => toast(String(e?.message ?? e), "error"));
-  return () => { disposed = true; focus?.unmount(); off(); document.removeEventListener("keydown", onKey); };
+  load().then(() => { if (items.length && !hadView) fit(); if (state.renderId) focusRender(state.renderId); }).catch((e) => toast(String(e?.message ?? e), "error"));
+  return () => { disposed = true; focus?.unmount(); off(); document.removeEventListener("keydown", onKey); document.removeEventListener("paste", onPaste); };
 }

@@ -308,3 +308,13 @@ test("a file that an agent or a person wrote cannot run a script on the cograph 
   // The agent may still remove its own card.
   await call("DELETE", `/api/space/${items[0].id}`, undefined, s.app.thread(t.id).token);
 });
+
+test("a file that went with a chat message is a card that is already sent", async () => {
+  const [p] = await call("GET", "/api/projects");
+  const t = await call("POST", `/api/projects/${p.id}/threads`, { title: "chat file", kind: "general" });
+  const { hash } = s.app.store.putBytes(new TextEncoder().encode("a reference"));
+  const card = s.space.addFile(t.id, hash, "notes.txt", { kind: "person", name: "dylan", role: "owner" }, { sent: true });
+  assert.equal(card.sent, true);
+  const items = await call("GET", `/api/threads/${t.id}/space`);
+  assert.equal(items.find((i: any) => i.id === card.id).sent, true, "it does not count as feedback that is not sent");
+});

@@ -311,6 +311,18 @@ export function startHttp(s: Services): Promise<Server> {
     if (saved.length) text += `\n\nFiles from ${c.actor.name} (in the thread file store; bring a file into the project with \`cograph import <file>\`):\n${saved.map((p) => `- ${p}`).join("\n")}`;
     if (!text) throw new HttpError(400, "the message is empty");
     app.sendToThread(t.id, text, c.actor, images);
+    // A file in the chat is also a card in the space, so the review keeps it. The message carried it, so it is sent.
+    for (const [i, rel] of saved.entries()) {
+      try {
+        const { hash, size } = await app.store.putFile(join(t.worktree, rel));
+        const name = basename(rel).replace(/^\d+-/, "");
+        if (!app.db.get("SELECT hash FROM assets WHERE hash = ?", hash)) app.db.insert("assets", { hash, size, name, mime: MIME[extname(name).toLowerCase()] ?? null, supplied_by: c.actor.name, created: now() });
+        app.db.run("INSERT OR IGNORE INTO project_assets (project_id, hash) VALUES (?, ?)", t.project_id, hash);
+        space.addFile(t.id, hash, name, c.actor, { sent: true, note: i === 0 && b.text ? String(b.text).slice(0, 200) : undefined });
+      } catch (e) {
+        console.error("space:", e);
+      }
+    }
     return { ok: true };
   });
   route("POST", "/api/threads/:t/interrupt", async (c) => { person(c.actor); await s.agents?.interrupt(c.params[0]); return { ok: true }; });
