@@ -184,6 +184,16 @@ test("roles: a reviewer writes notes but starts no threads", async () => {
   assert.equal(n.author, "rita");
 });
 
+test("an owner archives a project and brings it back; an artist cannot", async () => {
+  const [p] = await call("GET", "/api/projects");
+  const { token } = s.app.addUser("art", "artist");
+  await assert.rejects(call("POST", `/api/projects/${p.id}/archive`, { archived: true }, token), (e: any) => e.status === 403);
+  await call("POST", `/api/projects/${p.id}/archive`, { archived: true });
+  assert.equal((await call("GET", "/api/projects")).find((x: any) => x.id === p.id).archived, 1);
+  await call("POST", `/api/projects/${p.id}/archive`, { archived: false });
+  assert.equal((await call("GET", "/api/projects")).find((x: any) => x.id === p.id).archived, 0);
+});
+
 test("import puts a file in the store, the manifest and the worktree; cleanup removes only unused files", async () => {
   const [p] = await call("GET", "/api/projects");
   const t = await call("POST", `/api/projects/${p.id}/threads`, { title: "logo image", kind: "shot" });

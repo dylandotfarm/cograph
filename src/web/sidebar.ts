@@ -12,7 +12,7 @@ const STATE_GLYPH: Record<string, string> = { approved: "✓", merged: "⇢", ar
 
 let showNewProject = false;
 
-/** The rows that are open, kept for the next visit: a project id, "archived:<project id>", or "archived". */
+/** The rows that are open, kept for the next visit: a project id, "settled:<project id>", or "archived". */
 const open = new Set<string>(JSON.parse(localStorage.getItem("cograph-sidebar-open") ?? "[]"));
 function toggle(key: string, to = !open.has(key)) {
   if (to) open.add(key); else open.delete(key);
@@ -35,17 +35,17 @@ export function renderSidebar(el: HTMLElement) {
     if (unfolded && !threadsByProject.has(p.id) && p.id !== state.projectId) refreshThreads(p.id);
     const threads = p.id === state.projectId ? state.threads : threadsByProject.get(p.id) ?? [];
     const active = threads.filter((t) => t.state === "active" || t.state === "approved");
-    const closed = threads.filter((t) => t.state === "merged" || t.state === "archived");
-    const akey = `archived:${p.id}`;
+    const settled = threads.filter((t) => t.state === "merged" || t.state === "archived");
+    const skey = `settled:${p.id}`;
     return [
       h(`div.row.project${p.id === state.projectId && !state.threadId ? ".on" : ""}`, { onclick: () => { toggle(p.id, true); selectProject(p.id); rerender(); } },
         caret(p.id), h("span.name", null, p.name),
         canWork ? h("button.add", { title: "new thread", onclick: (e: Event) => { e.stopPropagation(); newThread(p.id); } }, "+") : null),
       unfolded ? [
         active.map((t) => threadRow(p.id, t)),
-        active.length === 0 && closed.length === 0 ? h("div.row.sub.dim", null, "no threads") : null,
-        closed.length ? h("div.row.sub.group", { onclick: () => { toggle(akey); rerender(); } }, caret(akey), h("span.name", null, "archived"), h("span.meta", null, String(closed.length))) : null,
-        closed.length && open.has(akey) ? closed.map((t) => threadRow(p.id, t, true)) : null,
+        active.length === 0 && settled.length === 0 ? h("div.row.sub.dim", null, "no threads") : null,
+        settled.length ? h("div.row.sub.group", { onclick: () => { toggle(skey); rerender(); } }, caret(skey), h("span.name", null, "settled"), h("span.meta", null, String(settled.length))) : null,
+        settled.length && open.has(skey) ? settled.map((t) => threadRow(p.id, t, true)) : null,
       ] : null,
     ];
   });

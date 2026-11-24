@@ -170,8 +170,10 @@ async function start() {
   layout();
   Object.assign(state, readHash());
   await refreshProjects();
-  if (!state.projectId && state.projects.length) state.projectId = state.projects[0].id;
-  if (state.projectId && !state.projects.some((p) => p.id === state.projectId)) state.projectId = state.projects[0]?.id ?? null;
+  // Open the first live project; an archived project opens only when a person picks it.
+  const first = (state.projects.find((p) => !p.archived) ?? state.projects[0])?.id ?? null;
+  if (!state.projectId) state.projectId = first;
+  if (state.projectId && !state.projects.some((p) => p.id === state.projectId)) state.projectId = first;
   if (state.projectId) {
     state.threads = await get(`/api/projects/${state.projectId}/threads`);
     threadsByProject.set(state.projectId, state.threads);
