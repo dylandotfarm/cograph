@@ -52,7 +52,7 @@ export function mountImage(el: HTMLElement, src: ImageSource): () => void {
   const stage = h("div.stage", null, canvas);
   const bar = h("div.tools");
   const chat = h("div.add-chat");
-  clear(el, h("div.review", null, h("div.review-main.single", null, h("div.review-left", null, stage, bar, chat))));
+  clear(el, h("div.review", null, h("div.review-main.single", null, h("div.review-left", null, bar, stage, chat))));
 
   function fitIn(x: number, y: number, W: number, H: number, iw: number, ih: number): DOMRect {
     const k = Math.min(W / iw, H / ih);
@@ -70,7 +70,7 @@ export function mountImage(el: HTMLElement, src: ImageSource): () => void {
     const dpr = window.devicePixelRatio || 1;
     const cw = Math.round(stage.clientWidth * dpr), ch = Math.round(stage.clientHeight * dpr);
     if (cw > 0 && (canvas.width !== cw || canvas.height !== ch)) { canvas.width = cw; canvas.height = ch; }
-    ctx.fillStyle = "#0a0a0a";
+    ctx.fillStyle = "#0e0c12";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     if (!img.complete || !img.naturalWidth) return;
     const r = rect();
@@ -85,7 +85,7 @@ export function mountImage(el: HTMLElement, src: ImageSource): () => void {
         ctx.beginPath(); ctx.rect(x, r.y, r.x + r.width - x, r.height); ctx.clip();
         ctx.drawImage(other, r.x, r.y, r.width, r.height);
         ctx.restore();
-        ctx.fillStyle = "#f5f5f5";
+        ctx.fillStyle = "#ece6da";
         ctx.fillRect(x - dpr, r.y, 2 * dpr, r.height);
       }
     }
@@ -147,8 +147,6 @@ export function mountImage(el: HTMLElement, src: ImageSource): () => void {
     const t = currentThread();
     const n = draw.draft.length;
     clear(chat,
-      h("span.dim", null, n ? `${n} shape${n > 1 ? "s" : ""} drawn` : "draw on it, or send the plain picture"),
-      h("span.spacer"),
       t ? h("button.primary", { title: "put the picture with the drawing into the chat; write your words there", onclick: async () => {
         const d = await act(() => post(`/api/projects/${state.projectId}/drawovers`, { ...src.base, threadId: t.id, shapes: draw.draft }));
         if (!d) return;

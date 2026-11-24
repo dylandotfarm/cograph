@@ -121,11 +121,10 @@ export function mountSpace(el: HTMLElement): () => void {
     if (!th) return;
 
     const closed = th.state === "merged" || th.state === "archived";
+    // A settled space has no tools, so it shows no bar until a card is open.
+    bar.hidden = !focus && closed;
     clear(bar,
-      focus
-        ? [h("button.small", { onclick: closeFocus, title: "back to the space (esc)" }, "◀ space"), h("span.ftitle", null, ` ${focus.item.title} `), h("span.dim", null, kindLabel(focus.item))]
-        : [h("span.stitle", null, "space"), h("span.dim", null, ` · ${items.length} item${items.length === 1 ? "" : "s"} · drop or paste files here; double-click a card to open it; → puts a card in the chat`)],
-      h("span.spacer"),
+      focus ? [h("button.small", { onclick: closeFocus, title: "back to the space (esc)" }, "◀ space"), h("span.ftitle", null, ` ${focus.item.title} `), h("span.dim", null, kindLabel(focus.item)), h("span.spacer")] : null,
       !focus && !closed ? [
         ink.bar,
         ink.draft.length ? h("button.primary.small", { title: "a drawing on one card becomes a drawover on that card; a drawing across the canvas goes as a snapshot", onclick: inkToChat }, "→ add to chat") : null,
@@ -193,7 +192,7 @@ export function mountSpace(el: HTMLElement): () => void {
 
   function poster(it: any): HTMLElement {
     const r = it.render;
-    if (it.kind === "text") return h("div.card-text", { style: { background: it.meta.color ?? "#3a3220" } }, it.meta.text);
+    if (it.kind === "text") return h("div.card-text", { style: { background: it.meta.color ?? "#35301a" } }, it.meta.text);
     if (it.kind === "render" || (it.kind === "media" && (it.meta.class === "video" || it.meta.class === "audio"))) {
       if (!r) return h("div.card-empty", null, "the render is gone");
       if (r.status !== "done") {
@@ -254,7 +253,7 @@ export function mountSpace(el: HTMLElement): () => void {
     const W = 480, H = Math.round((pf.height * W) / pf.width);
     c.width = W; c.height = H;
     const x = c.getContext("2d")!;
-    x.fillStyle = "#101010"; x.fillRect(0, 0, W, H);
+    x.fillStyle = "#110f16"; x.fillRect(0, 0, W, H);
     try {
       if (it.kind === "preview") {
         const target = parseTarget(it.ref);
@@ -263,7 +262,7 @@ export function mountSpace(el: HTMLElement): () => void {
         renderTimelineFrame(x, pf, b.timeline, Math.floor(b.timeline.duration / 2), canvasEnv(images), W / pf.width);
       } else {
         const board = source.boards[it.ref];
-        if (!board) { x.fillStyle = "#a3a3a3"; x.font = "16px monospace"; x.fillText(`no board "${it.ref}"`, 12, 30); return; }
+        if (!board) { x.fillStyle = "#aba4b5"; x.font = "16px monospace"; x.fillText(`no board "${it.ref}"`, 12, 30); return; }
         const frames = board.frames.map((f) => board.frameMap[f]).filter(Boolean).slice(0, 6);
         const cols = Math.min(3, frames.length), rows = Math.ceil(frames.length / cols);
         const cw = W / cols, chh = H / rows;
@@ -276,7 +275,7 @@ export function mountSpace(el: HTMLElement): () => void {
         });
       }
     } catch (e: any) {
-      x.fillStyle = "#f8b4b4"; x.font = "14px monospace"; x.fillText(String(e?.message ?? e).slice(0, 60), 10, 24);
+      x.fillStyle = "#f8a8b0"; x.font = "14px monospace"; x.fillText(String(e?.message ?? e).slice(0, 60), 10, 24);
     }
   }
 
@@ -440,19 +439,19 @@ export function mountSpace(el: HTMLElement): () => void {
     const c = document.createElement("canvas");
     c.width = Math.round(reg.width * scale); c.height = Math.round(reg.height * scale);
     const x = c.getContext("2d")!;
-    x.fillStyle = "#101010"; x.fillRect(0, 0, c.width, c.height);
+    x.fillStyle = "#110f16"; x.fillRect(0, 0, c.width, c.height);
     x.setTransform(scale, 0, 0, scale, -reg.x * scale, -reg.y * scale);
     for (const it of items) {
       const el = cardEls.get(it.id);
       if (!el) continue;
       const cr = new DOMRect(it.x, it.y, el.offsetWidth, el.offsetHeight);
       if (cr.right < reg.x || cr.x > reg.right || cr.bottom < reg.y || cr.y > reg.bottom) continue;
-      x.fillStyle = "#1b1b1b"; x.fillRect(cr.x, cr.y, cr.width, cr.height);
-      x.fillStyle = "#a3a3a3"; x.font = "14px monospace"; x.fillText(it.title, cr.x + 6, cr.y + 14);
+      x.fillStyle = "#1c1924"; x.fillRect(cr.x, cr.y, cr.width, cr.height);
+      x.fillStyle = "#aba4b5"; x.font = "14px monospace"; x.fillText(it.title, cr.x + 6, cr.y + 14);
       const pr = pictureRect(it);
       const pic = el.querySelector(".card-media img, .card-media canvas, .card-media video") as any;
       if (pr && pic) { try { x.drawImage(pic, pr.x, pr.y, pr.width, pr.height); } catch { /* not loaded */ } }
-      if (it.kind === "text") { x.fillStyle = "#f5f0e0"; x.fillText(String(it.meta.text).slice(0, 80), cr.x + 8, cr.y + 40); }
+      if (it.kind === "text") { x.fillStyle = "#ece6da"; x.fillText(String(it.meta.text).slice(0, 80), cr.x + 8, cr.y + 40); }
     }
     x.setTransform(1, 0, 0, 1, 0, 0);
     drawShapes(x, shapes, UNIT * scale, UNIT * scale, -reg.x * scale, -reg.y * scale);

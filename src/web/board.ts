@@ -16,7 +16,7 @@ import { addToChat } from "./thread.js";
 import type { Board, BoardFrame, Project } from "../format/types.js";
 
 type Tool = "none" | "pen" | "arrow" | "box" | "ellipse";
-const COLORS = ["#ef4444", "#f59e0b", "#10b981", "#7c87ff", "#f5f5f5"];
+const COLORS = ["#f15060", "#ffe800", "#82d8d5", "#ff48b0", "#ece6da"];
 
 export function mountBoard(el: HTMLElement, opts: { itemId?: string } = {}): () => void {
   let disposed = false;
@@ -113,8 +113,8 @@ export function mountBoard(el: HTMLElement, opts: { itemId?: string } = {}): () 
     } else if (fr.image && images.get(fr.image)?.complete) {
       x.drawImage(images.get(fr.image)!, 0, 0, c.width, c.height);
     } else {
-      x.fillStyle = "#1b1b1b"; x.fillRect(0, 0, c.width, c.height);
-      x.fillStyle = "#737373"; x.font = "16px monospace"; x.fillText("no scene", 12, 24);
+      x.fillStyle = "#1c1924"; x.fillRect(0, 0, c.width, c.height);
+      x.fillStyle = "#7d7690"; x.font = "16px monospace"; x.fillText("no scene", 12, 24);
     }
     thumbs.set(key, c);
     return c;
@@ -150,17 +150,17 @@ export function mountBoard(el: HTMLElement, opts: { itemId?: string } = {}): () 
     const cw = Math.round(stage.clientWidth * dpr), ch = Math.round(stage.clientHeight * dpr);
     if (cw > 0 && (canvas.width !== cw || canvas.height !== ch)) { canvas.width = cw; canvas.height = ch; }
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = "#101010";
+    ctx.fillStyle = "#110f16";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     // A dot grid.
     const step = 80 * view.k * dpr;
     if (step > 12) {
-      ctx.fillStyle = "#262626";
+      ctx.fillStyle = "#2a2633";
       const ox = (view.x * dpr) % step, oy = (view.y * dpr) % step;
       for (let x = ox; x < canvas.width; x += step) for (let y = oy; y < canvas.height; y += step) ctx.fillRect(x, y, 2, 2);
     }
     if (!board) {
-      ctx.fillStyle = "#a3a3a3"; ctx.font = `${14 * dpr}px monospace`;
+      ctx.fillStyle = "#aba4b5"; ctx.font = `${14 * dpr}px monospace`;
       ctx.fillText("This source has no board. Start a board thread to make one.", 20 * dpr, 40 * dpr);
       return;
     }
@@ -172,8 +172,8 @@ export function mountBoard(el: HTMLElement, opts: { itemId?: string } = {}): () 
       if (it?.type !== "arrow") continue;
       const a = center(it.from), b = center(it.to);
       if (!a || !b) continue;
-      ctx.strokeStyle = it.color ?? "#7c87ff";
-      ctx.fillStyle = it.color ?? "#7c87ff";
+      ctx.strokeStyle = it.color ?? "#ff48b0";
+      ctx.fillStyle = it.color ?? "#ff48b0";
       ctx.lineWidth = 3 / view.k;
       ctx.setLineDash([12 / view.k, 8 / view.k]);
       ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
@@ -188,8 +188,8 @@ export function mountBoard(el: HTMLElement, opts: { itemId?: string } = {}): () 
       if (it.label) {
         ctx.font = "22px 'DejaVu Sans Mono', monospace";
         const w = ctx.measureText(it.label).width;
-        ctx.fillStyle = "#101010"; ctx.fillRect(mx - w / 2 - 6, my + 18, w + 12, 30);
-        ctx.fillStyle = "#a3a3a3"; ctx.fillText(it.label, mx - w / 2, my + 40);
+        ctx.fillStyle = "#110f16"; ctx.fillRect(mx - w / 2 - 6, my + 18, w + 12, 30);
+        ctx.fillStyle = "#aba4b5"; ctx.fillText(it.label, mx - w / 2, my + 40);
       }
     }
     // The frames, in story order, with a number.
@@ -202,22 +202,22 @@ export function mountBoard(el: HTMLElement, opts: { itemId?: string } = {}): () 
       const frameNotes = notes.filter((n) => n.board_frame === fid && !n.parent_id);
       const open = frameNotes.filter((n) => n.status === "open" || n.status === "sent").length;
       ctx.lineWidth = (selected === fid ? 3 : 1) / view.k;
-      ctx.strokeStyle = selected === fid ? "#7c87ff" : open ? "#f59e0b" : "#333";
+      ctx.strokeStyle = selected === fid ? "#ff48b0" : open ? "#ffe800" : "#3a3547";
       ctx.strokeRect(r.x, r.y, r.w, r.h);
       for (const n of frameNotes) {
         if (n.status === "resolved" && selected !== fid) continue;
         drawShapes(ctx, n.shapes, r.w, r.h, r.x, r.y);
       }
       if (selected === fid) drawShapes(ctx, ink.shapes(), r.w, r.h, r.x, r.y);
-      ctx.fillStyle = "#f5f5f5";
+      ctx.fillStyle = "#ece6da";
       ctx.font = "bold 24px 'DejaVu Sans Mono', monospace";
       ctx.fillText(`${fr.title ?? `${i + 1}. ${fid}`}`, r.x, r.y - 14);
       if (open) {
-        ctx.fillStyle = "#f59e0b";
+        ctx.fillStyle = "#ffe800";
         ctx.font = "20px 'DejaVu Sans Mono', monospace";
         ctx.fillText(`✎ ${open}`, r.x + r.w - 60, r.y - 14);
       }
-      ctx.fillStyle = "#a3a3a3";
+      ctx.fillStyle = "#aba4b5";
       ctx.font = "18px 'DejaVu Sans', sans-serif";
       const lines = wrap([fr.description, fr.motion ? `Motion: ${fr.motion}` : "", fr.sound ? `Sound: ${fr.sound}` : "", fr.duration ? `${fr.duration} frames` : ""].filter(Boolean).join("\n"), r.w, ctx.font);
       lines.slice(0, 8).forEach((l, li) => ctx.fillText(l, r.x, r.y + r.h + 28 + li * 24));
@@ -228,15 +228,15 @@ export function mountBoard(el: HTMLElement, opts: { itemId?: string } = {}): () 
       if (!it || it.type === "arrow") continue;
       if (it.type === "sticky") {
         const w = it.w ?? 300, hh = it.h ?? 160;
-        ctx.fillStyle = it.color ?? "#f59e0b";
+        ctx.fillStyle = it.color ?? "#ffe800";
         ctx.globalAlpha = 0.9;
         ctx.fillRect(it.x, it.y, w, hh);
         ctx.globalAlpha = 1;
-        ctx.fillStyle = "#121212";
+        ctx.fillStyle = "#14121a";
         ctx.font = "22px 'DejaVu Sans', sans-serif";
         wrap(it.text, w - 24, ctx.font).forEach((l, li) => ctx.fillText(l, it.x + 12, it.y + 34 + li * 28));
       } else {
-        ctx.fillStyle = it.color ?? "#f5f5f5";
+        ctx.fillStyle = it.color ?? "#ece6da";
         ctx.font = `${it.size ?? 32}px 'DejaVu Sans', sans-serif`;
         wrap(it.text, it.w ?? 2000, ctx.font).forEach((l, li) => ctx.fillText(l, it.x, it.y + li * (it.size ?? 32) * 1.25));
       }

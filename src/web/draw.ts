@@ -22,7 +22,7 @@ const TOOLS: { id: Tool; label: string; key: string }[] = [
   { id: "eraser", label: "⌫ eraser", key: "e" },
 ];
 
-export const COLORS = ["#ef4444", "#f59e0b", "#10b981", "#7c87ff", "#f5f5f5"];
+export const COLORS = ["#f15060", "#ffe800", "#82d8d5", "#ff48b0", "#ece6da"];
 
 export class Drawing {
   tool: Tool;
@@ -79,7 +79,7 @@ export class Drawing {
         return true;
       }
       case "pen": this.current = { type: "pen", points: [p], color: this.color, width: w }; break;
-      case "highlight": this.current = { type: "highlight", points: [p], color: this.color === "#f5f5f5" ? "#fde047" : this.color, width: 0.03 }; break;
+      case "highlight": this.current = { type: "highlight", points: [p], color: this.color === "#ece6da" ? "#ffe800" : this.color, width: 0.03 }; break;
       case "arrow": this.current = { type: "arrow", from: p, to: p, color: this.color, width: w }; break;
       case "box": case "ellipse": this.current = { type: this.tool, x: p[0], y: p[1], w: 0, h: 0, color: this.color, width: w }; break;
     }

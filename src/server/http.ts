@@ -5,7 +5,7 @@ import { createServer, type IncomingMessage, type ServerResponse, type Server } 
 import { createReadStream, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, createWriteStream } from "node:fs";
 import { basename, extname, join, normalize, relative, resolve, sep } from "node:path";
 import { spawn } from "node:child_process";
-import { tmpdir } from "node:os";
+import { tmpdir, hostname } from "node:os";
 import { randomUUID } from "node:crypto";
 import { WebSocketServer, type WebSocket } from "ws";
 import type { App, Actor, ThreadKind, Display } from "./app.js";
@@ -187,7 +187,7 @@ export function startHttp(s: Services): Promise<Server> {
 
   // ------------------------------------------------------------ users
 
-  route("GET", "/api/me", (c) => ({ ...c.actor, server: { agents: app.config.agents, autoReview: app.config.autoReview, version: "0.1.0" } }));
+  route("GET", "/api/me", (c) => ({ ...c.actor, server: { agents: app.config.agents, autoReview: app.config.autoReview, version: "0.1.0", host: hostname() } }));
   route("GET", "/api/users", (c) => { person(c.actor); return app.users(); });
   route("POST", "/api/users", async (c) => {
     need(c.actor, "owner"); person(c.actor);
@@ -207,6 +207,12 @@ export function startHttp(s: Services): Promise<Server> {
     const b = await json(c);
     if (!b.name || typeof b.name !== "string") throw new HttpError(400, "a project needs a name");
     return app.createProject(b.name.slice(0, 80), b.template === "demo" ? "demo" : "empty", c.actor);
+  });
+  route("POST", "/api/projects/:p/archive", async (c) => {
+    person(c.actor); need(c.actor, "owner");
+    const b = await json(c);
+    app.archiveProject(c.params[0], b.archived !== false);
+    return { ok: true };
   });
   route("DELETE", "/api/projects/:p", async (c) => { person(c.actor); need(c.actor, "owner"); await app.deleteProject(c.params[0]); return { ok: true }; });
   route("GET", "/api/projects/:p", (c) => {

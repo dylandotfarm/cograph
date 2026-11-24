@@ -1,6 +1,6 @@
 # Research: the colors of cograph
 
-*Date of research: 2026-11-24. Status: the brand uses Riso Proof (see [Decision](#decision)). The UI colors are not changed yet.*
+*Date of research: 2026-11-24. Status: the brand and the web UI use Riso Proof (see [Decision](#decision)).*
 
 This report answers three questions:
 
@@ -20,7 +20,19 @@ On 2026-11-24, the user chose **Riso Proof** (direction 3 below) for the brand: 
 
 The brand colors are ground `#14121A`, paper `#ECE6DA`, pink `#FF48B0`, yellow `#FFE800`, mint `#82D8D5` and track `#4A4558`. The wordmark uses DejaVu Sans Bold, and the tagline uses DejaVu Sans Mono.
 
-The hero GIF in the README now uses Riso Proof. The UI in `web/style.css` and the other files in [Other places with hard-coded colors](#other-places-with-hard-coded-colors) still use the old colors. A later change will move them.
+The hero GIF in the README and the web UI now use Riso Proof. The UI maps the inks to these roles:
+
+| Role | Value |
+| --- | --- |
+| Accent, and a thread that works | pink `#FF48B0` |
+| Success | mint `#82D8D5` |
+| Warning, and code | yellow `#FFE800` |
+| Danger | riso bright red `#F15060` |
+| Information | riso cornflower `#62A8E5` |
+| Background, and the faint lines | ground `#14121A`, track `#4A4558` |
+| Text | paper `#ECE6DA` |
+
+The drawing colors in `src/web/` are bright red, yellow, mint, pink and paper. The server, the node renderer and the demo templates in [Other places with hard-coded colors](#other-places-with-hard-coded-colors) still use the old colors. A later change will move them.
 
 ## Recommendation (from the research, before the decision)
 

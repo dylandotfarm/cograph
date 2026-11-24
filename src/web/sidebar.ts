@@ -1,44 +1,113 @@
 /**
- * The sidebar: the projects, and the threads of the open project.
+ * The sidebar: a tree of the projects and their threads, and the machines
+ * that serve and render them.
  */
 import { h, clear, box, act, ago } from "./dom.js";
-import { post } from "./api.js";
-import { state, refreshProjects, currentProject } from "./state.js";
-import { selectProject, selectThread, selectPane, rerender, PROJECT_PANES } from "./main.js";
+import { get, post } from "./api.js";
+import { state, refreshProjects, refreshThreads, threadsByProject } from "./state.js";
+import { selectProject, selectThread, rerender } from "./main.js";
 
 const GLYPH: Record<string, string> = { running: "◐", idle: "○", error: "✕", starting: "◌" };
 const STATE_GLYPH: Record<string, string> = { approved: "✓", merged: "⇢", archived: "·", active: "" };
 
 let showNewProject = false;
-let showClosed = false;
+
+/** The rows that are open, kept for the next visit: a project id, "archived:<project id>", or "archived". */
+const open = new Set<string>(JSON.parse(localStorage.getItem("cograph-sidebar-open") ?? "[]"));
+function toggle(key: string, to = !open.has(key)) {
+  if (to) open.add(key); else open.delete(key);
+  localStorage.setItem("cograph-sidebar-open", JSON.stringify([...open]));
+}
+
+/** Open the row of a project, so that its threads show. */
+export function openProject(id: string) {
+  toggle(id, true);
+}
 
 export function renderSidebar(el: HTMLElement) {
   const canWork = state.me?.role !== "reviewer";
+  const live = state.projects.filter((p) => !p.archived);
+  const archived = state.projects.filter((p) => p.archived);
+  const caret = (key: string) => h("span.glyph.caret", { onclick: (e: Event) => { e.stopPropagation(); toggle(key); rerender(); } }, open.has(key) ? "▾" : "▸");
+
+  const tree = live.map((p) => {
+    const unfolded = open.has(p.id);
+    if (unfolded && !threadsByProject.has(p.id) && p.id !== state.projectId) refreshThreads(p.id);
+    const threads = p.id === state.projectId ? state.threads : threadsByProject.get(p.id) ?? [];
+    const active = threads.filter((t) => t.state === "active" || t.state === "approved");
+    const closed = threads.filter((t) => t.state === "merged" || t.state === "archived");
+    const akey = `archived:${p.id}`;
+    return [
+      h(`div.row.project${p.id === state.projectId && !state.threadId ? ".on" : ""}`, { onclick: () => { toggle(p.id, true); selectProject(p.id); rerender(); } },
+        caret(p.id), h("span.name", null, p.name),
+        canWork ? h("button.add", { title: "new thread", onclick: (e: Event) => { e.stopPropagation(); newThread(p.id); } }, "+") : null),
+      unfolded ? [
+        active.map((t) => threadRow(p.id, t)),
+        active.length === 0 && closed.length === 0 ? h("div.row.sub.dim", null, "no threads") : null,
+        closed.length ? h("div.row.sub.group", { onclick: () => { toggle(akey); rerender(); } }, caret(akey), h("span.name", null, "archived"), h("span.meta", null, String(closed.length))) : null,
+        closed.length && open.has(akey) ? closed.map((t) => threadRow(p.id, t, true)) : null,
+      ] : null,
+    ];
+  });
+
+  const archivedGroup = archived.length ? [
+    h("div.row.group", { onclick: () => { toggle("archived"); rerender(); } }, caret("archived"), h("span.name", null, "archived"), h("span.meta", null, String(archived.length))),
+    open.has("archived") ? archived.map((p) => h(`div.row.sub.project${p.id === state.projectId ? ".on" : ""}`, { onclick: () => selectProject(p.id) },
+      h("span.glyph", null, " "), h("span.name", null, p.name))) : null,
+  ] : null;
+
   const projects = box("projects", [
-    state.projects.map((p) => h(`div.row.project${p.id === state.projectId ? ".on" : ""}`, { onclick: () => selectProject(p.id) },
-      h("span.glyph", null, p.id === state.projectId ? "▸" : " "), h("span.name", null, p.name))),
+    tree,
     state.projects.length === 0 ? h("div.dim", null, "no projects yet") : null,
+    archivedGroup,
     canWork ? (showNewProject ? newProjectForm() : h("button.link", { onclick: () => { showNewProject = true; rerender(); } }, "+ new project")) : null,
   ], "projects");
 
-  const p = currentProject();
-  const projectViews = p ? h("div.pviews", null, PROJECT_PANES.map((v) => h(`button.link${state.pane === v.id ? ".on" : ""}`, { onclick: () => selectPane(v.id) }, v.label))) : null;
-  const open = state.threads.filter((t) => t.state === "active" || t.state === "approved");
-  const closed = state.threads.filter((t) => t.state === "merged" || t.state === "archived");
-  const row = (t: any) => h(`div.row.thread${t.id === state.threadId ? ".on" : ""}.st-${t.status}`, { onclick: () => selectThread(t.id), title: `${t.branch} · ${t.state}` },
+  clear(el, h("div.sidebar-tree", null, projects), machinesBox());
+}
+
+function threadRow(projectId: string, t: any, deep = false): HTMLElement {
+  return h(`div.row.thread.sub${deep ? ".deep" : ""}${t.id === state.threadId ? ".on" : ""}.st-${t.status}`, {
+    onclick: async () => { if (projectId !== state.projectId) selectProject(projectId); await selectThread(t.id); },
+    title: `${t.branch} · ${t.state}`,
+  },
     h("span.glyph", null, t.status === "running" ? h("span.spin", null, "◐") : GLYPH[t.status] ?? "○"),
     h("span.name", null, t.title),
     h("span.meta", null, `${STATE_GLYPH[t.state] ?? ""}${t.kind === "general" ? "" : `${t.kind} `}${ago(t.updated)}`));
-  const threads = p ? box("threads", [
-    open.map(row),
-    open.length === 0 ? h("div.dim", null, "no open threads") : null,
-    closed.length ? h("button.link", { onclick: () => { showClosed = !showClosed; rerender(); } }, `${showClosed ? "▾" : "▸"} ${closed.length} settled`) : null,
-    showClosed ? closed.map(row) : null,
-    canWork ? h("button.link", { onclick: newThread }, "+ new thread") : null,
-  ], "threads") : null;
-  const views = p ? box(`project · ${p.name}`, projectViews, "views") : null;
-  clear(el, projects, views, threads);
 }
+
+// ------------------------------------------------------------ machines
+
+/** The remote render workers, read again each half minute. The server itself is always the first machine. */
+let workers: any[] = [];
+let workersAt = 0;
+const machinesEl = h("div");
+
+function machinesBox(): HTMLElement {
+  if (Date.now() - workersAt > 30_000) {
+    workersAt = Date.now();
+    get("/api/workers").then((w) => { workers = w; paintMachines(); }).catch(() => {});
+  }
+  paintMachines();
+  return box("machines", machinesEl, "machines");
+}
+
+function paintMachines() {
+  const row = (name: string, status: string, ok: boolean, title = "") =>
+    h("div.row.machine", { title }, h(`span.glyph.${ok ? "ok" : "off"}`, null, ok ? "●" : "○"), h("span.name", null, name), h("span.meta", null, status));
+  clear(machinesEl,
+    row(state.me?.server.host ?? "server", state.connected ? "server · online" : "server · offline", state.connected, "the server: it runs the agents, and renders when no worker does"),
+    workers.map((w) => {
+      // An idle worker asks for a job every 3 seconds, so a worker not seen for a minute is gone or busy with a long render.
+      const fresh = Date.now() - new Date(w.last_seen).getTime() < 60_000;
+      return row(w.name.replace(/^worker:/, ""), fresh ? "worker · online" : `worker · seen ${ago(w.last_seen)} ago`, fresh,
+        `${w.info?.cpus ?? "?"} CPUs · ${w.info?.platform ?? "?"}`);
+    }));
+}
+
+setInterval(() => { if (state.me) { workersAt = 0; machinesBox(); } }, 30_000);
+
+// ------------------------------------------------------------ new things
 
 function newProjectForm(): HTMLElement {
   const name = h("input.input", { placeholder: "project name" }) as HTMLInputElement;
@@ -49,6 +118,7 @@ function newProjectForm(): HTMLElement {
     if (!p) return;
     showNewProject = false;
     await refreshProjects();
+    toggle(p.id, true);
     selectProject(p.id);
   };
   name.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
@@ -57,9 +127,11 @@ function newProjectForm(): HTMLElement {
 }
 
 /** A new thread starts empty, as in covey. The first message names it. */
-async function newThread() {
-  const t = await act(() => post(`/api/projects/${state.projectId}/threads`, { kind: "general" }));
+async function newThread(projectId: string) {
+  const t = await act(() => post(`/api/projects/${projectId}/threads`, { kind: "general" }));
   if (!t) return;
+  toggle(projectId, true);
+  if (projectId !== state.projectId) selectProject(projectId);
   state.threads.push(t);
   await selectThread(t.id);
   (document.querySelector(".composer textarea") as HTMLTextAreaElement | null)?.focus();
