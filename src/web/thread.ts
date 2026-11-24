@@ -2,7 +2,7 @@
  * The conversation of a thread: the messages of people and the agent, tool
  * calls, renders, reviews and changes, and the composer.
  */
-import { h, clear, act, md, toast } from "./dom.js";
+import { h, clear, act, md, toast, namePasted } from "./dom.js";
 import { post, fileToBase64, mediaUrl } from "./api.js";
 import { state, currentThread, emitLocal } from "./state.js";
 import { openRender, selectThread } from "./main.js";
@@ -157,8 +157,7 @@ function composer(t: any): HTMLElement {
     const files = Array.from(e.clipboardData?.files ?? []);
     if (!files.length) return;
     e.preventDefault();
-    const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
-    pending.push(...files.map((f, i) => (f.name && f.name !== "image.png" ? f : new File([f], `pasted-${stamp}${i ? `-${i}` : ""}.png`, { type: f.type }))));
+    pending.push(...namePasted(files));
     showFiles();
   });
   const wrap = h("div.composer", null, files, ta, h("div.btns", null,
