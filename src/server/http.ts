@@ -301,8 +301,14 @@ export function startHttp(s: Services): Promise<Server> {
   });
   route("POST", "/api/threads/:t/messages", async (c) => {
     person(c.actor); need(c.actor, "owner", "artist");
-    const t = app.thread(c.params[0]);
+    let t = app.thread(c.params[0]);
+    inProject(app, c.actor, t.project_id);
     const b = await json(c);
+    // A message to a settled thread revives it.
+    if (t.state === "merged" || t.state === "archived") {
+      if (!app.onThreadMessage) throw new HttpError(503, "agents are off on this server");
+      t = await app.reviveThread(t.id, c.actor);
+    }
     const images: { path: string; mime: string }[] = [];
     const saved: string[] = [];
     for (const f of (b.files ?? []) as { name: string; data: string }[]) {

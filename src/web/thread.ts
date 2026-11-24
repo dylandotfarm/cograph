@@ -42,6 +42,11 @@ const itemEls = new Map<string, HTMLElement>();
 let pending: File[] = [];
 const drafts = new Map<string, string>();
 
+/** Paint the conversation again from the start, for example when its items arrive. */
+export function resetThreadView() {
+  shownThread = null;
+}
+
 export function renderThread(el: HTMLElement, item?: any) {
   const t = currentThread();
   if (!t) {
@@ -105,8 +110,10 @@ function header(t: any): HTMLElement {
 
 function composer(t: any): HTMLElement {
   if (state.me?.role === "reviewer") return h("div.composer.dim", null, "A reviewer draws and writes notes in the space; only an artist or an owner writes to the agent.");
-  if (t.state === "merged" || t.state === "archived") return h("div.composer.dim", null, `The thread is ${stateLabel(t.state)}.`);
-  const ta = h("textarea.input", { rows: 3, placeholder: `Write to the agent as ${state.me?.name}. Enter sends, shift+enter is a new line. Drop or paste files here. Drawings from the space wait here until you send.` }) as HTMLTextAreaElement;
+  const closed = t.state === "merged" || t.state === "archived";
+  const ta = h("textarea.input", { rows: 3, placeholder: closed
+    ? `The thread is ${stateLabel(t.state)}. A message revives it: the agent goes on from where it stopped.`
+    : `Write to the agent as ${state.me?.name}. Enter sends, shift+enter is a new line. Drop or paste files here. Drawings from the space wait here until you send.` }) as HTMLTextAreaElement;
   ta.value = drafts.get(t.id) ?? "";
   ta.addEventListener("input", () => drafts.set(t.id, ta.value));
   const files = h("div.files");

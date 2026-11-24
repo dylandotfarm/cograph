@@ -9,7 +9,7 @@ import { setToken, get, getToken } from "./api.js";
 import { h, clear, act } from "./dom.js";
 import { state, connect, refreshProjects, refreshThreads, onEvent, writeHash, readHash, currentThread, emitLocal, type Pane } from "./state.js";
 import { renderSidebar } from "./sidebar.js";
-import { renderThread, stateLabel } from "./thread.js";
+import { renderThread, stateLabel, resetThreadView } from "./thread.js";
 import { mountSpace } from "./space.js";
 import { mountPreview } from "./preview.js";
 import { mountChanges, mountAssets, mountMerge, mountTeam, mountExport } from "./panels.js";
@@ -66,7 +66,10 @@ export async function selectThread(id: string | null) {
   state.pane = id ? "space" : "main";
   rerender();
   if (id) {
-    state.items = await get(`/api/threads/${id}/items`);
+    const items = await get(`/api/threads/${id}/items`);
+    if (state.threadId !== id) return;
+    state.items = items;
+    resetThreadView();
     renderThread(threadEl);
   }
 }

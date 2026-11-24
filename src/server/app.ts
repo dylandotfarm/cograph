@@ -289,6 +289,26 @@ export class App {
     return this.db.all("SELECT * FROM items WHERE thread_id = ? AND seq > ? ORDER BY seq", threadId, after).map((r) => ({ ...r, data: JSON.parse(r.data) }));
   }
 
+  /**
+   * Bring a settled or archived thread back to work: it is active again on
+   * its branch. The worktree comes back if it was removed.
+   */
+  async reviveThread(id: string, actor: Actor): Promise<Row> {
+    const t = this.thread(id);
+    if (t.state !== "merged" && t.state !== "archived") return t;
+    const p = this.project(t.project_id);
+    if (!existsSync(t.worktree)) {
+      await git(p.repo, ["worktree", "prune"]);
+      await gitOk(p.repo, ["worktree", "add", "-q", t.worktree, t.branch]);
+      mkdirSync(join(t.worktree, ".cograph"), { recursive: true });
+      writeFileSync(join(t.worktree, ".cograph", ".gitignore"), "*\n");
+      materialize(t.worktree, this.store);
+    }
+    this.updateThread(id, { state: "active" });
+    this.addItem(id, "event", actor.name, { text: `${actor.name} revived the thread`, event: "revived" });
+    return this.thread(id);
+  }
+
   /** Send a message to the agent of a thread. */
   /**
    * Send a message to the agent of a thread. `display` is what the chat shows

@@ -363,3 +363,21 @@ test("a new thread starts with no title, and a drawover describes its shapes and
   assert.equal(cj.on.kind, "contact-sheet");
   assert.deepEqual(cj.shapes[0].frames, [0]);
 });
+
+test("a settled thread keeps its history and comes back with its worktree", async () => {
+  const [p] = await call("GET", "/api/projects");
+  const t = await call("POST", `/api/projects/${p.id}/threads`, { title: "revive" });
+  editJson(join(t.worktree, "shots/logo/layers/word.json"), (j) => { j.props.fill = "#00ff00"; });
+  await agentCli(t, ["change", "-m", "Green word"]);
+  await call("POST", `/api/threads/${t.id}/settle`, {});
+  for (let i = 0; i < 40 && (await call("GET", `/api/threads/${t.id}`)).state !== "merged"; i++) await new Promise((x) => setTimeout(x, 100));
+  await call("POST", `/api/threads/${t.id}/archive`);
+  assert.equal(existsSync(t.worktree), false);
+  const before = await call("GET", `/api/threads/${t.id}/items`);
+  assert.ok(before.length >= 2, "the history stays");
+  const back = await s.app.reviveThread(t.id, { kind: "person", name: "dylan", role: "owner" });
+  assert.equal(back.state, "active");
+  assert.ok(existsSync(join(t.worktree, "shots/logo/layers/word.json")), "the worktree is back on the branch");
+  const after = await call("GET", `/api/threads/${t.id}/items`);
+  assert.equal(after.length, before.length + 1);
+});
