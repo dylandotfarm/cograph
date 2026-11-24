@@ -184,6 +184,13 @@ export class App {
     return row;
   }
 
+  /** Archive a project, or bring it back. An archived project keeps its threads and its files. */
+  archiveProject(id: string, archived: boolean): void {
+    this.project(id);
+    this.db.run("UPDATE projects SET archived = ? WHERE id = ?", archived ? 1 : 0, id);
+    this.hub.emit({ type: "project", projectId: id });
+  }
+
   async deleteProject(id: string): Promise<void> {
     const threads = this.db.all("SELECT id FROM threads WHERE project_id = ?", id);
     for (const t of threads) await this.onThreadStop?.(t.id);

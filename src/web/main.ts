@@ -7,9 +7,10 @@
  */
 import { setToken, get, getToken } from "./api.js";
 import { h, clear, act } from "./dom.js";
-import { state, connect, refreshProjects, refreshThreads, onEvent, writeHash, readHash, currentThread, emitLocal, type Pane } from "./state.js";
-import { renderSidebar } from "./sidebar.js";
-import { renderThread, stateLabel, resetThreadView } from "./thread.js";
+import { post } from "./api.js";
+import { state, connect, refreshProjects, refreshThreads, threadsByProject, onEvent, writeHash, readHash, currentThread, currentProject, emitLocal, type Pane } from "./state.js";
+import { renderSidebar, openProject } from "./sidebar.js";
+import { renderThread, resetThreadView } from "./thread.js";
 import { mountSpace } from "./space.js";
 import { mountPreview } from "./preview.js";
 import { mountChanges, mountAssets, mountMerge, mountTeam, mountExport } from "./panels.js";
@@ -54,7 +55,7 @@ export function selectProject(id: string | null) {
   state.items = [];
   state.renderId = null;
   state.boardId = null;
-  state.threads = [];
+  state.threads = (id && threadsByProject.get(id)) || [];
   state.pane = "main";
   refreshThreads();
   rerender();
@@ -86,14 +87,19 @@ export function openRender(renderId: string) {
   emitLocal({ type: "focus-render", renderId });
 }
 
+/** The views of the right column: the space of the open thread, then the views of the project. */
 function renderPaneHead() {
-  const t = currentThread();
-  const inSpace = state.pane === "space" && t;
-  paneHead.hidden = !!inSpace;
+  const p = currentProject();
+  paneHead.hidden = !p;
+  if (!p) return;
+  const tab = (id: Pane, label: string) => h(`button.link${state.pane === id ? ".on" : ""}`, { onclick: () => selectPane(id) }, label);
   clear(paneHead,
-    inSpace ? h("span.dim", null, `space of "${t!.title}"`) : h("span.dim", null, `project · ${PROJECT_PANES.find((p) => p.id === state.pane)?.label ?? ""}`),
+    h("div.pviews", null, currentThread() ? tab("space", "space") : null, PROJECT_PANES.map((v) => tab(v.id, v.label))),
     h("span.spacer"),
-    !inSpace && t ? h("button.small", { onclick: () => selectPane("space") }, `◀ back to the space of "${t.title}"`) : null);
+    state.me?.role === "owner" ? h("button.link.dim", {
+      title: p.archived ? "show the project in the list again" : "move the project to the archived projects; it keeps its threads and its files",
+      onclick: () => act(() => post(`/api/projects/${p.id}/archive`, { archived: !p.archived })),
+    }, p.archived ? "unarchive project" : "archive project") : null);
 }
 
 function renderPane() {
@@ -113,13 +119,9 @@ function renderPane() {
 }
 
 function renderStatus() {
-  const t = currentThread();
   clear(statusEl,
     h(`span.conn.${state.connected ? "ok" : "bad"}`, null, state.connected ? "● connected" : "○ offline"),
-    h("span", null, `${state.me?.name ?? ""} (${state.me?.role ?? ""})`),
-    t ? h("span.dim", null, `│ ${t.branch} │ ${stateLabel(t.state)} │ ${t.status}`) : null,
-    h("span.keys", null, "space: drop files · double-click opens · esc back │ player: space play · ←/→ step · i/o loop · [ ] notes"),
-  );
+    h("span", null, `${state.me?.name ?? ""} (${state.me?.role ?? ""})`));
 }
 
 export function rerender() {
@@ -168,9 +170,15 @@ async function start() {
   layout();
   Object.assign(state, readHash());
   await refreshProjects();
-  if (!state.projectId && state.projects.length) state.projectId = state.projects[0].id;
-  if (state.projectId && !state.projects.some((p) => p.id === state.projectId)) state.projectId = state.projects[0]?.id ?? null;
-  if (state.projectId) state.threads = await get(`/api/projects/${state.projectId}/threads`);
+  // Open the first live project; an archived project opens only when a person picks it.
+  const first = (state.projects.find((p) => !p.archived) ?? state.projects[0])?.id ?? null;
+  if (!state.projectId) state.projectId = first;
+  if (state.projectId && !state.projects.some((p) => p.id === state.projectId)) state.projectId = first;
+  if (state.projectId) {
+    state.threads = await get(`/api/projects/${state.projectId}/threads`);
+    threadsByProject.set(state.projectId, state.threads);
+    openProject(state.projectId);
+  }
   if (state.threadId) state.items = await act(() => get(`/api/threads/${state.threadId}/items`)) ?? [];
   if (!state.threadId && state.pane === "space") state.pane = "main";
   connect();

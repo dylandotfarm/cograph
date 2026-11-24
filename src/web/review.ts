@@ -19,7 +19,7 @@ import { timecode } from "../format/animate.js";
 type Tool = "none" | "pen" | "arrow" | "box" | "ellipse" | "text";
 type Compare = "off" | "side" | "wipe" | "diff";
 
-const COLORS = ["#ef4444", "#f59e0b", "#10b981", "#7c87ff", "#f5f5f5"];
+const COLORS = ["#f15060", "#ffe800", "#82d8d5", "#ff48b0", "#ece6da"];
 
 class Frames {
   private imgs: (HTMLImageElement | undefined)[] = [];
@@ -104,7 +104,7 @@ export function mountReview(el: HTMLElement, opts: ReviewOptions = {}): () => vo
 
   const canvas = h("canvas.player") as HTMLCanvasElement;
   const ctx = canvas.getContext("2d")!;
-  const ink = new Drawing(() => { dirty = true; notePlaceholder(); }, "none", (t) => { canvas.style.cursor = t === "none" ? "default" : "crosshair"; });
+  const ink = new Drawing(() => { dirty = true; }, "none", (t) => { canvas.style.cursor = t === "none" ? "default" : "crosshair"; });
   /** The view of the contact sheet, when it is open. */
   let sheet: { unmount: () => void; host: HTMLElement } | null = null;
   const timeline = h("canvas.timeline") as HTMLCanvasElement;
@@ -121,7 +121,7 @@ export function mountReview(el: HTMLElement, opts: ReviewOptions = {}): () => vo
   const root = h("div.review", null,
     head,
     h("div.review-main.single", null,
-      h("div.review-left", null, stage, transport, timeline, tools, noteForm)),
+      h("div.review-left", null, tools, stage, transport, timeline, noteForm)),
     bottom);
   clear(el, root);
 
@@ -269,11 +269,11 @@ export function mountReview(el: HTMLElement, opts: ReviewOptions = {}): () => vo
     const dpr = window.devicePixelRatio || 1;
     const cw = Math.round(stage.clientWidth * dpr), ch = Math.round(stage.clientHeight * dpr);
     if (cw > 0 && (canvas.width !== cw || canvas.height !== ch)) { canvas.width = cw; canvas.height = ch; }
-    ctx.fillStyle = "#0a0a0a";
+    ctx.fillStyle = "#0e0c12";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     if (!render) return;
     if (render.status !== "done") {
-      ctx.fillStyle = "#a3a3a3";
+      ctx.fillStyle = "#aba4b5";
       ctx.font = `${14 * dpr}px "DejaVu Sans Mono", monospace`;
       ctx.textAlign = "center";
       ctx.fillText(render.status === "failed" ? `render failed: ${render.error ?? ""}` : `${render.status}… ${Math.round(render.progress * 100)}%`, canvas.width / 2, canvas.height / 2);
@@ -297,7 +297,7 @@ export function mountReview(el: HTMLElement, opts: ReviewOptions = {}): () => vo
       ctx.clip();
       ctx.drawImage(cimg, a.x, a.y, a.width, a.height);
       ctx.restore();
-      ctx.strokeStyle = "#f5f5f5";
+      ctx.strokeStyle = "#ece6da";
       ctx.lineWidth = 2 * dpr;
       ctx.beginPath(); ctx.moveTo(x, a.y); ctx.lineTo(x, a.y + a.height); ctx.stroke();
       label(`◀ v${render.version ?? "draft"}`, a.x + 8, a.y + 8);
@@ -329,7 +329,7 @@ export function mountReview(el: HTMLElement, opts: ReviewOptions = {}): () => vo
     const w = ctx.measureText(text).width + 10 * dpr;
     ctx.fillStyle = "rgba(0,0,0,0.65)";
     ctx.fillRect(x, y, w, 20 * dpr);
-    ctx.fillStyle = "#f5f5f5";
+    ctx.fillStyle = "#ece6da";
     ctx.textBaseline = "middle";
     ctx.fillText(text, x + 5 * dpr, y + 10 * dpr);
   }
@@ -339,7 +339,7 @@ export function mountReview(el: HTMLElement, opts: ReviewOptions = {}): () => vo
     const w = Math.round(timeline.clientWidth * dpr), hh = Math.round(timeline.clientHeight * dpr);
     if (w > 0 && (timeline.width !== w || timeline.height !== hh)) { timeline.width = w; timeline.height = hh; }
     const W = timeline.width, H = timeline.height;
-    tctx.fillStyle = "#151515";
+    tctx.fillStyle = "#18151e";
     tctx.fillRect(0, 0, W, H);
     const n = total();
     if (!n) return;
@@ -347,30 +347,30 @@ export function mountReview(el: HTMLElement, opts: ReviewOptions = {}): () => vo
     // The check ranges.
     for (const c of render?.checks?.checks ?? []) {
       if (!c.ranges?.length || c.status === "pass") continue;
-      tctx.fillStyle = c.status === "fail" ? "rgba(239,68,68,0.35)" : c.id === "compare" ? "rgba(124,135,255,0.25)" : "rgba(245,158,11,0.3)";
+      tctx.fillStyle = c.status === "fail" ? "rgba(241,80,96,0.35)" : c.id === "compare" ? "rgba(255,72,176,0.25)" : "rgba(255,232,0,0.3)";
       for (const [a, b] of c.ranges) tctx.fillRect(x(a), c.id === "compare" ? H - 6 * dpr : 0, Math.max(2, x(b + 1) - x(a)), c.id === "compare" ? 6 * dpr : H);
     }
     if (loopIn !== null || loopOut !== null) {
-      tctx.fillStyle = "rgba(124,135,255,0.18)";
+      tctx.fillStyle = "rgba(255,72,176,0.18)";
       tctx.fillRect(x(loopIn ?? 0), 0, x((loopOut ?? n - 1) + 1) - x(loopIn ?? 0), H);
     }
     // The waveform.
     if (peaks.length) {
       const mid = H * 0.55, amp = H * 0.38;
-      tctx.fillStyle = "#4a5a8a";
+      tctx.fillStyle = "#6a4a6e";
       for (let f = 0; f < peaks.length; f++) {
         const [lo, hi] = peaks[f];
         tctx.fillRect(x(f), mid - hi * amp, Math.max(1, x(f + 1) - x(f) - 0.5), Math.max(1, (hi - lo) * amp));
       }
     }
     // Frame ticks each second.
-    tctx.fillStyle = "#333";
+    tctx.fillStyle = "#3a3547";
     const step = Math.max(1, Math.round(fps()));
     for (let f = 0; f < n; f += step) tctx.fillRect(x(f), 0, 1, 5 * dpr);
     // The notes.
     for (const note of notes) {
       if (note.parent_id || note.frame_in === null) continue;
-      const col = note.status === "open" ? "#f59e0b" : note.status === "sent" ? "#3b82f6" : note.status === "addressed" ? "#10b981" : "#737373";
+      const col = note.status === "open" ? "#ffe800" : note.status === "sent" ? "#62a8e5" : note.status === "addressed" ? "#82d8d5" : "#7d7690";
       tctx.fillStyle = col;
       const x0 = x(note.frame_in), x1 = x((note.frame_out ?? note.frame_in) + 1);
       tctx.fillRect(x0, 0, Math.max(3 * dpr, x1 - x0), 4 * dpr);
@@ -379,7 +379,7 @@ export function mountReview(el: HTMLElement, opts: ReviewOptions = {}): () => vo
       tctx.fill();
     }
     // The playhead.
-    tctx.fillStyle = "#f5f5f5";
+    tctx.fillStyle = "#ece6da";
     tctx.fillRect(x(frame), 0, Math.max(2, x(frame + 1) - x(frame)), H);
   }
 
@@ -400,7 +400,6 @@ export function mountReview(el: HTMLElement, opts: ReviewOptions = {}): () => vo
     if (frame !== lastFrame) {
       lastFrame = frame;
       paintFrameLabel();
-      notePlaceholder();
       if (!playing) paintNotes();
     }
     if (dirty) {
@@ -455,9 +454,9 @@ export function mountReview(el: HTMLElement, opts: ReviewOptions = {}): () => vo
     else if (k === "ArrowLeft") { e.preventDefault(); seek(frame - (e.shiftKey ? 10 : 1)); }
     else if (k === "Home") seek(loopIn ?? 0);
     else if (k === "End") seek(loopOut ?? total() - 1);
-    else if (k === "i") { loopIn = frame; if (loopOut !== null && loopOut < loopIn) loopOut = null; dirty = true; paintTransport(); notePlaceholder(); }
-    else if (k === "o") { loopOut = frame; if (loopIn !== null && loopIn > loopOut) loopIn = null; dirty = true; paintTransport(); notePlaceholder(); }
-    else if (k === "x") { loopIn = loopOut = null; dirty = true; paintTransport(); notePlaceholder(); }
+    else if (k === "i") { loopIn = frame; if (loopOut !== null && loopOut < loopIn) loopOut = null; dirty = true; paintTransport(); }
+    else if (k === "o") { loopOut = frame; if (loopIn !== null && loopIn > loopOut) loopIn = null; dirty = true; paintTransport(); }
+    else if (k === "x") { loopIn = loopOut = null; dirty = true; paintTransport(); }
     else if (k === "]" || k === "[") {
       const list = notes.filter((n) => !n.parent_id && n.frame_in !== null).sort((a, b) => a.frame_in - b.frame_in);
       const next = k === "]" ? list.find((n) => n.frame_in > frame) : [...list].reverse().find((n) => n.frame_in < frame);
@@ -513,41 +512,14 @@ export function mountReview(el: HTMLElement, opts: ReviewOptions = {}): () => vo
       h("button.small", { onclick: () => seek(loopOut ?? total() - 1), title: "end (end)" }, "▶|"),
       frameLabel,
       h("span.loop", null, "loop ",
-        h("button.small", { onclick: () => { loopIn = frame; dirty = true; paintTransport(); notePlaceholder(); }, title: "loop in (i)" }, `in ${loopIn ?? "–"}`),
-        h("button.small", { onclick: () => { loopOut = frame; dirty = true; paintTransport(); notePlaceholder(); }, title: "loop out (o)" }, `out ${loopOut ?? "–"}`),
-        loopIn !== null || loopOut !== null ? h("button.small", { onclick: () => { loopIn = loopOut = null; dirty = true; paintTransport(); notePlaceholder(); }, title: "clear (x)" }, "×") : null),
+        h("button.small", { onclick: () => { loopIn = frame; dirty = true; paintTransport(); }, title: "loop in (i)" }, `in ${loopIn ?? "–"}`),
+        h("button.small", { onclick: () => { loopOut = frame; dirty = true; paintTransport(); }, title: "loop out (o)" }, `out ${loopOut ?? "–"}`),
+        loopIn !== null || loopOut !== null ? h("button.small", { onclick: () => { loopIn = loopOut = null; dirty = true; paintTransport(); }, title: "clear (x)" }, "×") : null),
       render.info?.hasAudio ? h("button.small", { onclick: () => { muted = !muted; if (audio) audio.gain.gain.value = muted ? 0 : 1; paintTransport(); } }, muted ? "♪ muted" : "♪ sound") : h("span.dim", null, "no sound"),
       h("span.spacer"),
       h("a.small", { href: mediaUrl(`/api/renders/${render.id}/file/video.mp4?download=1`) }, "⇩ mp4"),
-      h("button.small", { title: "open the contact sheet to draw on it", onclick: openSheet }, "contact sheet"),
-      h(`button.small${showDetails ? ".on" : ""}`, { title: "the automated checks, the changes and the history of this render", onclick: () => { showDetails = !showDetails; localStorage.setItem("cograph-review-details", showDetails ? "1" : "0"); paintBottom(); paintTransport(); } },
-        `details${render.checks?.status && render.checks.status !== "pass" && render.checks.status !== "info" ? ` (${render.checks.status})` : ""}`),
-      currentThread() ? h("button.small", { title: "put this frame, with the drawing in progress, in the space as an image", onclick: frameToSpace }, "+ frame to space") : null,
-      actions);
+      h("button.small", { title: "open the contact sheet to draw on it", onclick: openSheet }, "contact sheet"));
     paintFrameLabel();
-  }
-
-  /** Put the frame on screen, with the drawing in progress, in the space as an image: a drawover. */
-  async function frameToSpace() {
-    const t = currentThread();
-    const img = frames?.get(frame);
-    if (!t || !img) { toast("the frame is still loading", "error"); return; }
-    const c = document.createElement("canvas");
-    c.width = img.naturalWidth; c.height = img.naturalHeight;
-    const x = c.getContext("2d")!;
-    x.drawImage(img, 0, 0);
-    drawShapes(x, ink.draft, c.width, c.height);
-    const blob: Blob | null = await new Promise((r) => c.toBlob(r, "image/png"));
-    if (!blob) return;
-    const label = String(render.target).startsWith("file:") ? render.target.slice(5).replace(/\.[^.]+$/, "") : `${render.draft ? "draft" : `v${render.version}`}-${render.target.replace(":", "-")}`;
-    const q = new URLSearchParams({ name: `${label}-frame-${frame}.png`, note: ink.draft.length ? `drawover on frame ${frame}` : `frame ${frame}` });
-    const ok = await act(async () => {
-      const res = await fetch(`/api/threads/${t.id}/space/file?${q}`, { method: "POST", body: blob, headers: { "content-type": "application/octet-stream" } });
-      const j = await res.json();
-      if (!res.ok) throw new Error(j.error);
-      return j;
-    });
-    if (ok) { toast(`frame ${frame} is in the space`); ink.clear(); }
   }
 
   function paintTools() {
@@ -581,9 +553,6 @@ export function mountReview(el: HTMLElement, opts: ReviewOptions = {}): () => vo
   function paintNoteForm() {
     if (!render || render.status !== "done") { clear(noteForm); return; }
     const t = currentThread();
-    const label = h("span.dim") as HTMLElement;
-    noteText = label as any;
-    notePlaceholder();
     const add = async () => {
       if (!t) return;
       const [fin, fout] = noteRange();
@@ -593,21 +562,18 @@ export function mountReview(el: HTMLElement, opts: ReviewOptions = {}): () => vo
       addToChat(t.id, { kind: "drawover", id: n.id, label: `${what} · frame ${fin}${fout !== fin ? `-${fout}` : ""}${ink.draft.length ? ` · ${ink.draft.length} shape${ink.draft.length > 1 ? "s" : ""}` : ""}`, thumb: mediaUrl(`/api/drawovers/${n.id}/image`) });
       ink.clear();
     };
-    clear(noteForm, h("div.add-chat", null, label, h("span.spacer"), t ? h("button.primary", { onclick: add, title: "put this frame, with the drawing, into the chat; write your words there" }, "→ add to chat") : null));
+    clear(noteForm, h("div.add-chat", null,
+      h(`button${showDetails ? ".on" : ""}`, { title: "the automated checks, the changes and the history of this render", onclick: () => { showDetails = !showDetails; localStorage.setItem("cograph-review-details", showDetails ? "1" : "0"); paintBottom(); paintNoteForm(); } }, "details"),
+      t ? h("button.primary", { onclick: add, title: "put this frame, with the drawing, into the chat; write your words there" }, "→ add to chat") : null,
+      h("span.spacer"),
+      actions));
   }
 
-  let noteText: HTMLTextAreaElement | null = null;
   /** The frames of a new note: the loop range if one is set, or the frame on screen. */
   function noteRange(): [number, number] {
     const fin = loopIn ?? frame;
     return [fin, loopIn !== null || loopOut !== null ? (loopOut ?? total() - 1) : frame];
   }
-  function notePlaceholder() {
-    if (!noteText) return;
-    const [fin, fout] = noteRange();
-    noteText.textContent = `frame ${fin}${fout !== fin ? `-${fout}` : ""}${ink.draft.length ? ` with ${ink.draft.length} drawn shape${ink.draft.length > 1 ? "s" : ""}` : " (draw on it, or send the plain frame)"}`;
-  }
-
   /** The drawovers live in the chat; the player shows them only as marks on the timeline. */
   function paintNotes() {
     dirty = true;
@@ -615,14 +581,13 @@ export function mountReview(el: HTMLElement, opts: ReviewOptions = {}): () => vo
 
   function paintActions() {
     if (!render || render.status !== "done") { clear(actions); return; }
-    if (render.draft) { clear(actions, h("a.small", { href: mediaUrl(`/api/projects/${state.projectId}/export?kind=notes&render=${render.id}`) }, "⇩ notes as OTIO")); return; }
+    if (render.draft) { clear(actions); return; }
     const approved = render.review === "approved";
     clear(actions,
       approved ? h("span.approved-tag", null, "✓ approved") : h("button.ok.small", { onclick: () => {
         const body = prompt(`Approve v${render.version} of ${render.target}? The branch goes into the merge queue.\nA comment (optional):`, "");
         if (body !== null) act(async () => { await post(`/api/renders/${render.id}/approve`, { body: body || undefined }); toast("approved: the branch is in the merge queue"); render.review = "approved"; paintHead(); paintActions(); });
-      } }, "✓ approve version"),
-      h("a.small", { href: mediaUrl(`/api/projects/${state.projectId}/export?kind=notes&render=${render.id}`) }, "⇩ drawovers as OTIO"));
+      } }, "✓ approve version"));
   }
 
   async function paintBottom() {

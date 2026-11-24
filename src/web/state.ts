@@ -7,7 +7,7 @@ export interface Me {
   kind: "person";
   name: string;
   role: "owner" | "artist" | "reviewer";
-  server: { agents: boolean; autoReview: boolean; version: string };
+  server: { agents: boolean; autoReview: boolean; version: string; host: string };
 }
 
 /** What the right column shows: the space of the open thread, or a view of the project. */
@@ -64,7 +64,7 @@ export function connect() {
       if (i >= 0) state.items[i] = e.item;
       else state.items.push(e.item);
     }
-    if (e.type === "thread" && e.projectId === state.projectId) refreshThreads();
+    if (e.type === "thread" && (e.projectId === state.projectId || threadsByProject.has(e.projectId))) refreshThreads(e.projectId);
     if (e.type === "project") refreshProjects();
     emitLocal(e);
   };
@@ -75,15 +75,20 @@ export async function refreshProjects() {
   emitLocal({ type: "projects" });
 }
 
-let threadsTimer: number | null = null;
-export function refreshThreads() {
-  if (threadsTimer) return;
-  threadsTimer = window.setTimeout(async () => {
-    threadsTimer = null;
-    if (!state.projectId) return;
-    state.threads = await get(`/api/projects/${state.projectId}/threads`);
+/** The threads of each project that the sidebar shows. The open project keeps its list in state.threads too. */
+export const threadsByProject = new Map<string, any[]>();
+
+const threadsTimers = new Map<string, number>();
+export function refreshThreads(projectId: string | null = state.projectId) {
+  if (!projectId || threadsTimers.has(projectId)) return;
+  threadsTimers.set(projectId, window.setTimeout(async () => {
+    threadsTimers.delete(projectId);
+    const threads = await get(`/api/projects/${projectId}/threads`).catch(() => null);
+    if (!threads) return;
+    threadsByProject.set(projectId, threads);
+    if (projectId === state.projectId) state.threads = threads;
     emitLocal({ type: "threads" });
-  }, 100);
+  }, 100));
 }
 
 export function currentThread(): any | null {

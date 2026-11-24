@@ -145,10 +145,10 @@ export function mountPreview(el: HTMLElement, opts: { target?: string } = {}): (
     const dpr = window.devicePixelRatio || 1;
     const cw = Math.round(stage.clientWidth * dpr), ch = Math.round(stage.clientHeight * dpr);
     if (cw > 0 && (canvas.width !== cw || canvas.height !== ch)) { canvas.width = cw; canvas.height = ch; }
-    ctx.fillStyle = "#0a0a0a";
+    ctx.fillStyle = "#0e0c12";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     if (!project || !built) {
-      ctx.fillStyle = "#a3a3a3"; ctx.font = `${14 * dpr}px monospace`;
+      ctx.fillStyle = "#aba4b5"; ctx.font = `${14 * dpr}px monospace`;
       ctx.fillText(project ? "No render target in this source." : "loading…", 20, 40);
       return;
     }
