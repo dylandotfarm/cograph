@@ -1,0 +1,16 @@
+{
+  "id": "main",
+  "name": "Launch sting",
+  "clips": [
+    {
+      "shot": "title"
+    },
+    {
+      "shot": "logo",
+      "transition": {
+        "type": "crossfade",
+        "duration": 12
+      }
+    }
+  ]
+}

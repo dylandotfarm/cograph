@@ -1,0 +1,16 @@
+#!/usr/bin/env node
+// The cograph launcher. It follows its own symlink back to the checkout, so a
+// linked `cograph` always runs the build of this checkout.
+import { existsSync, realpathSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const root = join(dirname(realpathSync(fileURLToPath(import.meta.url))), "..");
+const entry = join(root, "dist", "cli", "index.js");
+if (!existsSync(entry)) {
+  process.stderr.write(`cograph: build the project first: (cd ${root} && npm install && npm run build)\n`);
+  process.exit(1);
+}
+process.removeAllListeners("warning");
+process.on("warning", (w) => { if (w.name !== "ExperimentalWarning") console.warn(w); });
+await import(pathToFileURL(entry).href);

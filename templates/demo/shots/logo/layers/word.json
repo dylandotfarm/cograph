@@ -1,0 +1,27 @@
+{
+  "id": "word",
+  "type": "text",
+  "in": 30,
+  "transform": {
+    "position": {
+      "keys": [
+        { "t": 30, "v": [1060, 520], "ease": "easeOutExpo" },
+        { "t": 60, "v": [1000, 520] }
+      ]
+    },
+    "opacity": {
+      "keys": [
+        { "t": 30, "v": 0, "ease": "easeOut" },
+        { "t": 50, "v": 100 }
+      ]
+    }
+  },
+  "props": {
+    "text": "cograph",
+    "font": "DejaVu Sans",
+    "size": 150,
+    "weight": "bold",
+    "fill": "#f5f5f5",
+    "align": "left"
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "name": "cograph",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Motion-graphics work with many agents and many people: threads, renders, review and merge.",
+  "type": "module",
+  "bin": { "cograph": "bin/cograph" },
+  "engines": { "node": ">=22.5" },
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node scripts/build-web.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.web.json --noEmit",
+    "test": "node --import tsx --test --test-timeout=300000 \"test/**/*.test.ts\"",
+    "serve": "node bin/cograph serve",
+    "demo": "node bin/cograph demo"
+  },
+  "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "^0.3.331",
+    "@napi-rs/canvas": "^0.1.80",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/ws": "^8.5.0",
+    "esbuild": "^0.25.0",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.0"
+  }
+}

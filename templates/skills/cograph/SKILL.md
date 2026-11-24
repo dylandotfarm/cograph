@@ -1,0 +1,91 @@
+---
+name: cograph
+description: The cograph work loop for an agent in a cograph thread — check, look, commit with a change record, render for review, and answer review notes. Use at the start of every cograph task and whenever review notes arrive.
+---
+
+# The cograph loop
+
+You work in a cograph thread: a git worktree on its own branch, with a server that renders, checks and collects review notes. The `cograph` command talks to that server. `COGRAPH_THREAD_ID` and `COGRAPH_PROJECT_ID` are set for you.
+
+## 1. Know the task
+
+- Read `brief.md` and `script.md` if they exist.
+- `cograph status` shows the thread, its renders and the open notes.
+- Read the `cograph-format` skill before you write a project file.
+
+## 2. Change the source
+
+Write the JSON files of the project format. After each change:
+
+```
+cograph validate
+```
+
+Fix each error before you go on. A warning is information.
+
+## 3. Look at your work
+
+You cannot judge motion from the JSON. Look at pixels:
+
+```
+cograph still shot:intro --frame 30          one frame to a PNG; read the PNG
+cograph still board:main/f1                  a board frame
+cograph render shot:intro --draft            a quick half-size render and a contact sheet
+cograph frame <render-id> 45                 one frame of a render, as a JPEG
+```
+
+Each command prints the path of the image. Use the Read tool on it. Look at the frames where something changes: the first frame, the frames round each keyframe, and the last frame. See the `frame-check` skill.
+
+## 4. Commit with a reason
+
+```
+cograph change -m "Slow the title rise to 20 frames, as the board asks"
+cograph change -m "Move the logo up 40 px" --note 3f2a91c0
+```
+
+- The reason says why, not only what.
+- Add `--note <id>` for each review note that the change answers. The note then shows as addressed.
+- `cograph change` formats the files, validates, stores new versions of working assets, commits with a `Cograph-Change:` trailer and records the change. Do not use `git commit` directly: the reviewer flags a commit without a trailer.
+- To record a script that edits the source: `cograph change -m "<why>" -- python3 tools/scale_all.py`.
+
+## 5. Render for review
+
+```
+cograph render shot:intro
+cograph render sequence:main
+cograph render edit
+```
+
+A full render renders the last commit, so commit first. The command waits for the render and prints the checks: frame count, frame rate, black frames, frozen frames, loudness, missing assets, and a compare with the last approved render. Fix a failed check before review if you can.
+
+Then **stop your turn** and say what you did and what you rendered. The automated reviewer looks next, then a person. Do not render the same commit again while you wait.
+
+## 6. Answer the notes
+
+Notes come back as a message. Each note has an ID, a frame or a frame range, a text, and often an image of a drawing on the frame (the path is in the message, under `.cograph/notes/`). Read each image.
+
+For each note:
+
+- Change the source, and commit with `--note <id>`; or
+- If you do not change it, say why: `cograph note reply <id> "<why>"`.
+
+Then render again, and stop your turn.
+
+## Files from people
+
+A person can drop a file into the thread. It arrives in `.cograph/files/`. To use it in the project:
+
+```
+cograph import .cograph/files/1700000000-bg.png --as assets/images/bg.png
+cograph import .cograph/files/music.wav --as assets/sound/music.wav
+cograph import .cograph/files/scene.blend --as assets/scenes/scene.blend --kind working
+```
+
+A reference file is read-only (a link into the store). A working file is a copy that a tool may save; `cograph change` stores each new version.
+
+## Rules
+
+- Work only in your worktree.
+- Never push and never merge into main. A person approves; the merge queue merges.
+- `cograph sync` merges main into your branch when you need work that merged after your thread started.
+- If a task is not possible in the format, say so. Do not fake it with an image of text.

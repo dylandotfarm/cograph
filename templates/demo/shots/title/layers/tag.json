@@ -1,0 +1,28 @@
+{
+  "id": "tag",
+  "type": "text",
+  "in": 50,
+  "transform": {
+    "position": [960, 730],
+    "opacity": {
+      "keys": [
+        { "t": 50, "v": 0, "ease": "easeOut" },
+        { "t": 70, "v": 100 }
+      ]
+    }
+  },
+  "props": {
+    "text": "motion graphics with many agents and many people",
+    "font": "DejaVu Sans Mono",
+    "size": 34,
+    "fill": "#a3a3a3",
+    "align": "center",
+    "reveal": {
+      "keys": [
+        { "t": 50, "v": 0, "ease": "linear" },
+        { "t": 95, "v": 1 }
+      ]
+    },
+    "revealStyle": "cut"
+  }
+}

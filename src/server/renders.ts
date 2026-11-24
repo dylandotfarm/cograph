@@ -1,0 +1,222 @@
+/**
+ * The render queue and the local render worker.
+ *
+ * A full render renders a commit: the source comes from `git archive`, so the
+ * render is the same whatever the worktree holds now. A draft renders the
+ * worktree as it is, at half size, and nobody reviews it.
+ */
+import { randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { spawn } from "node:child_process";
+import type { App, Actor } from "./app.js";
+import { HttpError } from "./app.js";
+import { now, type Row } from "./db.js";
+import { gitOk, isDirty } from "./git.js";
+import { loadProject } from "../node/load.js";
+import { validateProject } from "../format/validate.js";
+import { parseTarget, targetLabel, type RenderTarget } from "../format/types.js";
+import { renderPackage, type FrameStats } from "../node/renderer.js";
+
+export function renderDir(app: App, id: string): string {
+  return join(app.config.home, "renders", id);
+}
+
+export function renderRow(app: App, id: string): Row {
+  const r = app.db.get("SELECT * FROM renders WHERE id = ?", id);
+  if (!r) throw new HttpError(404, `no render "${id}"`);
+  return r;
+}
+
+export function publicRender(r: Row): Row {
+  return {
+    ...r,
+    checks: r.checks ? JSON.parse(r.checks) : null,
+    info: r.info ? JSON.parse(r.info) : null,
+    draft: !!r.draft,
+  };
+}
+
+function extract(repo: string, commit: string, dest: string): Promise<void> {
+  mkdirSync(dest, { recursive: true });
+  return new Promise((resolve, reject) => {
+    const a = spawn("git", ["archive", "--format=tar", commit], { cwd: repo });
+    const x = spawn("tar", ["-x", "-C", dest]);
+    a.stdout.pipe(x.stdin);
+    let err = "";
+    a.stderr.on("data", (d) => (err += d));
+    x.on("close", (code) => (code === 0 ? resolve() : reject(new Error(`git archive failed: ${err}`))));
+  });
+}
+
+export class Renders {
+  private running = new Map<string, AbortController>();
+  /** Called when a full render is done, to start the review. */
+  onDone: ((render: Row) => void) | null = null;
+
+  constructor(private app: App) {
+    // A render that ran when the server stopped starts again.
+    app.db.run("UPDATE renders SET status = 'queued', progress = 0 WHERE status = 'rendering' AND (worker IS NULL OR worker = 'local')");
+    if (app.config.localWorker) setImmediate(() => this.tick());
+  }
+
+  /** Ask for a render. For a full render, the source must be committed. */
+  async request(projectId: string, threadId: string | null, targetText: string, draft: boolean, actor: Actor): Promise<Row> {
+    const app = this.app;
+    const target = parseTarget(targetText);
+    if (!target) throw new HttpError(400, `"${targetText}" is not a render target. Use shot:<id>, sequence:<id> or edit`);
+    const p = app.project(projectId);
+    const t = threadId ? app.thread(threadId) : null;
+    const root = t ? t.worktree : p.repo;
+    let commit: string | null = null;
+    if (!draft) {
+      const dirty = (await isDirty(root)).filter((f) => !f.startsWith(".cograph/"));
+      if (dirty.length) throw new HttpError(409, `commit your changes before a full render (cograph change -m "..."). Changed files: ${dirty.slice(0, 10).join(", ")}`);
+      commit = await gitOk(root, ["rev-parse", "HEAD"]);
+    }
+    // Check the source before the job goes into the queue.
+    const { project, problems } = loadProject(root);
+    const errors = validateProject(project, problems).filter((x) => x.level === "error");
+    if (errors.length) throw new HttpError(422, `the project has errors; run "cograph validate":\n` + errors.slice(0, 20).map((e) => `${e.file}: ${e.message}`).join("\n"));
+    const label = targetLabel(target);
+    if (target.kind === "shot" && !project.shots[target.id]) throw new HttpError(404, `no shot "${target.id}"`);
+    if (target.kind === "sequence" && !project.sequences[target.id]) throw new HttpError(404, `no sequence "${target.id}"`);
+    if (target.kind === "edit" && !project.edit) throw new HttpError(404, "the project has no edit.json");
+    const version = draft ? null : (app.db.get("SELECT MAX(version) AS v FROM renders WHERE project_id = ? AND target = ? AND draft = 0", projectId, label)?.v ?? 0) + 1;
+    const id = randomUUID();
+    app.db.insert("renders", {
+      id, project_id: projectId, thread_id: t?.id ?? null, target: label, commit_sha: commit, version, draft: draft ? 1 : 0,
+      status: "queued", progress: 0, review: "none", requested_by: actor.name, created: now(),
+    });
+    if (t) {
+      app.addItem(t.id, "render", actor.name, { renderId: id, target: label, version, draft, status: "queued" }, `render-${id}`);
+      if (!draft) app.updateThread(t.id, { target: label });
+    }
+    this.emit(id);
+    setImmediate(() => this.tick());
+    return renderRow(app, id);
+  }
+
+  emit(id: string) {
+    const r = renderRow(this.app, id);
+    this.app.hub.emit({ type: "render", projectId: r.project_id, threadId: r.thread_id, render: publicRender(r) });
+    if (r.thread_id) {
+      const item = this.app.db.get("SELECT id FROM items WHERE id = ?", `render-${id}`);
+      if (item) this.app.updateItem(item.id, { status: r.status, progress: r.progress, review: r.review, checks: r.checks ? JSON.parse(r.checks).status : null, error: r.error });
+    }
+  }
+
+  update(id: string, fields: Row) {
+    this.app.db.update("renders", id, fields);
+    this.emit(id);
+  }
+
+  cancel(id: string) {
+    const r = renderRow(this.app, id);
+    if (r.status === "queued") this.update(id, { status: "cancelled", finished: now() });
+    this.running.get(id)?.abort();
+  }
+
+  private tick() {
+    if (!this.app.config.localWorker) return;
+    while (this.running.size < this.app.config.renderSlots) {
+      const next = this.app.db.get("SELECT * FROM renders WHERE status = 'queued' ORDER BY draft DESC, created LIMIT 1");
+      if (!next) return;
+      const ac = new AbortController();
+      this.running.set(next.id, ac);
+      this.update(next.id, { status: "rendering", worker: "local", progress: 0 });
+      this.runLocal(next, ac.signal)
+        .catch((e) => this.update(next.id, { status: "failed", error: String(e?.message ?? e), finished: now() }))
+        .finally(() => {
+          this.running.delete(next.id);
+          const r = renderRow(this.app, next.id);
+          this.finished(r);
+          setImmediate(() => this.tick());
+        });
+    }
+  }
+
+  /** The stats of the last approved full render of the same target, for compare. */
+  compareFor(r: Row): { renderId: string; stats: FrameStats } | null {
+    const prev = this.app.db.get(
+      "SELECT id FROM renders WHERE project_id = ? AND target = ? AND review = 'approved' AND draft = 0 AND id != ? ORDER BY created DESC LIMIT 1",
+      r.project_id, r.target, r.id,
+    );
+    if (!prev) return null;
+    const f = join(renderDir(this.app, prev.id), "stats.json");
+    return existsSync(f) ? { renderId: prev.id, stats: JSON.parse(readFileSync(f, "utf8")) } : null;
+  }
+
+  private async runLocal(r: Row, signal: AbortSignal) {
+    const app = this.app;
+    const out = renderDir(app, r.id);
+    rmSync(out, { recursive: true, force: true });
+    mkdirSync(out, { recursive: true });
+    const p = app.project(r.project_id);
+    const t = r.thread_id ? app.db.get("SELECT * FROM threads WHERE id = ?", r.thread_id) : null;
+    let root: string;
+    if (r.draft) {
+      root = t && existsSync(t.worktree) ? t.worktree : p.repo;
+    } else {
+      root = join(out, "src");
+      await extract(p.repo, r.commit_sha, root);
+    }
+    const { project } = loadProject(root);
+    const target = parseTarget(r.target) as RenderTarget;
+    let last = 0;
+    const result = await renderPackage(project, target, out, {
+      scale: r.draft ? 0.5 : 1,
+      signal,
+      compareTo: r.draft ? null : this.compareFor(r),
+      resolveAsset: (path) => {
+        const e = project.assets.assets[path];
+        if (r.draft && existsSync(join(root, path))) return join(root, path);
+        return e && app.store.has(e.hash) ? app.store.pathOf(e.hash) : null;
+      },
+      onProgress: (d, n) => {
+        const now_ = Date.now();
+        if (now_ - last > 250 || d === n) {
+          last = now_;
+          this.update(r.id, { progress: d / n });
+        }
+      },
+      info: { renderId: r.id, project: r.project_id, thread: r.thread_id, commit: r.commit_sha, version: r.version, draft: !!r.draft, requestedBy: r.requested_by },
+    });
+    if (!r.draft) rmSync(root, { recursive: true, force: true });
+    this.update(r.id, {
+      status: "done", progress: 1, finished: now(),
+      checks: JSON.stringify(result.checks),
+      info: JSON.stringify({ frames: result.frames, width: result.width, height: result.height, proxyWidth: result.proxyWidth, proxyHeight: result.proxyHeight, rate: result.rate, hasAudio: result.hasAudio, seconds: result.seconds }),
+      review: r.draft ? "none" : "pending",
+    });
+  }
+
+  /** Accept the result of a remote worker. */
+  completeRemote(id: string, result: { checks: unknown; info: unknown } | { error: string }) {
+    if ("error" in result) this.update(id, { status: "failed", error: result.error, finished: now() });
+    else this.update(id, { status: "done", progress: 1, finished: now(), checks: JSON.stringify(result.checks), info: JSON.stringify(result.info), review: renderRow(this.app, id).draft ? "none" : "pending" });
+    this.finished(renderRow(this.app, id));
+  }
+
+  private finished(r: Row) {
+    if (r.status === "done" && !r.draft) this.onDone?.(r);
+  }
+
+  /** The renders of a project, newest first. */
+  list(projectId: string, opts: { threadId?: string; target?: string; drafts?: boolean } = {}): Row[] {
+    const where = ["project_id = ?"];
+    const args: any[] = [projectId];
+    if (opts.threadId) { where.push("thread_id = ?"); args.push(opts.threadId); }
+    if (opts.target) { where.push("target = ?"); args.push(opts.target); }
+    if (!opts.drafts) where.push("draft = 0");
+    return this.app.db.all(`SELECT * FROM renders WHERE ${where.join(" AND ")} ORDER BY created DESC LIMIT 200`, ...args).map(publicRender);
+  }
+
+  /** A queued render for a remote worker, or null. */
+  claim(worker: string): Row | null {
+    const next = this.app.db.get("SELECT * FROM renders WHERE status = 'queued' ORDER BY draft DESC, created LIMIT 1");
+    if (!next) return null;
+    this.update(next.id, { status: "rendering", worker, progress: 0 });
+    return renderRow(this.app, next.id);
+  }
+}

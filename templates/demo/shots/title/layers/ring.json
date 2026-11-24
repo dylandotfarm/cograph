@@ -1,0 +1,39 @@
+{
+  "id": "ring",
+  "type": "ellipse",
+  "in": 10,
+  "transform": {
+    "position": [960, 540],
+    "scale": {
+      "keys": [
+        { "t": 10, "v": [10, 10], "ease": "easeOutExpo" },
+        { "t": 50, "v": [260, 260] }
+      ]
+    },
+    "opacity": {
+      "keys": [
+        { "t": 10, "v": 100, "ease": "easeIn" },
+        { "t": 50, "v": 0 }
+      ]
+    }
+  },
+  "props": {
+    "size": [400, 400],
+    "fill": null,
+    "stroke": "#7c87ff",
+    "strokeWidth": {
+      "keys": [
+        { "t": 10, "v": 40, "ease": "easeOut" },
+        { "t": 50, "v": 2 }
+      ]
+    }
+  },
+  "effects": [
+    {
+      "type": "glow",
+      "radius": 30,
+      "color": "#7c87ff",
+      "strength": 1
+    }
+  ]
+}

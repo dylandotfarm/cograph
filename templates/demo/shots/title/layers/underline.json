@@ -1,0 +1,20 @@
+{
+  "id": "underline",
+  "type": "path",
+  "in": 36,
+  "transform": {
+    "position": [960, 660]
+  },
+  "props": {
+    "points": [[-360, 0], [360, 0]],
+    "stroke": "#7c87ff",
+    "strokeWidth": 8,
+    "trim": {
+      "keys": [
+        { "t": 36, "v": [50, 50], "ease": "easeOutExpo" },
+        { "t": 60, "v": [0, 100] }
+      ]
+    },
+    "lineCap": "round"
+  }
+}

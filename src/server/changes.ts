@@ -1,0 +1,71 @@
+/**
+ * The change log. Each record says who changed the source, why, which note
+ * the change answers, the script that ran, and the files before and after by
+ * hash. Each commit carries a `Cograph-Change:` trailer that names its record.
+ * Records never change, so the logs of two branches merge as a plain union.
+ */
+import type { App, Actor } from "./app.js";
+import { HttpError } from "./app.js";
+import { now, type Row } from "./db.js";
+import { git } from "./git.js";
+
+export interface ChangeInput {
+  id: string;
+  kind?: "edit" | "import" | "merge";
+  reason: string;
+  notes?: string[];
+  script?: string | null;
+  files: { path: string; before: string | null; after: string | null }[];
+  commitBefore?: string | null;
+  commitAfter?: string | null;
+}
+
+export function publicChange(c: Row): Row {
+  return { ...c, files: JSON.parse(c.files ?? "[]") };
+}
+
+export function recordChange(app: App, projectId: string, threadId: string | null, input: ChangeInput, actor: Actor): Row {
+  if (!/^[0-9a-f-]{8,36}$/.test(input.id)) throw new HttpError(400, "a change ID must be a UUID");
+  if (!input.reason?.trim()) throw new HttpError(400, "a change needs a reason");
+  if (app.db.get("SELECT id FROM changes WHERE id = ?", input.id)) throw new HttpError(409, "the change exists; records never change");
+  const notes = input.notes ?? [];
+  const noteIds: string[] = [];
+  for (const n of notes) {
+    const row = app.db.get("SELECT id FROM notes WHERE project_id = ? AND (id = ? OR id LIKE ?)", projectId, n, `${n}%`);
+    if (!row) throw new HttpError(404, `no note "${n}" in the project`);
+    noteIds.push(row.id);
+  }
+  app.db.insert("changes", {
+    id: input.id, project_id: projectId, thread_id: threadId, kind: input.kind ?? "edit", author: actor.name,
+    reason: input.reason.slice(0, 2000), note_id: noteIds.join(",") || null, script: input.script ?? null,
+    files: JSON.stringify(input.files ?? []), commit_before: input.commitBefore ?? null, commit_after: input.commitAfter ?? null, created: now(),
+  });
+  for (const id of noteIds) {
+    app.db.update("notes", id, { status: "addressed" });
+    app.hub.emit({ type: "note", projectId, threadId: threadId ?? undefined });
+  }
+  if (threadId) {
+    app.addItem(threadId, "change", actor.name, {
+      changeId: input.id, reason: input.reason, notes: noteIds, files: (input.files ?? []).map((f) => f.path), commit: input.commitAfter ?? null, kind: input.kind ?? "edit",
+    });
+  }
+  app.hub.emit({ type: "change", projectId, threadId: threadId ?? undefined });
+  return publicChange(app.db.get("SELECT * FROM changes WHERE id = ?", input.id)!);
+}
+
+/** The change records of the commits in base..head, oldest first. */
+export async function changesForRange(app: App, projectId: string, repo: string, base: string, head: string): Promise<Row[]> {
+  const r = await git(repo, ["log", "--reverse", "--format=%(trailers:key=Cograph-Change,valueonly,separator=%x2C)", `${base}..${head}`]);
+  const ids = r.stdout.split(/[\n,]/).map((s) => s.trim()).filter(Boolean);
+  if (ids.length === 0) return [];
+  const rows = app.db.all(`SELECT * FROM changes WHERE project_id = ? AND id IN (${ids.map(() => "?").join(",")})`, projectId, ...ids);
+  const order = new Map(ids.map((id, i) => [id, i]));
+  return rows.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0)).map(publicChange);
+}
+
+export function listChanges(app: App, projectId: string, opts: { threadId?: string; limit?: number } = {}): Row[] {
+  const rows = opts.threadId
+    ? app.db.all("SELECT * FROM changes WHERE project_id = ? AND thread_id = ? ORDER BY created DESC LIMIT ?", projectId, opts.threadId, opts.limit ?? 200)
+    : app.db.all("SELECT * FROM changes WHERE project_id = ? ORDER BY created DESC LIMIT ?", projectId, opts.limit ?? 200);
+  return rows.map(publicChange);
+}

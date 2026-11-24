@@ -1,0 +1,4 @@
+# Binary assets live in the cograph asset store. assets.json names each one by its hash.
+/assets/
+/renders/
+/.cograph/

@@ -1,0 +1,219 @@
+/**
+ * The server loop with agents off: a person and the `cograph` command stand in
+ * for the agent. Project, thread, change record, render, notes, approval,
+ * the merge queue, a conflict, roles and the asset store.
+ */
+import { test, after } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, writeFileSync, readFileSync, existsSync, lstatSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { execFile, execFileSync } from "node:child_process";
+import { serve } from "../src/server/main.ts";
+
+const home = mkdtempSync(join(tmpdir(), "cograph-test-"));
+const port = 42000 + Math.floor(Math.random() * 2000);
+const s = await serve({ home, port, agents: false, quiet: true, demo: true, renderSlots: 1 });
+const base = `http://127.0.0.1:${port}`;
+const owner = s.login!;
+
+after(() => {
+  s.server.close();
+  s.app.db.close();
+});
+
+async function call(method: string, path: string, body?: unknown, token = owner): Promise<any> {
+  const res = await fetch(base + path, {
+    method,
+    headers: { authorization: `Bearer ${token}`, ...(body !== undefined ? { "content-type": "application/json" } : {}) },
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok) throw Object.assign(new Error(data?.error ?? `HTTP ${res.status}`), { status: res.status });
+  return data;
+}
+
+/** Run the cograph command as the agent of a thread. It must not block: this process is the server. */
+function agentCli(t: any, args: string[]): Promise<string> {
+  const token = s.app.thread(t.id).token;
+  return new Promise((resolve, reject) => {
+    execFile(process.execPath, ["--import", import.meta.resolve("tsx"), join(process.cwd(), "src/cli/index.ts"), ...args], {
+      cwd: t.worktree, encoding: "utf8",
+      env: { ...process.env, COGRAPH_URL: base, COGRAPH_TOKEN: token, COGRAPH_THREAD_ID: t.id, COGRAPH_PROJECT_ID: t.project_id },
+    }, (err, stdout, stderr) => (err ? reject(new Error(`cograph ${args.join(" ")} failed: ${stderr}${stdout}`)) : resolve(stdout)));
+  });
+}
+
+function editJson(file: string, f: (j: any) => void) {
+  const j = JSON.parse(readFileSync(file, "utf8"));
+  f(j);
+  writeFileSync(file, JSON.stringify(j));
+}
+
+async function waitRender(id: string): Promise<any> {
+  for (let i = 0; i < 120; i++) {
+    const r = await call("GET", `/api/renders/${id}`);
+    if (["done", "failed", "cancelled"].includes(r.status) && r.review !== "pending") return r;
+    await new Promise((x) => setTimeout(x, 250));
+  }
+  throw new Error("the render did not finish");
+}
+
+test("a request with no token or a bad token gets 401", async () => {
+  await assert.rejects(call("GET", "/api/projects", undefined, ""), (e: any) => e.status === 401);
+  await assert.rejects(call("GET", "/api/projects", undefined, "cgu_nope"), (e: any) => e.status === 401);
+});
+
+test("the whole loop: thread, change, render, notes, approval, merge", async () => {
+  const [p] = await call("GET", "/api/projects");
+  assert.equal(p.name, "cograph demo");
+  const t = await call("POST", `/api/projects/${p.id}/threads`, { title: "slower title", kind: "shot" });
+  assert.ok(existsSync(join(t.worktree, "shots/title/shot.json")), "the worktree has the source");
+  assert.equal(t.token, undefined, "the API never shows a thread token");
+
+  // The agent changes a layer and commits with a reason.
+  editJson(join(t.worktree, "shots/title/layers/title.json"), (j) => { j.props.fill = "#ffcc00"; });
+  assert.match(await agentCli(t, ["validate"]), /^ok:/m);
+  assert.match(await agentCli(t, ["change", "-m", "Yellow title, as the brief asks"]), /committed [0-9a-f]{8} with change/);
+  const log = execFileSync("git", ["log", "-1", "--format=%B"], { cwd: t.worktree, encoding: "utf8" });
+  assert.match(log, /Cograph-Change: [0-9a-f-]{36}/);
+  const changes = await call("GET", `/api/projects/${p.id}/changes?thread=${t.id}`);
+  assert.equal(changes[0].reason, "Yellow title, as the brief asks");
+  assert.deepEqual(changes[0].files.map((f: any) => f.path), ["shots/title/layers/title.json"]);
+
+  // A full render needs a commit.
+  writeFileSync(join(t.worktree, "notes.md"), "scratch");
+  await assert.rejects(call("POST", `/api/projects/${p.id}/renders`, { target: "shot:title", thread: t.id }), (e: any) => e.status === 409 && /commit your changes/.test(e.message));
+  await agentCli(t, ["change", "-m", "Keep a scratch file"]);
+
+  // The agent renders; with agents off, the render waits for a person.
+  const out = await agentCli(t, ["render", "shot:title"]);
+  assert.match(out, /checks: (pass|warn)/);
+  const renders = await call("GET", `/api/projects/${p.id}/renders?thread=${t.id}`);
+  const r = await waitRender(renders[0].id);
+  assert.equal(r.status, "done");
+  assert.equal(r.version, 1);
+  assert.equal(r.review, "ready");
+  assert.equal(r.info.frames, 120);
+
+  // A person writes a note with a drawing and sends it.
+  const note = await call("POST", `/api/projects/${p.id}/notes`, { renderId: r.id, frameIn: 20, frameOut: 30, text: "bigger", shapes: [{ type: "box", x: 0.1, y: 0.1, w: 0.3, h: 0.2, color: "#f00", width: 0.004 }, { type: "bogus" }] });
+  assert.equal(note.shapes.length, 1, "a shape that is not valid is dropped");
+  await assert.rejects(call("POST", `/api/renders/${r.id}/send-notes`), (e: any) => e.status === 503, "no agent to send to");
+
+  // The agent answers the note with a change, and replies to it.
+  editJson(join(t.worktree, "shots/title/layers/title.json"), (j) => { j.props.size = 240; });
+  await agentCli(t, ["change", "-m", "Bigger title", "--note", note.id.slice(0, 8)]);
+  await agentCli(t, ["note", "reply", note.id.slice(0, 8), "Made it 240 px"]);
+  const notes = await call("GET", `/api/projects/${p.id}/notes?render=${r.id}`);
+  assert.equal(notes.find((n: any) => n.id === note.id).status, "addressed");
+  assert.equal(notes.find((n: any) => n.parent_id === note.id).text, "Made it 240 px");
+
+  await agentCli(t, ["render", "shot:title"]);
+  const r2 = await waitRender((await call("GET", `/api/projects/${p.id}/renders?thread=${t.id}`))[0].id);
+  assert.equal(r2.version, 2);
+  const ch = await call("GET", `/api/renders/${r2.id}/changes`);
+  assert.equal(ch.changes.length, 3);
+  assert.match(ch.stat, /title\.json/);
+
+  // An agent cannot approve; a person can, and the queue merges the branch.
+  await assert.rejects(call("POST", `/api/renders/${r2.id}/approve`, {}, s.app.thread(t.id).token), (e: any) => e.status === 403);
+  const res = await call("POST", `/api/renders/${r2.id}/approve`, { body: "good" });
+  assert.equal(res.render.review, "approved");
+  let merges: any[] = [];
+  for (let i = 0; i < 40; i++) {
+    merges = await call("GET", `/api/projects/${p.id}/merges`);
+    if (merges[0]?.status === "merged") break;
+    await new Promise((x) => setTimeout(x, 100));
+  }
+  assert.equal(merges[0].status, "merged");
+  const main = JSON.parse(execFileSync("git", ["show", "main:shots/title/layers/title.json"], { cwd: p.repo, encoding: "utf8" }));
+  assert.equal(main.props.fill, "#ffcc00");
+  assert.equal((await call("GET", `/api/threads/${t.id}`)).state, "merged");
+
+  // A later render of the same target compares with the approved one.
+  const t2 = await call("POST", `/api/projects/${p.id}/threads`, { title: "compare", kind: "shot" });
+  editJson(join(t2.worktree, "shots/title/layers/tag.json"), (j) => { j.props.fill = "#ff0000"; });
+  await agentCli(t2, ["change", "-m", "Red tagline"]);
+  await agentCli(t2, ["render", "shot:title"]);
+  const r3 = await waitRender((await call("GET", `/api/projects/${p.id}/renders?thread=${t2.id}`))[0].id);
+  const cmp = r3.checks.checks.find((c: any) => c.id === "compare");
+  assert.ok(cmp, "the compare check runs");
+  assert.match(cmp.detail, /frames changed/);
+});
+
+test("two branches that change one value conflict, and the queue says so", async () => {
+  const [p] = await call("GET", "/api/projects");
+  const a = await call("POST", `/api/projects/${p.id}/threads`, { title: "A", kind: "shot" });
+  const b = await call("POST", `/api/projects/${p.id}/threads`, { title: "B", kind: "shot" });
+  editJson(join(a.worktree, "shots/logo/shot.json"), (j) => { j.duration = 160; });
+  editJson(join(b.worktree, "shots/logo/shot.json"), (j) => { j.duration = 140; });
+  await agentCli(a, ["change", "-m", "Longer logo"]);
+  await agentCli(b, ["change", "-m", "Shorter logo"]);
+  await call("POST", `/api/threads/${a.id}/approve`, {});
+  await call("POST", `/api/threads/${b.id}/approve`, {});
+  let merges: any[] = [];
+  for (let i = 0; i < 40; i++) {
+    merges = await call("GET", `/api/projects/${p.id}/merges`);
+    const mine = merges.filter((m) => [a.id, b.id].includes(m.thread_id));
+    if (mine.length === 2 && mine.every((m) => !["queued", "merging"].includes(m.status))) break;
+    await new Promise((x) => setTimeout(x, 100));
+  }
+  const ma = merges.find((m) => m.thread_id === a.id), mb = merges.find((m) => m.thread_id === b.id);
+  assert.equal(ma.status, "merged");
+  assert.equal(mb.status, "conflict");
+  assert.match(mb.message, /shots\/logo\/shot\.json/);
+  // The main checkout stays clean after the conflict.
+  assert.equal(execFileSync("git", ["status", "--porcelain"], { cwd: p.repo, encoding: "utf8" }), "");
+});
+
+test("roles: a reviewer writes notes but starts no threads", async () => {
+  const [p] = await call("GET", "/api/projects");
+  const { token } = s.app.addUser("rita", "reviewer");
+  await assert.rejects(call("POST", `/api/projects/${p.id}/threads`, { title: "x" }, token), (e: any) => e.status === 403);
+  const [r] = await call("GET", `/api/projects/${p.id}/renders`, undefined, token);
+  const n = await call("POST", `/api/projects/${p.id}/notes`, { renderId: r.id, frameIn: 1, text: "ok" }, token);
+  assert.equal(n.author, "rita");
+});
+
+test("import puts a file in the store, the manifest and the worktree; cleanup removes only unused files", async () => {
+  const [p] = await call("GET", "/api/projects");
+  const t = await call("POST", `/api/projects/${p.id}/threads`, { title: "logo image", kind: "shot" });
+  const png = join(t.worktree, ".cograph", "logo.png");
+  const { createCanvas } = await import("@napi-rs/canvas");
+  const c = createCanvas(64, 64);
+  c.getContext("2d").fillRect(0, 0, 32, 32);
+  writeFileSync(png, c.toBuffer("image/png"));
+  await agentCli(t, ["import", png, "--as", "assets/images/logo.png"]);
+  const m = JSON.parse(readFileSync(join(t.worktree, "assets.json"), "utf8"));
+  const e = m.assets["assets/images/logo.png"];
+  assert.match(e.hash, /^sha256:[0-9a-f]{64}$/);
+  assert.equal(e.kind, "reference");
+  assert.ok(lstatSync(join(t.worktree, "assets/images/logo.png")).isSymbolicLink(), "a reference file is a link into the store");
+  assert.match(execFileSync("git", ["log", "-1", "--format=%s"], { cwd: t.worktree, encoding: "utf8" }), /Import logo\.png/);
+  // The asset is in use on a live branch, so cleanup keeps it.
+  const list = await call("GET", `/api/projects/${p.id}/assets`);
+  assert.equal(list[0].branches[0].path, "assets/images/logo.png");
+  const removed = await call("POST", `/api/projects/${p.id}/cleanup`, { hashes: [e.hash] });
+  assert.deepEqual(removed.removed, []);
+  // An image layer that uses it renders.
+  editJson(join(t.worktree, "shots/title/shot.json"), (j) => { j.layers.push("logoimg"); });
+  writeFileSync(join(t.worktree, "shots/title/layers/logoimg.json"), JSON.stringify({ id: "logoimg", type: "image", transform: { position: [200, 200] }, props: { asset: "assets/images/logo.png", size: [128, 128] } }));
+  await agentCli(t, ["change", "-m", "Add the logo"]);
+  const out = await agentCli(t, ["render", "shot:title", "--draft"]);
+  assert.match(out, /pass Assets/);
+  // Archive the thread: the asset is no longer on a live branch, so cleanup may remove it.
+  await call("POST", `/api/threads/${t.id}/archive`);
+  const removed2 = await call("POST", `/api/projects/${p.id}/cleanup`, { hashes: [e.hash] });
+  assert.deepEqual(removed2.removed, [e.hash]);
+});
+
+test("exports download from the API", async () => {
+  const [p] = await call("GET", "/api/projects");
+  const res = await fetch(`${base}/api/projects/${p.id}/export?kind=lottie&target=shot:logo`, { headers: { authorization: `Bearer ${owner}` } });
+  assert.equal(res.status, 200);
+  const j = await res.json();
+  assert.ok(j.op > 0 && j.layers.length > 0);
+  const otio = await fetch(`${base}/api/projects/${p.id}/export?kind=otio&target=edit`, { headers: { authorization: `Bearer ${owner}` } });
+  assert.equal((await otio.json()).OTIO_SCHEMA, "Timeline.1");
+});

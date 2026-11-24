@@ -1,0 +1,576 @@
+/**
+ * The `cograph` command.
+ *
+ * People use it to start the server and to manage users. Agents use it inside
+ * a thread worktree to check, commit, render and answer notes. An agent finds
+ * its server in COGRAPH_URL and COGRAPH_TOKEN; a person on the server machine
+ * finds it in ~/.cograph/client.json.
+ */
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync, rmSync, lstatSync, unlinkSync } from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
+import { spawnSync, spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { tmpdir, hostname, cpus } from "node:os";
+import { loadProject, formatProject, isProjectDir } from "../node/load.js";
+import { validateProject } from "../format/validate.js";
+import { parseTarget, type RenderTarget } from "../format/types.js";
+import { exportLottie, exportOtio, exportEdl } from "../format/export.js";
+import { canonicalJson } from "../format/canonical.js";
+import { sceneShot, renderShotFrame } from "../format/render.js";
+import { readManifest, writeManifest, hashFile } from "../server/store.js";
+
+const HELP = `cograph — motion-graphics work with many agents and many people
+
+For people:
+  cograph serve [--port N] [--host H] [--home DIR] [--no-agents] [--no-review] [--model M] [--demo]
+                                   start the server (the first start makes an owner and prints a login link)
+  cograph demo                     start the server with a demo project
+  cograph user add <name> --role owner|artist|reviewer
+  cograph user list
+  cograph user token <name>        give a user a new login token
+  cograph worker --server URL --token T [--name N]
+                                   render jobs from a server on this machine
+
+In a project directory (also for agents):
+  cograph validate                 check the project files
+  cograph fmt [--check]            write each JSON file in canonical form
+  cograph still <target> [--frame N] [-o out.png] [--scale S]
+                                   draw one frame to a PNG. A target is shot:<id>, sequence:<id>,
+                                   edit, or board:<board>/<frame>
+  cograph export lottie|otio|edl <target> [-o file]
+  cograph schema                   print the format reference
+
+In a thread (agents):
+  cograph status                   the thread, its renders and its open notes
+  cograph change -m "<why>" [--note ID]... [--kind edit|import|merge] [-- <command>...]
+                                   run a command (optional), then commit with a change record
+  cograph render <target> [--draft] [--no-wait]
+                                   render for review (a full render needs a commit), or a quick draft
+  cograph import <file> [--as assets/<path>] [--kind reference|working] [-m "<why>"]
+                                   bring a binary file into the asset store and the manifest
+  cograph notes [--all]            the open review notes of this thread
+  cograph note reply <id> "<text>"
+  cograph note resolve <id>
+  cograph changes [--range A..B]   the change log
+  cograph sync                     merge main into this thread branch
+`;
+
+function die(msg: string, code = 1): never {
+  process.stderr.write(`cograph: ${msg}\n`);
+  process.exit(code);
+}
+
+interface Args {
+  _: string[];
+  flags: Record<string, string | boolean | string[]>;
+  rest: string[];
+}
+
+function parseArgs(argv: string[]): Args {
+  const out: Args = { _: [], flags: {}, rest: [] };
+  const multi = new Set(["note"]);
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === "--") { out.rest = argv.slice(i + 1); break; }
+    if (a.startsWith("--")) {
+      const [k, v] = a.slice(2).split("=", 2);
+      const takesValue = v === undefined && i + 1 < argv.length && !argv[i + 1].startsWith("-") && !["draft", "check", "all", "no-wait", "no-agents", "no-review", "demo", "force", "quiet"].includes(k);
+      const val = v ?? (takesValue ? argv[++i] : true);
+      if (multi.has(k)) out.flags[k] = [...((out.flags[k] as string[]) ?? []), String(val)];
+      else out.flags[k] = val;
+    } else if (a === "-m" || a === "-o") {
+      out.flags[a === "-m" ? "m" : "o"] = argv[++i];
+    } else out._.push(a);
+  }
+  return out;
+}
+
+const str = (v: unknown): string | undefined => (typeof v === "string" ? v : undefined);
+
+// ------------------------------------------------------------ server access
+
+function clientConfig(): { url: string; token: string } {
+  if (process.env.COGRAPH_URL && process.env.COGRAPH_TOKEN) return { url: process.env.COGRAPH_URL, token: process.env.COGRAPH_TOKEN };
+  const home = process.env.COGRAPH_HOME ?? join(process.env.HOME ?? "", ".cograph");
+  const f = join(home, "client.json");
+  if (existsSync(f)) {
+    const c = JSON.parse(readFileSync(f, "utf8"));
+    if (c.url && c.token) return c;
+  }
+  die("no server: set COGRAPH_URL and COGRAPH_TOKEN, or start `cograph serve` on this machine");
+}
+
+async function api(method: string, path: string, body?: unknown, raw?: { data: Buffer | NodeJS.ReadableStream; type: string }): Promise<any> {
+  const { url, token } = clientConfig();
+  const init: RequestInit & { duplex?: string } = { method, headers: { authorization: `Bearer ${token}` } };
+  if (raw) {
+    (init.headers as any)["content-type"] = raw.type;
+    init.body = raw.data as any;
+    init.duplex = "half";
+  } else if (body !== undefined) {
+    (init.headers as any)["content-type"] = "application/json";
+    init.body = JSON.stringify(body);
+  }
+  let res: Response;
+  try {
+    res = await fetch(url + path, init);
+  } catch (e: any) {
+    die(`cannot reach the server at ${url}: ${e?.cause?.message ?? e?.message ?? e}`);
+  }
+  const text = await res.text();
+  let data: any;
+  try { data = JSON.parse(text); } catch { data = text; }
+  if (!res.ok) die(typeof data === "object" && data?.error ? data.error : `HTTP ${res.status}: ${text.slice(0, 500)}`);
+  return data;
+}
+
+async function download(path: string, file: string) {
+  const { url, token } = clientConfig();
+  const res = await fetch(url + path, { headers: { authorization: `Bearer ${token}` } });
+  if (!res.ok) throw new Error(`HTTP ${res.status} for ${path}`);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, Buffer.from(await res.arrayBuffer()));
+}
+
+function threadId(): string {
+  const t = process.env.COGRAPH_THREAD_ID;
+  if (!t) die("this command works inside a cograph thread (COGRAPH_THREAD_ID is not set)");
+  return t;
+}
+
+function projectId(): string {
+  const p = process.env.COGRAPH_PROJECT_ID;
+  if (!p) die("this command works inside a cograph thread (COGRAPH_PROJECT_ID is not set)");
+  return p;
+}
+
+function projectRoot(): string {
+  let d = process.cwd();
+  for (;;) {
+    if (isProjectDir(d)) return d;
+    const up = dirname(d);
+    if (up === d) die("this is not a cograph project directory (no cograph.json here or above)");
+    d = up;
+  }
+}
+
+function git(args: string[], cwd: string, env: Record<string, string> = {}): string {
+  const r = spawnSync("git", args, { cwd, encoding: "utf8", env: { ...process.env, ...env } });
+  if (r.status !== 0) die(`git ${args.join(" ")}: ${(r.stderr || r.stdout).trim()}`);
+  return r.stdout.trim();
+}
+
+// ------------------------------------------------------------ local commands
+
+function cmdValidate(): number {
+  const root = projectRoot();
+  const { project, problems } = loadProject(root);
+  const all = validateProject(project, problems);
+  const errors = all.filter((p) => p.level === "error");
+  for (const p of all) console.log(`${p.level === "error" ? "error" : "warning"}: ${p.file}: ${p.message}`);
+  const n = Object.keys(project.shots).length;
+  console.log(`${errors.length === 0 ? "ok" : "not ok"}: ${n} shot${n === 1 ? "" : "s"}, ${Object.keys(project.sequences).length} sequences, ${Object.keys(project.boards).length} boards, ${Object.keys(project.sound).length} sound cues; ${errors.length} errors, ${all.length - errors.length} warnings`);
+  return errors.length ? 1 : 0;
+}
+
+function cmdFmt(a: Args): number {
+  const root = projectRoot();
+  const r = formatProject(root, !!a.flags.check);
+  for (const e of r.errors) console.log(`error: ${e.file}: ${e.message}`);
+  if (a.flags.check) {
+    for (const f of r.changed) console.log(`not canonical: ${f}`);
+    return r.changed.length || r.errors.length ? 1 : 0;
+  }
+  for (const f of r.changed) console.log(`formatted ${f}`);
+  return r.errors.length ? 1 : 0;
+}
+
+async function cmdStill(a: Args): Promise<number> {
+  const root = projectRoot();
+  const t = a._[1];
+  if (!t) die("name a target: shot:<id>, sequence:<id>, edit or board:<board>/<frame>");
+  const { project } = loadProject(root);
+  const frame = Number(a.flags.frame ?? 0);
+  const out = resolve(str(a.flags.o) ?? join(root, ".cograph", "stills", `${t.replace(/[:/]/g, "-")}-${frame}.png`));
+  mkdirSync(dirname(out), { recursive: true });
+  const resolveAsset = (p: string) => (existsSync(join(root, p)) ? join(root, p) : null);
+  const scale = Number(a.flags.scale ?? 0.5);
+  const bm = /^board:([^/]+)\/(.+)$/.exec(t);
+  if (bm) {
+    const fr = project.boards[bm[1]]?.frameMap[bm[2]];
+    if (!fr) die(`no frame "${bm[2]}" on board "${bm[1]}"`);
+    const { createCanvas, loadImage } = await import("@napi-rs/canvas");
+    const pf = project.project;
+    const c = createCanvas(Math.round(pf.width * scale), Math.round(pf.height * scale));
+    const images = new Map<string, any>();
+    for (const l of fr.scene?.layers ?? []) if (l.type === "image") { const f = resolveAsset(l.props.asset); if (f) images.set(l.props.asset, await loadImage(readFileSync(f))); }
+    if (fr.image && !fr.scene) {
+      const f = resolveAsset(fr.image);
+      if (f) c.getContext("2d").drawImage(await loadImage(readFileSync(f)), 0, 0, c.width, c.height);
+    } else {
+      renderShotFrame(c.getContext("2d"), { project: pf, shot: sceneShot(fr), frame: fr.scene?.frame ?? 0, env: { createCanvas: (w, h) => createCanvas(w, h) as any, image: (x) => images.get(x) ?? null }, scale });
+    }
+    writeFileSync(out, c.toBuffer("image/png"));
+  } else {
+    const target = parseTarget(t);
+    if (!target) die(`"${t}" is not a target`);
+    const { renderStill } = await import("../node/renderer.js");
+    await renderStill(project, target, frame, out, { scale, resolveAsset });
+  }
+  console.log(out);
+  return 0;
+}
+
+function cmdExport(a: Args): number {
+  const root = projectRoot();
+  const kind = a._[1], t = a._[2];
+  if (!kind || !t) die("usage: cograph export lottie|otio|edl <target> [-o file]");
+  const target = parseTarget(t);
+  if (!target) die(`"${t}" is not a target`);
+  const { project } = loadProject(root);
+  let r;
+  let ext = "json";
+  if (kind === "lottie") {
+    if (target.kind !== "shot") die("Lottie needs a shot");
+    r = exportLottie(project, target.id);
+    ext = "lottie.json";
+  } else if (kind === "otio") { r = exportOtio(project, target); ext = "otio"; }
+  else if (kind === "edl") { r = exportEdl(project, target); ext = "edl"; }
+  else die("the export kind must be lottie, otio or edl");
+  const name = target.kind === "edit" ? "edit" : target.id;
+  const out = resolve(str(a.flags.o) ?? join(root, "exports", `${name}.${ext}`));
+  mkdirSync(dirname(out), { recursive: true });
+  writeFileSync(out, typeof r.data === "string" ? r.data : canonicalJson(r.data));
+  for (const w of r.warnings) console.log(`warning: ${w}`);
+  console.log(out);
+  return 0;
+}
+
+// ------------------------------------------------------------ thread commands
+
+async function cmdStatus(): Promise<number> {
+  const tid = threadId(), pid = projectId();
+  const t = await api("GET", `/api/threads/${tid}`);
+  const renders = await api("GET", `/api/projects/${pid}/renders?thread=${tid}`);
+  const notes = (await api("GET", `/api/projects/${pid}/notes?thread=${tid}&open=1`)).filter((n: any) => !n.parent_id);
+  console.log(`thread ${t.id.slice(0, 8)} "${t.title}" (${t.kind}, ${t.state}) on ${t.branch}`);
+  if (t.target) console.log(`target: ${t.target}`);
+  console.log(`renders: ${renders.length === 0 ? "none" : ""}`);
+  for (const r of renders.slice(0, 8)) console.log(`  v${r.version} ${r.target} ${r.status} review=${r.review} checks=${r.checks?.status ?? "-"} (${r.id.slice(0, 8)})`);
+  console.log(`open notes: ${notes.length}`);
+  for (const n of notes) console.log(`  [${n.id.slice(0, 8)}] ${n.frame_in !== null ? `frame ${n.frame_in}${n.frame_out !== n.frame_in ? `-${n.frame_out}` : ""} ` : ""}${n.author}: ${n.text}`);
+  return 0;
+}
+
+/** Hash each working asset again; a changed file goes into the store and the manifest. */
+async function storeWorkingAssets(root: string, pid: string): Promise<string[]> {
+  const m = readManifest(root);
+  const changed: string[] = [];
+  for (const [path, e] of Object.entries(m.assets)) {
+    if (e.kind !== "working") continue;
+    const f = join(root, path);
+    if (!existsSync(f) || lstatSync(f).isSymbolicLink()) continue;
+    const hex = await hashFile(f);
+    if (`sha256:${hex}` === e.hash) continue;
+    const r = await api("POST", `/api/projects/${pid}/assets?name=${encodeURIComponent(basename(path))}`, undefined, { data: readFileSync(f), type: "application/octet-stream" });
+    m.assets[path] = { ...e, hash: r.hash, size: r.size };
+    changed.push(path);
+  }
+  if (changed.length) writeManifest(root, m);
+  return changed;
+}
+
+async function commitChange(root: string, reason: string, opts: { notes?: string[]; kind?: string; script?: string | null; force?: boolean }): Promise<string | null> {
+  const pid = projectId();
+  formatProject(root);
+  const { project, problems } = loadProject(root);
+  const errors = validateProject(project, problems).filter((p) => p.level === "error");
+  if (errors.length && !opts.force && opts.kind !== "merge") {
+    for (const e of errors) console.log(`error: ${e.file}: ${e.message}`);
+    die("the project has errors; fix them, or commit with --force", 1);
+  }
+  const saved = await storeWorkingAssets(root, pid);
+  for (const s of saved) console.log(`stored the new version of the working file ${s}`);
+  const before = git(["rev-parse", "HEAD"], root);
+  git(["add", "-A"], root);
+  const merging = existsSync(join(git(["rev-parse", "--git-dir"], root), "MERGE_HEAD"));
+  const raw = spawnSync("git", ["diff", "--cached", "--raw", "--no-abbrev", "HEAD"], { cwd: root, encoding: "utf8" }).stdout.trim();
+  if (!raw && !merging) { console.log("nothing to commit"); return null; }
+  const files = raw.split("\n").filter(Boolean).map((l) => {
+    const [meta, ...paths] = l.split("\t");
+    const parts = meta.split(" ");
+    const zero = /^0+$/;
+    return { path: paths[paths.length - 1], before: zero.test(parts[2]) ? null : `git:${parts[2]}`, after: zero.test(parts[3]) ? null : `git:${parts[3]}` };
+  });
+  const id = randomUUID();
+  const msg = `${reason}\n\nCograph-Change: ${id}${(opts.notes ?? []).map((n) => `\nCograph-Note: ${n}`).join("")}`;
+  const who = process.env.COGRAPH_THREAD_ID ? `cograph agent ${process.env.COGRAPH_THREAD_ID.slice(0, 8)}` : process.env.USER ?? "cograph";
+  const email = `${who.replace(/[^A-Za-z0-9]+/g, ".")}@cograph.local`;
+  git(["commit", "-q", "-m", msg], root, { GIT_AUTHOR_NAME: who, GIT_AUTHOR_EMAIL: email, GIT_COMMITTER_NAME: who, GIT_COMMITTER_EMAIL: email });
+  const after = git(["rev-parse", "HEAD"], root);
+  await api("POST", `/api/projects/${pid}/changes`, { id, kind: opts.kind ?? "edit", reason, notes: opts.notes ?? [], script: opts.script ?? null, files, commitBefore: before, commitAfter: after });
+  console.log(`committed ${after.slice(0, 8)} with change ${id.slice(0, 8)}: ${files.length} file${files.length === 1 ? "" : "s"}`);
+  return after;
+}
+
+async function cmdChange(a: Args): Promise<number> {
+  const root = projectRoot();
+  const reason = str(a.flags.m);
+  if (!reason) die('give a reason: cograph change -m "<why>"');
+  let script: string | null = null;
+  if (a.rest.length) {
+    script = a.rest.join(" ");
+    const r = spawnSync(a.rest[0], a.rest.slice(1), { cwd: process.cwd(), stdio: "inherit" });
+    if (r.status !== 0) die(`the command failed (exit ${r.status}); nothing was committed`);
+  }
+  const notes = (a.flags.note as string[] | undefined) ?? [];
+  const kind = str(a.flags.kind) ?? "edit";
+  if (!["edit", "import", "merge"].includes(kind)) die("--kind must be edit, import or merge");
+  await commitChange(root, reason, { notes, kind, script, force: !!a.flags.force });
+  return 0;
+}
+
+async function cmdRender(a: Args): Promise<number> {
+  const pid = projectId();
+  const t = a._[1];
+  if (!t) die("name a target: shot:<id>, sequence:<id> or edit");
+  const draft = !!a.flags.draft;
+  let r = await api("POST", `/api/projects/${pid}/renders`, { target: t, draft });
+  console.log(`${draft ? "draft" : `v${r.version}`} of ${r.target} is queued (render ${r.id.slice(0, 8)})`);
+  if (a.flags["no-wait"]) return 0;
+  let key: string | null = null;
+  let lastPct = -1;
+  for (;;) {
+    const w = await api("GET", `/api/renders/${r.id}/wait${key ? `?since=${encodeURIComponent(key)}` : ""}`);
+    r = w.render;
+    key = w.key;
+    const pct = Math.round(r.progress * 100);
+    if (r.status === "rendering" && pct !== lastPct && pct % 20 === 0) { console.log(`rendering: ${pct}%`); lastPct = pct; }
+    if (["done", "failed", "cancelled"].includes(r.status)) break;
+  }
+  if (r.status !== "done") die(`the render ${r.status}: ${r.error ?? ""}`);
+  const dir = join(projectRoot(), ".cograph", "renders", r.id.slice(0, 8));
+  await download(`/api/renders/${r.id}/file/contact.png`, join(dir, "contact.png"));
+  console.log(`done in ${r.info?.seconds?.toFixed(1) ?? "?"} s: ${r.info?.frames} frames at ${r.info?.width}x${r.info?.height}${r.info?.hasAudio ? ", with sound" : ""}`);
+  console.log(`checks: ${r.checks?.status}`);
+  for (const c of r.checks?.checks ?? []) console.log(`  ${c.status.padEnd(4)} ${c.title}: ${c.detail}`);
+  console.log(`contact sheet: ${join(dir, "contact.png")}`);
+  console.log(`frames: GET ${clientConfig().url}/api/renders/${r.id}/file/frames/NNNNN.jpg, or \`cograph frame ${r.id.slice(0, 8)} <N>\``);
+  if (!draft) console.log("The automated reviewer and then a person review this render. Stop your turn now; the notes come back to you as a message.");
+  return 0;
+}
+
+async function cmdFrame(a: Args): Promise<number> {
+  const id = a._[1], n = Number(a._[2] ?? 0);
+  if (!id) die("usage: cograph frame <render-id> <frame>");
+  const pid = projectId();
+  const renders = await api("GET", `/api/projects/${pid}/renders?drafts=1`);
+  const r = renders.find((x: any) => x.id.startsWith(id));
+  if (!r) die(`no render "${id}"`);
+  const file = join(projectRoot(), ".cograph", "renders", r.id.slice(0, 8), `frame-${n}.jpg`);
+  await download(`/api/renders/${r.id}/file/frames/${String(n).padStart(5, "0")}.jpg`, file);
+  console.log(file);
+  return 0;
+}
+
+async function cmdImport(a: Args): Promise<number> {
+  const root = projectRoot();
+  const pid = projectId();
+  const file = a._[1];
+  if (!file || !existsSync(file) || statSync(file).isDirectory()) die("usage: cograph import <file> [--as assets/<path>] [--kind reference|working]");
+  const kind = (str(a.flags.kind) ?? "reference") as "reference" | "working";
+  if (!["reference", "working"].includes(kind)) die("--kind must be reference or working");
+  let as = str(a.flags.as) ?? `assets/${basename(file)}`;
+  as = as.replace(/^\.?\//, "");
+  if (!as.startsWith("assets/") || as.includes("..")) die("--as must be a path under assets/");
+  const r = await api("POST", `/api/projects/${pid}/assets?name=${encodeURIComponent(basename(file))}`, undefined, { data: readFileSync(file), type: "application/octet-stream" });
+  const m = readManifest(root);
+  const old = m.assets[as];
+  m.assets[as] = { hash: r.hash, kind, size: r.size };
+  writeManifest(root, m);
+  // Put the file in place: the server links or copies it from the store.
+  const dest = join(root, as);
+  if (existsSync(dest) || (() => { try { return lstatSync(dest).isSymbolicLink(); } catch { return false; } })()) unlinkSync(dest);
+  await api("POST", `/api/threads/${threadId()}/materialize`);
+  console.log(`${old ? (old.hash === r.hash ? "unchanged" : "replaced") : "added"} ${as} (${kind}, ${r.hash.slice(0, 15)}…, ${r.size} bytes)`);
+  if (old?.hash === r.hash) return 0;
+  await commitChange(root, str(a.flags.m) ?? `Import ${basename(file)} as ${as}`, { kind: "import", script: `cograph import ${file} --as ${as} --kind ${kind}` });
+  return 0;
+}
+
+async function cmdNotes(a: Args): Promise<number> {
+  const pid = projectId(), tid = threadId();
+  const all = await api("GET", `/api/projects/${pid}/notes?thread=${tid}${a.flags.all ? "" : "&open=1"}`);
+  const top = all.filter((n: any) => !n.parent_id);
+  if (top.length === 0) { console.log("no open notes"); return 0; }
+  for (const n of top) {
+    const where = n.board_frame ? `board ${n.board}/${n.board_frame}` : n.frame_in !== null ? `frame ${n.frame_in}${n.frame_out !== n.frame_in ? `-${n.frame_out}` : ""}` : "";
+    console.log(`[${n.id.slice(0, 8)}] ${n.status} ${where} ${n.author}: ${n.text}${n.shapes.length ? ` (${n.shapes.length} shapes drawn)` : ""}`);
+    for (const r of all.filter((x: any) => x.parent_id === n.id)) console.log(`    reply ${r.author}: ${r.text}`);
+  }
+  return 0;
+}
+
+async function cmdNote(a: Args): Promise<number> {
+  const pid = projectId();
+  const [, sub, id, ...text] = a._;
+  if (sub === "reply") {
+    if (!id || !text.length) die('usage: cograph note reply <id> "<text>"');
+    await api("POST", `/api/projects/${pid}/notes`, { parentId: id, text: text.join(" ") });
+    console.log("replied");
+  } else if (sub === "resolve") {
+    if (!id) die("usage: cograph note resolve <id>");
+    await api("POST", `/api/notes/${id}/status`, { status: "resolved" });
+    console.log("resolved");
+  } else die("usage: cograph note reply|resolve <id>");
+  return 0;
+}
+
+async function cmdChanges(a: Args): Promise<number> {
+  const pid = projectId();
+  const range = str(a.flags.range);
+  const list = await api("GET", `/api/projects/${pid}/changes${range ? `?range=${encodeURIComponent(range)}&thread=${threadId()}` : ""}`);
+  if (list.length === 0) console.log("no change records");
+  for (const c of list) {
+    console.log(`${c.id.slice(0, 8)} ${c.kind} ${c.created.slice(0, 16)} ${c.author}: ${c.reason}`);
+    if (c.note_id) console.log(`    answers notes ${c.note_id.split(",").map((x: string) => x.slice(0, 8)).join(", ")}`);
+    if (c.script) console.log(`    script: ${c.script}`);
+    console.log(`    files: ${c.files.map((f: any) => f.path).join(", ")}`);
+  }
+  return 0;
+}
+
+async function cmdSync(): Promise<number> {
+  const r = await api("POST", `/api/threads/${threadId()}/sync`);
+  console.log(r.output || (r.ok ? "up to date" : "the merge stopped"));
+  if (!r.ok) console.log("Resolve the conflicts, then commit with `cograph change --kind merge -m \"...\"`.");
+  return r.ok ? 0 : 1;
+}
+
+// ------------------------------------------------------------ people
+
+async function cmdUser(a: Args): Promise<number> {
+  const sub = a._[1];
+  const { App } = await import("../server/app.js");
+  const { defaultHome } = await import("../server/main.js");
+  const app = new App({ home: str(a.flags.home) ?? defaultHome() } as any);
+  if (sub === "add") {
+    const name = a._[2];
+    const role = str(a.flags.role) ?? "artist";
+    if (!name || !["owner", "artist", "reviewer"].includes(role)) die("usage: cograph user add <name> --role owner|artist|reviewer");
+    const { token } = app.addUser(name, role as any);
+    console.log(`made ${role} ${name}. Login token (shown once):\n${token}`);
+  } else if (sub === "list") {
+    for (const u of app.users()) console.log(`${u.name.padEnd(20)} ${u.role.padEnd(9)} since ${u.created.slice(0, 10)}`);
+  } else if (sub === "token") {
+    const name = a._[2];
+    if (!name) die("usage: cograph user token <name>");
+    console.log(app.resetToken(name));
+  } else die("usage: cograph user add|list|token");
+  return 0;
+}
+
+async function cmdServe(a: Args, demo = false): Promise<number> {
+  const { serve } = await import("../server/main.js");
+  await serve({
+    port: a.flags.port ? Number(a.flags.port) : undefined,
+    host: str(a.flags.host),
+    home: str(a.flags.home),
+    agents: !a.flags["no-agents"],
+    autoReview: !a.flags["no-review"],
+    model: str(a.flags.model) ?? null,
+    demo: demo || !!a.flags.demo,
+  });
+  return -1; // keep running
+}
+
+async function cmdWorker(a: Args): Promise<number> {
+  const server = str(a.flags.server), token = str(a.flags.token);
+  if (!server || !token) die("usage: cograph worker --server URL --token T [--name N]");
+  process.env.COGRAPH_URL = server.replace(/\/$/, "");
+  process.env.COGRAPH_TOKEN = token;
+  const name = str(a.flags.name) ?? hostname();
+  const cache = join(process.env.HOME ?? tmpdir(), ".cograph-worker", "assets");
+  mkdirSync(cache, { recursive: true });
+  const { renderPackage } = await import("../node/renderer.js");
+  console.log(`worker ${name}: waiting for render jobs from ${server}`);
+  for (;;) {
+    const { job } = await api("POST", "/api/worker/claim", { name, info: { cpus: cpus().length, platform: process.platform, tools: ["cograph-render", "ffmpeg"] } });
+    if (!job) { await new Promise((r) => setTimeout(r, 3000)); continue; }
+    console.log(`render ${job.id.slice(0, 8)}: ${job.target}${job.draft ? " (draft)" : ` v${job.version}`}`);
+    const work = join(tmpdir(), `cograph-job-${job.id}`);
+    const src = join(work, "src"), out = join(work, "out");
+    try {
+      mkdirSync(src, { recursive: true });
+      const { url } = clientConfig();
+      const res = await fetch(url + job.sourceUrl, { headers: { authorization: `Bearer ${token}` } });
+      if (!res.ok) throw new Error(`the source download failed: HTTP ${res.status}`);
+      const tarFile = join(work, "src.tar");
+      writeFileSync(tarFile, Buffer.from(await res.arrayBuffer()));
+      spawnSync("tar", ["-x", "-C", src, "-f", tarFile]);
+      const { project } = loadProject(src);
+      for (const e of Object.values(project.assets.assets)) {
+        const f = join(cache, e.hash.replace("sha256:", ""));
+        if (!existsSync(f)) await download(`/api/assets/${encodeURIComponent(e.hash)}`, f);
+      }
+      let last = 0;
+      let cancelled = false;
+      const ac = new AbortController();
+      await renderPackage(project, parseTarget(job.target) as RenderTarget, out, {
+        scale: job.draft ? 0.5 : 1,
+        signal: ac.signal,
+        compareTo: job.compareTo,
+        resolveAsset: (p) => { const e = project.assets.assets[p]; return e ? join(cache, e.hash.replace("sha256:", "")) : null; },
+        onProgress: (d, n) => {
+          if (Date.now() - last < 1000 && d !== n) return;
+          last = Date.now();
+          api("POST", `/api/worker/progress/${job.id}`, { progress: d / n }).then((r) => { if (r.cancel && !cancelled) { cancelled = true; ac.abort(); } }).catch(() => {});
+        },
+        info: { renderId: job.id, commit: job.commit_sha, version: job.version, worker: name },
+      });
+      const tar = spawn("tar", ["-c", "-C", out, "."]);
+      await api("PUT", `/api/worker/result/${job.id}`, undefined, { data: tar.stdout, type: "application/x-tar" });
+      console.log(`render ${job.id.slice(0, 8)}: done`);
+    } catch (e: any) {
+      console.error(`render ${job.id.slice(0, 8)} failed: ${e?.message ?? e}`);
+      await api("POST", `/api/worker/fail/${job.id}`, { error: String(e?.message ?? e) }).catch(() => {});
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+    }
+  }
+}
+
+function cmdSchema(): number {
+  const here = dirname(new URL(import.meta.url).pathname);
+  const f = resolve(here, "..", "..", "templates", "skills", "cograph-format", "SKILL.md");
+  console.log(readFileSync(f, "utf8"));
+  return 0;
+}
+
+export async function main(argv: string[]): Promise<number> {
+  const a = parseArgs(argv);
+  const cmd = a._[0];
+  switch (cmd) {
+    case undefined: case "help": case "--help": case "-h": console.log(HELP); return 0;
+    case "serve": return cmdServe(a);
+    case "demo": return cmdServe(a, true);
+    case "user": return cmdUser(a);
+    case "worker": return cmdWorker(a);
+    case "validate": return cmdValidate();
+    case "fmt": return cmdFmt(a);
+    case "still": return cmdStill(a);
+    case "export": return cmdExport(a);
+    case "schema": return cmdSchema();
+    case "status": return cmdStatus();
+    case "change": return cmdChange(a);
+    case "render": return cmdRender(a);
+    case "frame": return cmdFrame(a);
+    case "import": return cmdImport(a);
+    case "notes": return cmdNotes(a);
+    case "note": return cmdNote(a);
+    case "changes": return cmdChanges(a);
+    case "sync": return cmdSync();
+    default: die(`unknown command "${cmd}". Run \`cograph help\`.`);
+  }
+}
+

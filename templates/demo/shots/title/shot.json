@@ -1,0 +1,32 @@
+{
+  "id": "title",
+  "name": "Title",
+  "duration": 120,
+  "background": {
+    "type": "radial",
+    "from": [960, 540],
+    "stops": [[0, "#1d2040"], [1, "#07070c"]],
+    "to": [960, 1400]
+  },
+  "board": {
+    "board": "main",
+    "frame": "f1"
+  },
+  "layers": ["sparks", "ring", "ring2", "title", "underline", "tag"],
+  "audio": [
+    {
+      "cue": "whoosh",
+      "at": 0
+    },
+    {
+      "cue": "impact",
+      "at": 14
+    },
+    {
+      "cue": "pad",
+      "at": 0,
+      "gain": 0.6
+    }
+  ],
+  "description": "The title comes in over a ring burst."
+}
