@@ -34,6 +34,13 @@ test("OTIO export has the clips, the crossfade and the sound tracks of a sequenc
   const edl = exportEdl(project, { kind: "sequence", id: "main" }).data as string;
   assert.match(edl, /^TITLE: Launch sting/);
   assert.match(edl, /002 {2}LOGO {5}V {5}D {4}012/);
+  // An odd crossfade: the outgoing clip gives ceil(x/2) frames after the cut.
+  project.sequences.main.clips[1].transition = { type: "crossfade", duration: 5 };
+  const odd = (exportOtio(project, { kind: "sequence", id: "main" }).data as any).tracks.children[0].children;
+  const t5 = odd.find((c: any) => c.OTIO_SCHEMA === "Transition.1");
+  assert.equal(t5.in_offset.value, 2);
+  assert.equal(t5.out_offset.value, 3);
+  assert.equal(odd[0].source_range.duration.value, 120 - 3);
 });
 
 test("notes export as OTIO markers with the drawing", () => {

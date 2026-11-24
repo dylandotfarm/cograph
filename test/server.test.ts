@@ -167,6 +167,14 @@ test("two branches that change one value conflict, and the queue says so", async
   assert.equal(execFileSync("git", ["status", "--porcelain"], { cwd: p.repo, encoding: "utf8" }), "");
 });
 
+test("a range or a base that is a git option is refused", async () => {
+  const [p] = await call("GET", "/api/projects");
+  await assert.rejects(call("GET", `/api/projects/${p.id}/changes?range=${encodeURIComponent("--output=/tmp/x..HEAD")}`), (e: any) => e.status === 400);
+  await assert.rejects(call("POST", `/api/projects/${p.id}/threads`, { title: "x", base: "--orphan" }), (e: any) => e.status === 400);
+  await assert.rejects(call("POST", `/api/projects/${p.id}/threads`, { title: "x", base: "no-such-branch" }), (e: any) => e.status === 400);
+  await assert.rejects(call("POST", `/api/notes/${encodeURIComponent("%")}/status`, { status: "resolved" }), (e: any) => e.status === 400);
+});
+
 test("roles: a reviewer writes notes but starts no threads", async () => {
   const [p] = await call("GET", "/api/projects");
   const { token } = s.app.addUser("rita", "reviewer");

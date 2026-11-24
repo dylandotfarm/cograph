@@ -20,7 +20,7 @@ export class Merges {
   constructor(private app: App) {
     app.db.run("UPDATE merges SET status = 'queued' WHERE status = 'merging'");
     setImmediate(() => {
-      for (const p of app.projects()) this.process(p.id).catch(() => {});
+      for (const p of app.projects()) this.process(p.id).catch((e) => console.error("merge queue:", e));
     });
   }
 
@@ -45,7 +45,7 @@ export class Merges {
     });
     this.emit(t.project_id, id);
     if (ahead === "0") app.updateThread(t.id, { state: "merged" });
-    setImmediate(() => this.process(t.project_id).catch(() => {}));
+    setImmediate(() => this.process(t.project_id).catch((e) => console.error("merge queue:", e)));
     return app.db.get("SELECT * FROM merges WHERE id = ?", id)!;
   }
 
@@ -68,7 +68,14 @@ export class Merges {
       for (;;) {
         const m = this.app.db.get("SELECT * FROM merges WHERE project_id = ? AND status = 'queued' ORDER BY created LIMIT 1", projectId);
         if (!m) return;
-        await this.mergeOne(m);
+        try {
+          await this.mergeOne(m);
+        } catch (e: any) {
+          // A merge that fails half way must not stay "merging": retry() accepts "failed".
+          this.set(m.id, { status: "failed", message: String(e?.message ?? e) });
+          const p = this.app.db.get("SELECT repo FROM projects WHERE id = ?", m.project_id);
+          if (p) await git(p.repo, ["merge", "--abort"]).catch(() => {});
+        }
       }
     } finally {
       this.busy.delete(projectId);
@@ -118,6 +125,11 @@ export class Merges {
     }
     const conflicts = (await git(p.repo, ["diff", "--name-only", "--diff-filter=U"])).stdout.trim().split("\n").filter(Boolean);
     await git(p.repo, ["merge", "--abort"]);
+    if (conflicts.length === 0) {
+      // Git stopped for a reason that is not a conflict: a missing branch, unrelated histories.
+      this.set(m.id, { status: "failed", message: `git merge failed: ${(r.stderr || r.stdout).trim().slice(0, 500)}` });
+      return;
+    }
     if (!app.config.agents) {
       this.set(m.id, { status: "conflict", message: `the branch conflicts with main in: ${conflicts.join(", ")}. Agents are off, so a person must merge it.` });
       return;

@@ -225,7 +225,8 @@ export function exportOtio(project: Project, target: RenderTarget, mediaUrl: (sh
     // A crossfade in OTIO is a transition between two clips that sit end to end.
     const startTrim = Math.floor(xIn / 2), endTrim = Math.ceil(xOut / 2);
     if (xIn > 0) {
-      children.push({ OTIO_SCHEMA: "Transition.1", name: "crossfade", transition_type: "SMPTE_Dissolve", in_offset: rt(Math.ceil(xIn / 2), rate), out_offset: rt(Math.floor(xIn / 2), rate) });
+      // The incoming clip gives floor(x/2) frames before the cut, the outgoing clip ceil(x/2) after it.
+      children.push({ OTIO_SCHEMA: "Transition.1", name: "crossfade", transition_type: "SMPTE_Dissolve", in_offset: rt(Math.floor(xIn / 2), rate), out_offset: rt(Math.ceil(xIn / 2), rate) });
     }
     if (c.transition.type === "dip") warnings.push(`clip ${c.shot.id}: a dip to colour exports as a cut`);
     children.push({

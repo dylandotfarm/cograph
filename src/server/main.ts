@@ -3,7 +3,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir, userInfo } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { App, type Config } from "./app.js";
 import { Agents } from "./agent.js";
 import { Renders } from "./renders.js";
@@ -24,7 +24,7 @@ export interface ServeOptions extends Partial<Config> {
 export async function serve(opts: ServeOptions = {}) {
   if (!haveFfmpeg()) throw new Error("cograph needs ffmpeg and ffprobe on the PATH");
   const config: Config = {
-    home: opts.home ?? defaultHome(),
+    home: resolve(opts.home ?? defaultHome()),
     host: opts.host ?? "127.0.0.1",
     port: opts.port ?? 4170,
     model: opts.model ?? process.env.COGRAPH_MODEL ?? null,
@@ -37,6 +37,8 @@ export async function serve(opts: ServeOptions = {}) {
     agents: opts.agents ?? true,
   };
   mkdirSync(config.home, { recursive: true });
+  // A background job that fails must not stop the server for everybody.
+  if (!process.listenerCount("unhandledRejection")) process.on("unhandledRejection", (e) => console.error("cograph: an unhandled error:", e));
   const app = new App(config);
   const agents = config.agents ? new Agents(app) : null;
   const renders = new Renders(app);

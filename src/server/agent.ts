@@ -82,10 +82,24 @@ function resultText(content: unknown): string {
   return "";
 }
 
+/** The input of one query. Each query has its own, so a dead query never takes a message. */
+interface Inbox {
+  items: SDKUserMessage[];
+  wake: (() => void) | null;
+  closed: boolean;
+}
+
+function closeInbox(box: Inbox | null) {
+  if (!box) return;
+  box.closed = true;
+  const w = box.wake;
+  box.wake = null;
+  w?.();
+}
+
 class Session {
   private q: Query | null = null;
-  private input: SDKUserMessage[] = [];
-  private wake: (() => void) | null = null;
+  private inbox: Inbox | null = null;
   private closed = false;
   private toolItems = new Map<string, string>();
   private idleTimer: NodeJS.Timeout | null = null;
@@ -115,21 +129,18 @@ class Session {
       if (!existsSync(img.path)) continue;
       content.push({ type: "image", source: { type: "base64", media_type: img.mime, data: readFileSync(img.path).toString("base64") } });
     }
-    this.push({ type: "user", message: { role: "user", content }, parent_tool_use_id: null } as SDKUserMessage);
-    if (!this.q) this.start();
-  }
-
-  private push(m: SDKUserMessage) {
-    this.input.push(m);
-    const w = this.wake;
-    this.wake = null;
+    if (!this.q || !this.inbox) this.start();
+    const box = this.inbox!;
+    box.items.push({ type: "user", message: { role: "user", content }, parent_tool_use_id: null } as SDKUserMessage);
+    const w = box.wake;
+    box.wake = null;
     w?.();
   }
 
-  private async *stream(): AsyncGenerator<SDKUserMessage> {
-    while (!this.closed) {
-      if (this.input.length) { yield this.input.shift()!; continue; }
-      await new Promise<void>((r) => (this.wake = r));
+  private async *stream(box: Inbox): AsyncGenerator<SDKUserMessage> {
+    while (!box.closed) {
+      if (box.items.length) { yield box.items.shift()!; continue; }
+      await new Promise<void>((r) => (box.wake = r));
     }
   }
 
@@ -147,8 +158,10 @@ class Session {
     };
     delete env.NODE_ENV;
     const resume = t.session_id && existsSync(t.worktree) ? t.session_id : undefined;
-    this.q = query({
-      prompt: this.stream(),
+    const box: Inbox = { items: [], wake: null, closed: false };
+    this.inbox = box;
+    const q = query({
+      prompt: this.stream(box),
       options: {
         cwd: t.worktree,
         env,
@@ -161,18 +174,28 @@ class Session {
         systemPrompt: { type: "preset", preset: "claude_code", append: preamble(app, t) },
       },
     });
-    this.consume(this.q).catch((e) => this.fail(String(e?.message ?? e)));
+    this.q = q;
+    this.consume(q, box).catch((e) => this.fail(q, String(e?.message ?? e)));
   }
 
-  private async consume(q: Query) {
+  private async consume(q: Query, box: Inbox) {
     for await (const m of q) this.handle(m);
     // The stream ended: the session process is gone.
-    this.q = null;
-    if (this.busy) this.fail("the agent session ended");
+    closeInbox(box);
+    if (this.q === q) {
+      this.q = null;
+      this.inbox = null;
+      if (this.busy) this.fail(q, "the agent session ended");
+    }
   }
 
-  private fail(message: string) {
-    this.app.addItem(this.threadId, "error", null, { text: message });
+  /** The query `q` failed. The next message starts a new query with a new inbox. */
+  private fail(q: Query, message: string) {
+    if (this.q !== q && this.q !== null) return;
+    try { q.close(); } catch { /* already closed */ }
+    closeInbox(this.inbox);
+    this.inbox = null;
+    try { this.app.addItem(this.threadId, "error", null, { text: message }); } catch { /* the thread is gone */ }
     this.busy = false;
     this.q = null;
     try { this.app.updateThread(this.threadId, { status: "error" }); } catch { /* the thread is gone */ }
@@ -243,9 +266,8 @@ class Session {
 
   close() {
     this.closed = true;
-    const w = this.wake;
-    this.wake = null;
-    w?.();
+    closeInbox(this.inbox);
+    this.inbox = null;
     try { this.q?.close(); } catch { /* already closed */ }
     this.q = null;
     if (this.idleTimer) clearTimeout(this.idleTimer);

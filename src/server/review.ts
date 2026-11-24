@@ -78,9 +78,19 @@ export class Review {
     return note;
   }
 
+  /** A note by its full ID, or by a prefix of eight or more hex digits, in one project. */
+  findNote(projectId: string | null, id: string): Row {
+    if (!/^[0-9a-f-]{8,36}$/.test(id)) throw new HttpError(400, "a note ID is eight or more hex digits");
+    const rows = projectId
+      ? this.app.db.all("SELECT * FROM notes WHERE project_id = ? AND id LIKE ? LIMIT 2", projectId, `${id}%`)
+      : this.app.db.all("SELECT * FROM notes WHERE id LIKE ? LIMIT 2", `${id}%`);
+    if (rows.length === 0) throw new HttpError(404, `no note "${id}"`);
+    if (rows.length > 1) throw new HttpError(409, `"${id}" names more than one note; give more of the ID`);
+    return rows[0];
+  }
+
   setNoteStatus(id: string, status: "open" | "resolved" | "addressed", actor: Actor) {
-    const n = this.app.db.get("SELECT * FROM notes WHERE id = ?", id) ?? this.app.db.get("SELECT * FROM notes WHERE id LIKE ?", `${id}%`);
-    if (!n) throw new HttpError(404, `no note "${id}"`);
+    const n = this.findNote(null, id);
     this.app.db.update("notes", n.id, { status });
     const note = publicNote(this.app.db.get("SELECT * FROM notes WHERE id = ?", n.id)!);
     this.app.hub.emit({ type: "note", projectId: n.project_id, threadId: n.thread_id, note });
@@ -244,8 +254,13 @@ export class Review {
     if (!app.config.autoReview || !app.config.agents) { this.renders.update(r.id, { review: "ready" }); return; }
     this.renders.update(r.id, { review: "agent-review" });
     this.runReviewer(r).catch((e) => {
-      app.addItem(r.thread_id, "error", "reviewer", { text: `the reviewer agent failed: ${e?.message ?? e}` });
-      this.renders.update(r.id, { review: "ready" });
+      try {
+        app.addItem(r.thread_id, "error", "reviewer", { text: `the reviewer agent failed: ${e?.message ?? e}` });
+        this.renders.update(r.id, { review: "ready" });
+      } catch (e2) {
+        // The thread or the project is gone.
+        console.error("reviewer:", e2);
+      }
     });
   }
 

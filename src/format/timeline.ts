@@ -12,9 +12,14 @@ function sequenceClips(project: Project, seq: SequenceFile, offset: number, out:
     const srcIn = c.in ?? 0;
     const length = Math.max(1, (c.out ?? shot.duration) - srcIn);
     const tr = c.transition ?? { type: "cut" };
-    const duration = tr.type === "cut" ? 0 : Math.max(0, tr.duration ?? 12);
+    let duration = tr.type === "cut" ? 0 : Math.max(0, Math.round(tr.duration ?? 12));
     let start = cursor;
-    if (i > 0 && tr.type === "crossfade") start = Math.max(offset, cursor - Math.min(duration, length - 1));
+    if (i > 0 && tr.type === "crossfade") {
+      // The overlap cannot be longer than either clip; the transition keeps the overlap that is real.
+      const prev = out[out.length - 1];
+      duration = Math.max(0, Math.min(duration, length - 1, prev ? prev.length - 1 : 0));
+      start = cursor - duration;
+    }
     out.push({ shot, start, srcIn, length, transition: { type: i === 0 ? "cut" : tr.type, duration: i === 0 ? 0 : duration, color: tr.color ?? "#000000" } });
     for (const a of shot.audio ?? []) {
       // A cue of the shot that starts inside the used part of the shot plays in the sequence.

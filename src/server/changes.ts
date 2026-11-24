@@ -7,7 +7,7 @@
 import type { App, Actor } from "./app.js";
 import { HttpError } from "./app.js";
 import { now, type Row } from "./db.js";
-import { git } from "./git.js";
+import { git, safeRef } from "./git.js";
 
 export interface ChangeInput {
   id: string;
@@ -31,9 +31,10 @@ export function recordChange(app: App, projectId: string, threadId: string | nul
   const notes = input.notes ?? [];
   const noteIds: string[] = [];
   for (const n of notes) {
-    const row = app.db.get("SELECT id FROM notes WHERE project_id = ? AND (id = ? OR id LIKE ?)", projectId, n, `${n}%`);
-    if (!row) throw new HttpError(404, `no note "${n}" in the project`);
-    noteIds.push(row.id);
+    if (!/^[0-9a-f-]{8,36}$/.test(n)) throw new HttpError(400, `"${n}" is not a note ID: give eight or more hex digits`);
+    const rows = app.db.all("SELECT id FROM notes WHERE project_id = ? AND id LIKE ? LIMIT 2", projectId, `${n}%`);
+    if (rows.length !== 1) throw new HttpError(rows.length ? 409 : 404, rows.length ? `"${n}" names more than one note` : `no note "${n}" in the project`);
+    noteIds.push(rows[0].id);
   }
   app.db.insert("changes", {
     id: input.id, project_id: projectId, thread_id: threadId, kind: input.kind ?? "edit", author: actor.name,
@@ -55,7 +56,7 @@ export function recordChange(app: App, projectId: string, threadId: string | nul
 
 /** The change records of the commits in base..head, oldest first. */
 export async function changesForRange(app: App, projectId: string, repo: string, base: string, head: string): Promise<Row[]> {
-  const r = await git(repo, ["log", "--reverse", "--format=%(trailers:key=Cograph-Change,valueonly,separator=%x2C)", `${base}..${head}`]);
+  const r = await git(repo, ["log", "--reverse", "--format=%(trailers:key=Cograph-Change,valueonly,separator=%x2C)", "--end-of-options", `${safeRef(base)}..${safeRef(head)}`]);
   const ids = r.stdout.split(/[\n,]/).map((s) => s.trim()).filter(Boolean);
   if (ids.length === 0) return [];
   const rows = app.db.all(`SELECT * FROM changes WHERE project_id = ? AND id IN (${ids.map(() => "?").join(",")})`, projectId, ...ids);

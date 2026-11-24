@@ -114,6 +114,10 @@ export class Renders {
   cancel(id: string) {
     const r = renderRow(this.app, id);
     if (r.status === "queued") this.update(id, { status: "cancelled", finished: now() });
+    else if (r.status === "rendering" && r.worker !== "local") {
+      // A remote worker reads the status at its next progress report, and stops.
+      this.update(id, { status: "cancelled", finished: now() });
+    }
     this.running.get(id)?.abort();
   }
 
@@ -126,14 +130,21 @@ export class Renders {
       this.running.set(next.id, ac);
       this.update(next.id, { status: "rendering", worker: "local", progress: 0 });
       this.runLocal(next, ac.signal)
-        .catch((e) => this.update(next.id, { status: "failed", error: String(e?.message ?? e), finished: now() }))
+        .catch((e) => {
+          const cancelled = ac.signal.aborted;
+          this.safely(() => this.update(next.id, { status: cancelled ? "cancelled" : "failed", error: cancelled ? null : String(e?.message ?? e), finished: now() }));
+        })
         .finally(() => {
           this.running.delete(next.id);
-          const r = renderRow(this.app, next.id);
-          this.finished(r);
+          // The project can be gone, for example deleted while it rendered.
+          this.safely(() => this.finished(renderRow(this.app, next.id)));
           setImmediate(() => this.tick());
         });
     }
+  }
+
+  private safely(f: () => void) {
+    try { f(); } catch (e) { console.error("render queue:", e); }
   }
 
   /** The stats of the last approved full render of the same target, for compare. */
@@ -193,6 +204,7 @@ export class Renders {
 
   /** Accept the result of a remote worker. */
   completeRemote(id: string, result: { checks: unknown; info: unknown } | { error: string }) {
+    if (renderRow(this.app, id).status === "cancelled") return;
     if ("error" in result) this.update(id, { status: "failed", error: result.error, finished: now() });
     else this.update(id, { status: "done", progress: 1, finished: now(), checks: JSON.stringify(result.checks), info: JSON.stringify(result.info), review: renderRow(this.app, id).draft ? "none" : "pending" });
     this.finished(renderRow(this.app, id));

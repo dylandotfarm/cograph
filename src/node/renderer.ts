@@ -104,6 +104,17 @@ function brightnessGrid(rgba: Uint8Array | Buffer, w: number, h: number): { grid
   return { grid: grid.map((v, i) => Math.round(v / Math.max(1, counts[i]))), mean: sum / Math.max(1, n) };
 }
 
+function gcd(a: number, b: number): number {
+  return b ? gcd(b, a % b) : a;
+}
+
+/** True when ffprobe's "n/d" is the same rational rate as [n, d]. */
+function sameRate(probed: string | null, rate: Rate): boolean {
+  const m = /^(\d+)\/(\d+)$/.exec(probed ?? "");
+  if (!m) return false;
+  return Number(m[1]) * rate[1] === Number(m[2]) * rate[0];
+}
+
 function ranges(frames: number[]): [number, number][] {
   const out: [number, number][] = [];
   for (const f of frames) {
@@ -119,8 +130,14 @@ function fmtRanges(r: [number, number][], max = 6): string {
   return r.length > max ? `${s} and ${r.length - max} more` : s;
 }
 
-async function writeFrame(stdin: NodeJS.WritableStream, buf: Buffer): Promise<void> {
-  if (!stdin.write(buf)) await new Promise<void>((r) => stdin.once("drain", () => r()));
+/** Write a frame to ffmpeg. If ffmpeg stops, the wait ends with an error, not never. */
+async function writeFrame(stdin: NodeJS.WritableStream, buf: Buffer, exited: Promise<number>): Promise<void> {
+  if (stdin.write(buf)) return;
+  let onDrain: () => void = () => {};
+  const drained = new Promise<void>((r) => { onDrain = r; stdin.once("drain", onDrain); });
+  const code = await Promise.race([drained.then(() => null), exited]);
+  stdin.removeListener("drain", onDrain);
+  if (code !== null) throw new Error(`ffmpeg stopped (exit ${code}) before it read all frames`);
 }
 
 /** Render `target` of `project` into the directory `out`. */
@@ -187,7 +204,10 @@ export async function renderPackage(project: Project, target: RenderTarget, out:
   const ff = spawn(FFMPEG, args, { stdio: ["pipe", "ignore", "pipe"] });
   let ffErr = "";
   ff.stderr.on("data", (d) => { ffErr += d; });
-  const done = new Promise<number>((resolve) => ff.on("close", (c) => resolve(c ?? -1)));
+  const done = new Promise<number>((resolve) => {
+    ff.on("close", (c) => resolve(c ?? -1));
+    ff.on("error", (e) => { ffErr += String(e.message); resolve(-1); });
+  });
   ff.stdin.on("error", () => {});
 
   const canvas = createCanvas(W, H);
@@ -206,9 +226,12 @@ export async function renderPackage(project: Project, target: RenderTarget, out:
       const g = brightnessGrid(data, W, H);
       stats.frames.push(g.grid);
       means.push(g.mean);
-      await writeFrame(ff.stdin, data);
+      await writeFrame(ff.stdin, data, done);
       if (opts.onProgress && (f % 5 === 0 || f === total - 1)) opts.onProgress(f + 1, total);
     }
+  } catch (e) {
+    ff.kill("SIGKILL");
+    throw e;
   } finally {
     ff.stdin.end();
   }
@@ -230,7 +253,7 @@ export async function renderPackage(project: Project, target: RenderTarget, out:
   });
   checks.push({
     id: "frame-rate", title: "Frame rate",
-    status: pr.rate === rate ? "pass" : "fail",
+    status: sameRate(pr.rate, pf.rate) ? "pass" : "fail",
     detail: `expected ${rate} (${fps(pf.rate).toFixed(3)} fps), the video has ${pr.rate}`,
   });
   const black = means.map((m, i) => (m < 3 ? i : -1)).filter((i) => i >= 0);
@@ -249,7 +272,8 @@ export async function renderPackage(project: Project, target: RenderTarget, out:
     if (d === 0) frozen.push(f);
   }
   const holdLimit = Math.round(fps(pf.rate));
-  const longHolds = ranges(frozen).filter(([a, b]) => b - a + 1 >= holdLimit).map(([a, b]) => [a - 1, b] as [number, number]);
+  // A run of k equal pairs is k + 1 equal frames.
+  const longHolds = ranges(frozen).filter(([a, b]) => b - a + 2 >= holdLimit).map(([a, b]) => [a - 1, b] as [number, number]);
   checks.push({
     id: "frozen-frames", title: "Frozen frames",
     status: longHolds.length === 0 ? "pass" : "warn",
@@ -257,11 +281,11 @@ export async function renderPackage(project: Project, target: RenderTarget, out:
     ranges: longHolds,
   });
   if (mix) {
-    const ld = await loudness(wav);
+    const ld = await loudness(wav).catch((e) => ({ integrated: null, truePeak: null, error: String(e.message) }));
     const targetLufs = pf.loudness ?? -16;
     const peakBad = ld.truePeak !== null && ld.truePeak > -1;
     const lufsOff = ld.integrated !== null && Math.abs(ld.integrated - targetLufs) > 3;
-    checks.push({
+    checks.push("error" in ld ? { id: "loudness", title: "Loudness", status: "warn", detail: `not measured: ${ld.error}` } : {
       id: "loudness", title: "Loudness",
       status: peakBad ? "fail" : lufsOff ? "warn" : "pass",
       detail: `integrated ${ld.integrated ?? "-inf"} LUFS (target ${targetLufs}), peak ${ld.truePeak ?? "-inf"} dBFS (limit -1)`,

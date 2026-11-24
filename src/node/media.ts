@@ -63,6 +63,7 @@ export async function probe(path: string): Promise<Probe> {
 /** Integrated loudness (LUFS) and true peak (dBTP) of a sound file. */
 export async function loudness(path: string): Promise<{ integrated: number | null; truePeak: number | null }> {
   const r = await run(FFMPEG, ["-nostats", "-hide_banner", "-i", path, "-af", "ebur128=peak=true", "-f", "null", "-"]);
+  if (r.code !== 0 || !r.stderr.includes("Summary:")) throw new Error(`ffmpeg could not measure the loudness: ${r.stderr.trim().slice(-300)}`);
   const summary = r.stderr.slice(r.stderr.lastIndexOf("Summary:"));
   const i = /I:\s+(-?[\d.]+|-inf)\s+LUFS/.exec(summary);
   const p = /Peak:\s+(-?[\d.]+|-inf)\s+dBFS/.exec(summary);

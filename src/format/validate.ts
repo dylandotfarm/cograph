@@ -14,14 +14,23 @@ export interface Problem {
 const ID = /^[A-Za-z0-9_-]+$/;
 const LAYER_TYPES = ["solid", "null", "rect", "ellipse", "polygon", "path", "text", "image", "particles", "repeater"];
 
-function checkAnim(file: string, name: string, a: Animatable<unknown> | undefined, kind: "number" | "vec2" | "color" | "paint" | "any", out: Problem[]) {
+function isGradient(v: any): boolean {
+  const pt = (p: unknown) => Array.isArray(p) && p.length === 2 && p.every((x) => typeof x === "number");
+  return !!v && typeof v === "object" && (v.type === "linear" || v.type === "radial") && pt(v.from) && pt(v.to)
+    && Array.isArray(v.stops) && v.stops.length > 0 && v.stops.every((s: any) => Array.isArray(s) && typeof s[0] === "number" && isColor(s[1]));
+}
+
+function checkAnim(file: string, name: string, a: Animatable<unknown> | undefined, kind: "number" | "vec2" | "color" | "paint" | "points" | "any", out: Problem[]) {
   if (a === undefined || a === null) return;
   const one = (v: unknown, where: string) => {
     const bad = (what: string) => out.push({ file, level: "error", message: `${name}${where}: ${what}` });
     if (kind === "number" && typeof v !== "number") bad(`must be a number, not ${JSON.stringify(v)}`);
     if (kind === "vec2" && !(Array.isArray(v) && v.length === 2 && v.every((x) => typeof x === "number"))) bad(`must be [x, y], not ${JSON.stringify(v)}`);
     if (kind === "color" && !isColor(v)) bad(`must be a hex colour such as "#ff8800", not ${JSON.stringify(v)}`);
-    if (kind === "paint" && !isColor(v) && !(v && typeof v === "object" && Array.isArray((v as any).stops))) bad(`must be a hex colour or a gradient`);
+    if (kind === "paint" && !isColor(v) && !isGradient(v)) bad(`must be a hex colour or a gradient with "type", "from", "to" and at least one stop`);
+    if (kind === "points" && !(Array.isArray(v) && v.length >= 2 && v.every((p) => Array.isArray(p) && (p.length === 2 || p.length === 6) && p.every((x) => typeof x === "number" && Number.isFinite(x))))) {
+      bad(`must be a list of at least two points; a point is [x, y] or [c1x, c1y, c2x, c2y, x, y]`);
+    }
   };
   if (isKeyed(a)) {
     const keys = a.keys as Keyframe<unknown>[];
@@ -67,6 +76,7 @@ function checkLayer(file: string, l: Layer, ids: Set<string>, duration: number, 
       break;
     case "path":
       if (p.points === undefined) err(`props.points is missing`);
+      else checkAnim(file, "props.points", p.points, "points", out);
       break;
     case "text":
       if (typeof p.text !== "string") err(`props.text must be a string`);
@@ -140,11 +150,17 @@ export function validateProject(pr: Project, parseErrors: Problem[] = []): Probl
     const f = `sequences/${id}.json`;
     if (seq.id !== id) out.push({ file: f, level: "error", message: `"id" is "${seq.id}" but the file is "${id}.json"` });
     if (!Array.isArray(seq.clips) || seq.clips.length === 0) out.push({ file: f, level: "error", message: `"clips" must list at least one shot` });
-    for (const c of seq.clips ?? []) {
+    let prevLen = 0;
+    (seq.clips ?? []).forEach((c, i) => {
       const shot = pr.shots[c.shot];
-      if (!shot) { out.push({ file: f, level: "error", message: `clip: no shot "${c.shot}"` }); continue; }
+      if (!shot) { out.push({ file: f, level: "error", message: `clip: no shot "${c.shot}"` }); prevLen = 0; return; }
       if ((c.out ?? shot.duration) > shot.duration) out.push({ file: f, level: "error", message: `clip ${c.shot}: "out" is after the end of the shot` });
-    }
+      const len = (c.out ?? shot.duration) - (c.in ?? 0);
+      if (len <= 0) out.push({ file: f, level: "error", message: `clip ${c.shot}: "out" must be after "in"` });
+      const d = c.transition?.type === "crossfade" ? c.transition.duration ?? 12 : 0;
+      if (i > 0 && d > 0 && (d >= len || d >= prevLen)) out.push({ file: f, level: "error", message: `clip ${c.shot}: the crossfade (${d} frames) must be shorter than this clip (${len}) and the clip before it (${prevLen})` });
+      prevLen = len;
+    });
     for (const a of seq.audio ?? []) if (!pr.sound[a.cue]) out.push({ file: f, level: "error", message: `audio: no sound cue "${a.cue}"` });
   }
   if (pr.edit) for (const s of pr.edit.sequences ?? []) if (!pr.sequences[s]) out.push({ file: "edit.json", level: "error", message: `no sequence "${s}"` });

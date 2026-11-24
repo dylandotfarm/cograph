@@ -8,7 +8,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Db, now, type Row } from "./db.js";
 import { AssetStore, materialize } from "./store.js";
-import { git, gitOk, authorEnv } from "./git.js";
+import { git, gitOk, authorEnv, safeRef } from "./git.js";
 import { canonicalJson } from "../format/canonical.js";
 import { formatProject, loadProject } from "../node/load.js";
 
@@ -218,15 +218,17 @@ export class App {
     const id = randomUUID();
     const branch = `cograph/${id.slice(0, 8)}`;
     const worktree = join(this.projectDir(projectId), "worktrees", id.slice(0, 8));
-    const base = opts.base ?? "main";
+    let base: string;
+    try { base = safeRef(opts.base ?? "main"); } catch (e: any) { throw new HttpError(400, e.message); }
     mkdirSync(dirname(worktree), { recursive: true });
-    await gitOk(p.repo, ["worktree", "add", "-q", "-b", branch, worktree, base]);
+    const baseSha = await gitOk(p.repo, ["rev-parse", "--verify", "--end-of-options", `${base}^{commit}`]).catch(() => { throw new HttpError(400, `no commit "${base}"`); });
+    await gitOk(p.repo, ["worktree", "add", "-q", "-b", branch, worktree, baseSha]);
     mkdirSync(join(worktree, ".cograph"), { recursive: true });
     writeFileSync(join(worktree, ".cograph", ".gitignore"), "*\n");
     materialize(worktree, this.store);
     const row = {
       id, project_id: projectId, title: opts.title.slice(0, 120) || "untitled", kind: opts.kind ?? "general",
-      branch, worktree, base: await gitOk(p.repo, ["rev-parse", base]), status: "idle", state: "active",
+      branch, worktree, base: baseSha, status: "idle", state: "active",
       session_id: null, token: `cgt_${randomBytes(24).toString("hex")}`, target: opts.target ?? null, model: null,
       created_by: actor.name, created: now(), updated: now(), auto_rounds: 0, meta: JSON.stringify(opts.meta ?? {}),
     };

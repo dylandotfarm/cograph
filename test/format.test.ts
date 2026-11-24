@@ -62,3 +62,22 @@ test("targets parse, and a sequence crossfade overlaps its clips", () => {
   assert.ok(b.audio.some((a) => a.cue === "pop" && a.at === 108 + 8));
   assert.equal(buildTarget(project, { kind: "edit" }).timeline.duration, 258);
 });
+
+test("a crossfade keeps only the overlap that is real, and validation refuses a fade longer than a clip", () => {
+  const { project } = loadProject("templates/demo");
+  project.shots.title.duration = 5;
+  project.sequences.main.clips[1].transition = { type: "crossfade", duration: 12 };
+  const b = buildTarget(project, { kind: "sequence", id: "main" });
+  assert.equal(b.timeline.clips[1].transition.duration, 4);
+  assert.equal(b.timeline.clips[1].start, 1);
+  assert.ok(validateProject(project).some((p) => p.level === "error" && /crossfade \(12 frames\) must be shorter/.test(p.message)));
+});
+
+test("validation refuses a path with bad points and a gradient with no stops", () => {
+  const { project } = loadProject("templates/demo");
+  (project.shots.title.layerMap.underline as any).props.points = 5;
+  project.shots.title.background = { type: "linear", stops: [] } as any;
+  const errs = validateProject(project).filter((p) => p.level === "error").map((p) => p.message);
+  assert.ok(errs.some((m) => m.startsWith("props.points")), errs.join("\n"));
+  assert.ok(errs.some((m) => m.startsWith("background")), errs.join("\n"));
+});

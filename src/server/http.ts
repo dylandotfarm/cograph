@@ -15,7 +15,7 @@ import { renderDir, renderRow, publicRender, type Renders } from "./renders.js";
 import type { Review } from "./review.js";
 import type { Merges } from "./merge.js";
 import { recordChange, changesForRange, listChanges } from "./changes.js";
-import { git, gitOk } from "./git.js";
+import { git, gitOk, safeRef } from "./git.js";
 import { readManifest, materialize } from "./store.js";
 import { parseTarget } from "../format/types.js";
 import { exportLottie, exportOtio, exportEdl, exportNotesOtio } from "../format/export.js";
@@ -438,12 +438,13 @@ export function startHttp(s: Services): Promise<Server> {
     inProject(app, c.actor, c.params[0]);
     const b = await json(c);
     let parentId = b.parentId;
-    if (parentId && parentId.length < 36) parentId = app.db.get("SELECT id FROM notes WHERE project_id = ? AND id LIKE ?", c.params[0], `${parentId}%`)?.id ?? parentId;
+    if (parentId) parentId = review.findNote(c.params[0], String(parentId)).id;
     return review.addNote(c.params[0], { ...b, parentId }, c.actor);
   });
   route("POST", "/api/notes/:n/status", async (c) => {
     const b = await json(c);
     if (!["open", "resolved", "addressed"].includes(b.status)) throw new HttpError(400, "status must be open, resolved or addressed");
+    inProject(app, c.actor, review.findNote(null, c.params[0]).project_id);
     return review.setNoteStatus(c.params[0], b.status, c.actor);
   });
 
@@ -502,7 +503,9 @@ export function startHttp(s: Services): Promise<Server> {
     inProject(app, c.actor, pid);
     const rng = c.url.searchParams.get("range");
     if (rng) {
-      const [a, b] = rng.split("..");
+      const parts = rng.split("..");
+      if (parts.length !== 2) throw new HttpError(400, "range must be A..B");
+      const [a, b] = parts.map((x) => (x ? safeRef(x) : x));
       const thread = c.url.searchParams.get("thread");
       const root = thread ? app.sourceRoot(pid, thread) : app.project(pid).repo;
       return changesForRange(app, pid, root, a, b || "HEAD");
@@ -658,7 +661,7 @@ export function startHttp(s: Services): Promise<Server> {
       throw new HttpError(404, `no route ${req.method} ${url.pathname}`);
     } catch (e: any) {
       if (res.headersSent) { res.end(); return; }
-      const status = e instanceof HttpError ? e.status : 500;
+      const status = e instanceof HttpError ? e.status : typeof e?.status === "number" ? e.status : 500;
       if (status === 500) console.error(e);
       send(res, status, { error: String(e?.message ?? e) });
     }

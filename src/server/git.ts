@@ -43,6 +43,18 @@ export function authorEnv(name: string): Record<string, string> {
   return { GIT_AUTHOR_NAME: name, GIT_AUTHOR_EMAIL: email, GIT_COMMITTER_NAME: name, GIT_COMMITTER_EMAIL: email };
 }
 
+/**
+ * Check a ref or a commit that came from outside the server. A value that
+ * starts with "-" would be a git option, so it is refused, and so is each
+ * character that a ref name cannot have.
+ */
+export function safeRef(ref: string): string {
+  if (!/^[A-Za-z0-9_][A-Za-z0-9._/^~-]{0,199}$/.test(ref) || ref.includes("..") || ref.includes("//")) {
+    throw Object.assign(new Error(`"${ref}" is not a ref or a commit`), { status: 400 });
+  }
+  return ref;
+}
+
 export async function headSha(cwd: string, ref = "HEAD"): Promise<string> {
   return gitOk(cwd, ["rev-parse", ref]);
 }
