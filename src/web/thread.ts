@@ -4,7 +4,7 @@
  */
 import { h, clear, act, md, toast } from "./dom.js";
 import { post, fileToBase64, mediaUrl } from "./api.js";
-import { state, currentThread } from "./state.js";
+import { state, currentThread, emitLocal } from "./state.js";
 import { openRender, selectThread } from "./main.js";
 
 /** A drawover or a card of the space that waits in the composer, to go with the next message. */
@@ -19,6 +19,13 @@ const chips = new Map<string, Chip[]>();
 let chipsHost: HTMLElement | null = null;
 let composerInput: HTMLTextAreaElement | null = null;
 let paintAttachments: (() => void) | null = null;
+
+/** Put a file (for example a snapshot of the canvas) into the composer. */
+export function addFileToChat(file: File) {
+  pending.push(file);
+  paintAttachments?.();
+  composerInput?.focus();
+}
 
 /** Put a drawover or a card into the composer of a thread. */
 export function addToChat(threadId: string, chip: Chip) {
@@ -165,14 +172,25 @@ function time(iso: string) {
   return new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
 
+/** A drawover, a card or a file that went with a message: a small chip, not the JSON that the agent read. */
+function chipView(c: any): HTMLElement {
+  if (c.kind === "drawover") {
+    const url = mediaUrl(`/api/drawovers/${c.id}/image`);
+    return h("a.msg-chip.drawover", { href: url, target: "_blank", title: "open the drawing" }, h("img.chip-thumb", { src: url, loading: "lazy" }), `[ ${c.label} ]`);
+  }
+  if (c.kind === "item") return h("span.msg-chip.item", { title: "open it in the space", onclick: () => emitLocal({ type: "focus-item", itemId: c.id }) }, `[ ${c.label} ]`);
+  return h("span.msg-chip", null, `[ ${c.label} ]`);
+}
+
 function itemView(it: any): HTMLElement {
   const d = it.data ?? {};
   switch (it.kind) {
     case "user":
       return h(`div.item.user${d.queued ? ".queued" : ""}`, null,
         h("div.who", null, h("span.name", null, it.author), d.authorKind === "agent" ? h("span.tag", null, "agent") : null, h("span.time", null, time(it.created)), d.queued ? h("span.tag", null, "queued") : null),
-        md(d.text ?? ""),
-        (d.images ?? []).length ? h("div.dim", null, `${d.images.length} image${d.images.length > 1 ? "s" : ""} attached`) : null);
+        d.text ? md(d.text) : null,
+        (d.chips ?? []).length ? h("div.msg-chips", null, d.chips.map((c: any) => chipView(c)))
+          : (d.images ?? []).length ? h("div.dim", null, `${d.images.length} image${d.images.length > 1 ? "s" : ""} attached`) : null);
     case "assistant":
       return h("div.item.assistant", null, h("div.who", null, h("span.name", null, "agent"), h("span.time", null, time(it.created))), md(d.text ?? ""));
     case "tool": {

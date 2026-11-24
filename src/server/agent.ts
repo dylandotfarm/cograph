@@ -9,7 +9,7 @@ import { query, type Query, type SDKMessage, type SDKUserMessage } from "@anthro
 import { existsSync, readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { join, relative } from "node:path";
-import type { App, Actor } from "./app.js";
+import type { App, Actor, Display } from "./app.js";
 import { PKG_ROOT } from "./app.js";
 import type { Row } from "./db.js";
 
@@ -279,7 +279,7 @@ export class Agents {
   private sessions = new Map<string, Session>();
 
   constructor(private app: App) {
-    app.onThreadMessage = (thread, text, actor, images) => this.send(thread, text, actor, images);
+    app.onThreadMessage = (thread, text, actor, images, display) => this.send(thread, text, actor, images, display);
     app.onThreadStop = async (id) => this.stop(id);
     // A server that stopped during a turn left threads that say "running".
     app.db.run("UPDATE threads SET status = 'idle' WHERE status IN ('running', 'starting')");
@@ -294,11 +294,11 @@ export class Agents {
     return s;
   }
 
-  send(thread: Row, text: string, actor: Actor, images?: { path: string; mime: string }[]) {
+  send(thread: Row, text: string, actor: Actor, images?: { path: string; mime: string }[], display?: Display) {
     const s = this.session(thread.id);
     const queued = s.busy || s.queue.length > 0;
     const item = this.app.addItem(thread.id, "user", actor.name, {
-      text, authorKind: actor.kind, queued,
+      text: display ? display.text : text, chips: display?.chips ?? [], authorKind: actor.kind, queued,
       images: (images ?? []).map((i) => relative(thread.worktree, i.path)),
     });
     s.enqueue({ text, author: actor.name, images, itemId: item.id });

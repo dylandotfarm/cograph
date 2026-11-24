@@ -12,11 +12,12 @@ import { mountReview } from "./review.js";
 import { mountBoard } from "./board.js";
 import { mountPreview } from "./preview.js";
 import { mountImage, itemSource } from "./image.js";
-import { addToChat } from "./thread.js";
+import { addToChat, addFileToChat } from "./thread.js";
 import { renderShotFrame, renderTimelineFrame, sceneShot } from "../format/render.js";
 import { buildTarget } from "../format/timeline.js";
 import { parseTarget, type Project } from "../format/types.js";
-import { drawShapes } from "../format/annotate.js";
+import { drawShapes, type Shape } from "../format/annotate.js";
+import { Drawing } from "./draw.js";
 
 function size(n: number): string {
   if (n < 1024) return `${n} B`;
@@ -46,7 +47,12 @@ export function mountSpace(el: HTMLElement): () => void {
 
   const bar = h("div.space-bar");
   const world = h("div.space-world");
-  const stage = h("div.space-stage", null, world);
+  // Drawing on the canvas itself: an overlay in screen pixels, with shapes in
+  // units of 1000 canvas pixels, so the shared tools work here too.
+  const inkCanvas = h("canvas.space-ink") as HTMLCanvasElement;
+  const stage = h("div.space-stage", null, world, inkCanvas);
+  const UNIT = 1000;
+  const ink = new Drawing(() => { paintInk(); paintBar(); }, "none", (t) => { stage.classList.toggle("drawing", t !== "none"); paintBar(); });
   const focusEl = h("div.space-focus");
   const fileInput = h("input", { type: "file", multiple: true, style: { display: "none" } }) as HTMLInputElement;
   clear(el, h("div.space", null, bar, stage, focusEl, fileInput));
@@ -57,6 +63,8 @@ export function mountSpace(el: HTMLElement): () => void {
   let saveTimer: number | null = null;
   const applyView = () => {
     world.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.k})`;
+    markBig();
+    paintInk();
     // Keep the pan and the zoom of each space, for the next visit.
     if (saveTimer) clearTimeout(saveTimer);
     saveTimer = window.setTimeout(() => localStorage.setItem(viewKey(), JSON.stringify(view)), 300);
@@ -108,6 +116,8 @@ export function mountSpace(el: HTMLElement): () => void {
         : [h("span.stitle", null, "space"), h("span.dim", null, ` · ${items.length} item${items.length === 1 ? "" : "s"} · drop or paste files here; double-click a card to open it; → puts a card in the chat`)],
       h("span.spacer"),
       !focus && !closed ? [
+        ink.bar,
+        ink.draft.length ? h("button.primary.small", { title: "a drawing on one card becomes a drawover on that card; a drawing across the canvas goes as a snapshot", onclick: inkToChat }, "→ add to chat") : null,
         h("button.small", { onclick: () => fileInput.click(), title: "add an image, a video, a sound or any file" }, "+ file"),
         h("button.small", { onclick: addText }, "+ text"),
         h("button.small", { onclick: fit }, "fit"),
@@ -181,11 +191,27 @@ export function mountSpace(el: HTMLElement): () => void {
         return h("div.card-empty", null, r.status === "failed" ? h("span.err", null, `failed: ${r.error ?? ""}`) : `${r.status}… ${pct}%`);
       }
       const mid = Math.floor((r.info?.frames ?? 1) / 2);
-      return h("div.card-media", null,
+      const media = h("div.card-media", null,
         h("img", { src: mediaUrl(`/api/renders/${r.id}/file/frames/${String(mid).padStart(5, "0")}.jpg`), loading: "lazy", draggable: "false" }),
         h("span.badge", null, `▶ ${r.info?.frames ?? "?"} frames${r.info?.hasAudio ? " ♪" : ""}`),
         r.checks && it.kind === "render" ? h(`span.badge.right.${r.checks.status}`, null, `checks ${r.checks.status}`) : null,
         r.review && r.review !== "none" ? h(`span.badge.bottom.review-state.${r.review}`, null, r.review) : null);
+      // Zoomed in far enough, a card plays where it is, with no need to open it.
+      if (r.info?.width) {
+        const playBtn = h("button.card-play", { title: "play here" }, "▶") as HTMLButtonElement;
+        playBtn.addEventListener("pointerdown", (e) => e.stopPropagation());
+        playBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const v = h("video", { src: mediaUrl(`/api/renders/${r.id}/file/video.mp4`), controls: true, autoplay: true, playsinline: true, preload: "auto" }) as HTMLVideoElement;
+          v.dataset.fps = String(r.info.rate ? r.info.rate[0] / r.info.rate[1] : 30);
+          v.addEventListener("pointerdown", (ev) => ev.stopPropagation());
+          v.addEventListener("dblclick", (ev) => ev.stopPropagation());
+          media.querySelector("img")?.replaceWith(v);
+          playBtn.remove();
+        });
+        media.append(playBtn);
+      }
+      return media;
     }
     if (it.kind === "media" && it.meta.class === "image") {
       const shapes = notes.filter((n) => n.item_id === it.id && !n.parent_id && n.status !== "resolved").flatMap((n) => n.shapes);
@@ -244,10 +270,21 @@ export function mountSpace(el: HTMLElement): () => void {
     }
   }
 
+  const cardEls = new Map<string, HTMLElement>();
   function paintCards() {
     world.replaceChildren();
-    for (const it of items) world.append(card(it));
+    cardEls.clear();
+    for (const it of items) {
+      const el = card(it);
+      cardEls.set(it.id, el);
+      world.append(el);
+    }
     applyView();
+  }
+
+  /** A card that is large on the screen can play in place. */
+  function markBig() {
+    for (const it of items) cardEls.get(it.id)?.classList.toggle("big", it.w * view.k >= 300);
   }
 
   function card(it: any): HTMLElement {
@@ -297,6 +334,122 @@ export function mountSpace(el: HTMLElement): () => void {
     drag(head, "move");
     drag(grip, "size");
     return el;
+  }
+
+  // ------------------------------------------------------------ drawing on the canvas
+
+  function paintInk() {
+    const dpr = window.devicePixelRatio || 1;
+    const W = Math.round(stage.clientWidth * dpr), H = Math.round(stage.clientHeight * dpr);
+    if (inkCanvas.width !== W || inkCanvas.height !== H) { inkCanvas.width = W; inkCanvas.height = H; }
+    const x = inkCanvas.getContext("2d")!;
+    x.clearRect(0, 0, W, H);
+    const k = view.k * dpr;
+    drawShapes(x, ink.shapes(), UNIT * k, UNIT * k, view.x * dpr, view.y * dpr);
+  }
+
+  /** A point on the canvas, in units of 1000 canvas pixels. */
+  function inkPoint(e: PointerEvent): [number, number] {
+    const r = stage.getBoundingClientRect();
+    return [((e.clientX - r.left - view.x) / view.k) / UNIT, ((e.clientY - r.top - view.y) / view.k) / UNIT];
+  }
+
+  let inking = false;
+  inkCanvas.addEventListener("pointerdown", (e) => { inkCanvas.setPointerCapture(e.pointerId); inking = true; ink.down(inkPoint(e)); });
+  inkCanvas.addEventListener("pointermove", (e) => ink.move(inkPoint(e), inking));
+  inkCanvas.addEventListener("pointerup", () => { inking = false; ink.up(); });
+
+  /** The rectangle of the picture of a card, in canvas pixels. */
+  function pictureRect(it: any): DOMRect | null {
+    const el = cardEls.get(it.id);
+    const pic = el?.querySelector(".card-media img, .card-media video, .card-media canvas") as HTMLElement | null;
+    if (!el || !pic) return null;
+    let x = 0, y = 0, n: HTMLElement | null = pic;
+    while (n && n !== el) { x += n.offsetLeft; y += n.offsetTop; n = n.offsetParent as HTMLElement | null; }
+    return new DOMRect(it.x + x, it.y + y, pic.offsetWidth, pic.offsetHeight);
+  }
+
+  function shapeBox(s: Shape): DOMRect {
+    let xs: number[], ys: number[];
+    if (s.type === "pen" || s.type === "highlight") { xs = s.points.map((p) => p[0]); ys = s.points.map((p) => p[1]); }
+    else if (s.type === "arrow") { xs = [s.from[0], s.to[0]]; ys = [s.from[1], s.to[1]]; }
+    else if (s.type === "text") { xs = [s.x, s.x + s.text.length * s.size * 0.6]; ys = [s.y, s.y + s.size * 1.2]; }
+    else { xs = [s.x, s.x + s.w]; ys = [s.y, s.y + s.h]; }
+    return new DOMRect(Math.min(...xs) * UNIT, Math.min(...ys) * UNIT, (Math.max(...xs) - Math.min(...xs)) * UNIT, (Math.max(...ys) - Math.min(...ys)) * UNIT);
+  }
+
+  /** Move a shape from canvas units into 0..1 of a picture rectangle. */
+  function toPicture(s: Shape, r: DOMRect): Shape {
+    const P = (p: [number, number]): [number, number] => [(p[0] * UNIT - r.x) / r.width, (p[1] * UNIT - r.y) / r.height];
+    const sz = (v: number) => (v * UNIT) / r.height;
+    switch (s.type) {
+      case "pen": case "highlight": return { ...s, points: s.points.map(P), width: sz(s.width) };
+      case "arrow": return { ...s, from: P(s.from), to: P(s.to), width: sz(s.width) };
+      case "text": { const [x, y] = P([s.x, s.y]); return { ...s, x, y, size: sz(s.size) }; }
+      default: { const [x, y] = P([s.x, s.y]); return { ...s, x, y, w: (s.w * UNIT) / r.width, h: (s.h * UNIT) / r.height, width: sz(s.width) }; }
+    }
+  }
+
+  async function inkToChat() {
+    const th = t();
+    if (!th || !ink.draft.length) return;
+    const shapes = ink.draft;
+    const boxes = shapes.map(shapeBox);
+    const all = boxes.reduce((a, b) => {
+      const x0 = Math.min(a.x, b.x), y0 = Math.min(a.y, b.y);
+      return new DOMRect(x0, y0, Math.max(a.right, b.right) - x0, Math.max(a.bottom, b.bottom) - y0);
+    });
+    // On one card: a drawover on that card, so its JSON names real pixels.
+    const inside = (b: DOMRect, r: DOMRect) => {
+      const ix = Math.max(0, Math.min(b.right, r.right) - Math.max(b.x, r.x)), iy = Math.max(0, Math.min(b.bottom, r.bottom) - Math.max(b.y, r.y));
+      const area = Math.max(1, b.width * b.height);
+      return (ix * iy) / area >= 0.6 || (b.width < 2 && b.height < 2 && ix >= 0 && iy >= 0 && b.x >= r.x && b.x <= r.right && b.y >= r.y && b.y <= r.bottom);
+    };
+    const target = items.find((it) => {
+      const r = pictureRect(it);
+      return r && (it.kind === "render" || (it.kind === "media" && (it.meta.class === "image" || it.render))) && inside(all, r);
+    });
+    if (target) {
+      const r = pictureRect(target)!;
+      const local = shapes.map((s) => toPicture(s, r));
+      const v = cardEls.get(target.id)?.querySelector("video") as HTMLVideoElement | null;
+      const rr = target.render;
+      const frame = rr ? (v ? Math.round(v.currentTime * Number(v.dataset.fps ?? 30)) : Math.floor((rr.info?.frames ?? 1) / 2)) : null;
+      const body: any = { threadId: th.id, itemId: target.id, shapes: local };
+      if (frame !== null) { body.frameIn = frame; body.frameOut = frame; }
+      const d = await act(() => post(`/api/projects/${state.projectId}/drawovers`, body));
+      if (!d) return;
+      addToChat(th.id, { kind: "drawover", id: d.id, label: `${target.title}${frame !== null ? ` · frame ${frame}` : ""} · ${local.length} shape${local.length > 1 ? "s" : ""}`, thumb: mediaUrl(`/api/drawovers/${d.id}/image`) });
+      ink.clear();
+      return;
+    }
+    // Across cards or on the empty canvas: a snapshot of the region, as an image file.
+    const pad = 40;
+    const reg = new DOMRect(all.x - pad, all.y - pad, all.width + pad * 2, all.height + pad * 2);
+    const scale = Math.min(2, 1600 / Math.max(reg.width, reg.height));
+    const c = document.createElement("canvas");
+    c.width = Math.round(reg.width * scale); c.height = Math.round(reg.height * scale);
+    const x = c.getContext("2d")!;
+    x.fillStyle = "#101010"; x.fillRect(0, 0, c.width, c.height);
+    x.setTransform(scale, 0, 0, scale, -reg.x * scale, -reg.y * scale);
+    for (const it of items) {
+      const el = cardEls.get(it.id);
+      if (!el) continue;
+      const cr = new DOMRect(it.x, it.y, el.offsetWidth, el.offsetHeight);
+      if (cr.right < reg.x || cr.x > reg.right || cr.bottom < reg.y || cr.y > reg.bottom) continue;
+      x.fillStyle = "#1b1b1b"; x.fillRect(cr.x, cr.y, cr.width, cr.height);
+      x.fillStyle = "#a3a3a3"; x.font = "14px monospace"; x.fillText(it.title, cr.x + 6, cr.y + 14);
+      const pr = pictureRect(it);
+      const pic = el.querySelector(".card-media img, .card-media canvas, .card-media video") as any;
+      if (pr && pic) { try { x.drawImage(pic, pr.x, pr.y, pr.width, pr.height); } catch { /* not loaded */ } }
+      if (it.kind === "text") { x.fillStyle = "#f5f0e0"; x.fillText(String(it.meta.text).slice(0, 80), cr.x + 8, cr.y + 40); }
+    }
+    x.setTransform(1, 0, 0, 1, 0, 0);
+    drawShapes(x, shapes, UNIT * scale, UNIT * scale, -reg.x * scale, -reg.y * scale);
+    const blob: Blob | null = await new Promise((res) => c.toBlob(res, "image/png"));
+    if (!blob) return;
+    addFileToChat(new File([blob], `canvas-drawing-${new Date().toISOString().slice(11, 19).replace(/:/g, "")}.png`, { type: "image/png" }));
+    ink.clear();
   }
 
   // ------------------------------------------------------------ pan, zoom, drop
@@ -389,7 +542,10 @@ export function mountSpace(el: HTMLElement): () => void {
 
   const onKey = (e: KeyboardEvent) => {
     const tag = (e.target as HTMLElement)?.tagName;
-    if (e.key === "Escape" && focus && tag !== "INPUT" && tag !== "TEXTAREA") closeFocus();
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+    if (e.key === "Escape" && focus) { closeFocus(); return; }
+    // The drawing keys work on the canvas when no card is open.
+    if (!focus && ink.key(e)) e.preventDefault();
   };
   document.addEventListener("keydown", onKey);
 
@@ -402,8 +558,11 @@ export function mountSpace(el: HTMLElement): () => void {
     const it = items.find((x) => x.render?.id === renderId || (x.kind === "render" && x.ref === renderId));
     if (it) { state.renderId = null; openFocus(it); }
   }
+  const ro = new ResizeObserver(() => paintInk());
+  ro.observe(stage);
   const off = onEvent((e) => {
     if (e.type === "focus-render") { focusRender(e.renderId); return; }
+    if (e.type === "focus-item") { const it = items.find((x) => x.id === e.itemId); if (it) openFocus(it); return; }
     if (e.threadId !== state.threadId) return;
     if (e.type === "space" || e.type === "note" || e.type === "change") { if (!focus) reload(); else load(); }
     if (e.type === "render") {
@@ -413,5 +572,5 @@ export function mountSpace(el: HTMLElement): () => void {
   });
   applyView();
   load().then(() => { if (items.length && !hadView) fit(); if (state.renderId) focusRender(state.renderId); }).catch((e) => toast(String(e?.message ?? e), "error"));
-  return () => { disposed = true; focus?.unmount(); off(); document.removeEventListener("keydown", onKey); document.removeEventListener("paste", onPaste); };
+  return () => { disposed = true; ro.disconnect(); focus?.unmount(); off(); document.removeEventListener("keydown", onKey); document.removeEventListener("paste", onPaste); };
 }

@@ -36,6 +36,18 @@ export interface Config {
 
 export type Role = "owner" | "artist" | "reviewer";
 
+/** A chip in the chat: a drawover, a card of the space, or a file. */
+export interface Chip {
+  kind: "drawover" | "item" | "file";
+  id: string;
+  label: string;
+}
+
+export interface Display {
+  text: string;
+  chips: Chip[];
+}
+
 export interface Actor {
   /** A person, or the agent of a thread. */
   kind: "person" | "agent";
@@ -85,7 +97,7 @@ export class App {
   readonly store: AssetStore;
   readonly hub = new Hub();
   /** Hooks that other modules set, so this module does not import them. */
-  onThreadMessage: ((thread: Row, text: string, actor: Actor, images?: { path: string; mime: string }[]) => void) | null = null;
+  onThreadMessage: ((thread: Row, text: string, actor: Actor, images?: { path: string; mime: string }[], display?: Display) => void) | null = null;
   onThreadStop: ((threadId: string) => Promise<void>) | null = null;
 
   constructor(readonly config: Config) {
@@ -278,11 +290,16 @@ export class App {
   }
 
   /** Send a message to the agent of a thread. */
-  sendToThread(threadId: string, text: string, actor: Actor, images?: { path: string; mime: string }[]) {
+  /**
+   * Send a message to the agent of a thread. `display` is what the chat shows
+   * when it differs from what the agent reads: the words of the person and a
+   * chip for each drawover or card, not the JSON that the agent gets.
+   */
+  sendToThread(threadId: string, text: string, actor: Actor, images?: { path: string; mime: string }[], display?: Display) {
     const t = this.thread(threadId);
     if (t.state === "archived" || t.state === "merged") throw new HttpError(409, "the thread is closed");
     if (!this.onThreadMessage) throw new HttpError(503, "agents are off on this server");
-    this.onThreadMessage(t, text, actor, images);
+    this.onThreadMessage(t, text, actor, images, display);
   }
 
   /** Files in the thread file store, for drops from people. */

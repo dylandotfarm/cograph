@@ -8,7 +8,7 @@ import { spawn } from "node:child_process";
 import { tmpdir } from "node:os";
 import { randomUUID } from "node:crypto";
 import { WebSocketServer, type WebSocket } from "ws";
-import type { App, Actor, ThreadKind } from "./app.js";
+import type { App, Actor, ThreadKind, Display } from "./app.js";
 import { HttpError, PKG_ROOT, THREAD_KINDS, slug } from "./app.js";
 import type { Agents } from "./agent.js";
 import { renderDir, renderRow, publicRender, type Renders } from "./renders.js";
@@ -316,7 +316,12 @@ export function startHttp(s: Services): Promise<Server> {
     }
     let text = String(b.text ?? "").trim();
     const first = !app.db.get("SELECT id FROM items WHERE thread_id = ? AND kind = 'user'", t.id);
-    if (saved.length) text += `\n\nFiles from ${c.actor.name} (in the thread file store; bring a file into the project with \`cograph import <file>\`):\n${saved.map((p) => `- ${p}`).join("\n")}`;
+    // The chat shows the words and a chip for each attachment; the agent reads all of it.
+    const display: Display = { text, chips: [] };
+    if (saved.length) {
+      text += `\n\nFiles from ${c.actor.name} (in the thread file store; bring a file into the project with \`cograph import <file>\`):\n${saved.map((p) => `- ${p}`).join("\n")}`;
+      for (const p of saved) display.chips.push({ kind: "file", id: p, label: basename(p).replace(/^\d+-/, "") });
+    }
     // Drawovers: an image of each drawing, and the JSON of its shapes.
     const drawovers: Row[] = [];
     for (const id of ((b.drawovers ?? []) as string[]).slice(0, 12)) {
@@ -327,6 +332,7 @@ export function startHttp(s: Services): Promise<Server> {
       if (img) images.push({ path: img, mime: "image/png" });
       const d = await describeDrawover(app, n);
       text += `\n\n[drawover ${d.id}]${img ? ` image: .cograph/notes/${n.id.slice(0, 8)}.png` : ""}\n\`\`\`json\n${JSON.stringify(d, null, 1)}\n\`\`\``;
+      display.chips.push({ kind: "drawover", id: n.id, label: `drawover ${d.id}` });
     }
     if (drawovers.length) text += `\n\nAsk for more of a drawover: \`cograph drawover <id>\` prints its JSON, and \`cograph crop <id> --shape N\` writes a full-size crop of the region of shape N (\`--rect x,y,w,h\` for any region, from 0 to 1).`;
     // Cards of the space that go with the message.
@@ -335,10 +341,11 @@ export function startHttp(s: Services): Promise<Server> {
     if (cardFiles.length) {
       text += `\n\nFrom the space:\n${cardFiles.map((f) => `- ${f.item.title}${f.rel ? `: ${f.rel}` : ""}${f.item.kind === "text" ? `: ${f.item.meta.text}` : ""}`).join("\n")}`;
       for (const f of cardFiles) if (f.isImage && images.length < 12) images.push({ path: f.path, mime: f.item.meta.mime });
+      for (const f of cardFiles) display.chips.push({ kind: "item", id: f.item.id, label: f.item.title });
     }
     text = text.trim();
     if (!text) throw new HttpError(400, "the message is empty");
-    app.sendToThread(t.id, text, c.actor, images);
+    app.sendToThread(t.id, text, c.actor, images, display);
     for (const n of drawovers) app.db.update("notes", n.id, { status: "sent" });
     space.markSent(t.id, cards.map((x) => x.id));
     if (first && app.thread(t.id).title === UNTITLED) nameThread(app, t.id, String(b.text ?? "") || text).catch(() => {});
