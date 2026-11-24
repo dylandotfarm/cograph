@@ -143,7 +143,10 @@ async function writeFrame(stdin: NodeJS.WritableStream, buf: Buffer, exited: Pro
   if (code !== null) throw new Error(`ffmpeg stopped (exit ${code}) before it read all frames`);
 }
 
-/** Render `target` of `project` into the directory `out`. */
+// The fonts that this process registered, by content hash and family. A server
+// renders for a long time, so it registers each face once, not on each render.
+const registeredFonts = new Set<string>();
+
 /**
  * Load the images that the assets of a project hold, and register its fonts.
  * A font is available by its file name without the extension. A render and a
@@ -152,16 +155,21 @@ async function writeFrame(stdin: NodeJS.WritableStream, buf: Buffer, exited: Pro
 async function loadAssets(project: Project, resolveAsset: (p: string) => string | null): Promise<{ images: Map<string, Image>; missing: string[] }> {
   const images = new Map<string, Image>();
   const missing: string[] = [];
-  for (const path of Object.keys(project.assets.assets)) {
+  for (const [path, entry] of Object.entries(project.assets.assets)) {
     const file = resolveAsset(path);
     const ext = extname(path).toLowerCase();
     if (!file || !existsSync(file)) { missing.push(path); continue; }
     if ([".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg"].includes(ext)) images.set(path, await loadImage(readFileSync(file)));
-    if ([".ttf", ".otf", ".woff2"].includes(ext)) GlobalFonts.registerFromPath(file, basename(path, ext));
+    if ([".ttf", ".otf", ".woff2"].includes(ext)) {
+      const family = basename(path, ext);
+      const key = `${entry.hash} ${family}`;
+      if (!registeredFonts.has(key)) { GlobalFonts.registerFromPath(file, family); registeredFonts.add(key); }
+    }
   }
   return { images, missing };
 }
 
+/** Render `target` of `project` into the directory `out`. */
 export async function renderPackage(project: Project, target: RenderTarget, out: string, opts: RenderOptions): Promise<RenderResult> {
   registerSystemFonts();
   const t0 = Date.now();
