@@ -74,6 +74,37 @@ async function json(c: Ctx): Promise<any> {
   try { return JSON.parse(b.toString("utf8")); } catch { throw new HttpError(400, "the body is not valid JSON"); }
 }
 
+/** Write the body of the request to a temporary file, and return its path. The caller removes the file. When the upload fails, this function removes it. */
+async function receiveFile(c: Ctx): Promise<string> {
+  const tmp = join(tmpdir(), `cograph-upload-${randomUUID()}`);
+  try {
+    await new Promise<void>((resolve_, reject) => {
+      let n = 0;
+      const out = createWriteStream(tmp);
+      c.req.on("data", (d) => { n += d.length; if (n > MAX_BODY) { c.req.destroy(); reject(new HttpError(413, "the file is too large")); } });
+      c.req.pipe(out);
+      out.on("finish", () => resolve_());
+      out.on("error", reject);
+      c.req.on("error", reject);
+    });
+  } catch (e) {
+    // The caller gets no path when the upload fails, so remove the part of the file here.
+    rmSync(tmp, { force: true });
+    throw e;
+  }
+  return tmp;
+}
+
+/** Put a file into the asset store, and record it as an asset of the project. */
+async function recordAsset(app: App, projectId: string, file: string, name: string, actor: Actor): Promise<{ hash: string; size: number }> {
+  const { hash, size } = await app.store.putFile(file);
+  if (!app.db.get("SELECT hash FROM assets WHERE hash = ?", hash)) {
+    app.db.insert("assets", { hash, size, name, mime: MIME[extname(name).toLowerCase()] ?? null, supplied_by: actor.name, created: now() });
+  }
+  app.db.run("INSERT OR IGNORE INTO project_assets (project_id, hash) VALUES (?, ?)", projectId, hash);
+  return { hash, size };
+}
+
 /**
  * Serve a file, with HTTP range requests for media.
  *
@@ -221,22 +252,9 @@ export function startHttp(s: Services): Promise<Server> {
     inProject(app, c.actor, pid);
     if (c.actor.role === "reviewer") throw new HttpError(403, "a reviewer cannot supply assets");
     const name = basename(c.url.searchParams.get("name") ?? "asset");
-    const tmp = join(tmpdir(), `cograph-upload-${randomUUID()}`);
-    await new Promise<void>((resolve_, reject) => {
-      let n = 0;
-      const out = createWriteStream(tmp);
-      c.req.on("data", (d) => { n += d.length; if (n > MAX_BODY) { c.req.destroy(); reject(new HttpError(413, "the file is too large")); } });
-      c.req.pipe(out);
-      out.on("finish", () => resolve_());
-      out.on("error", reject);
-      c.req.on("error", reject);
-    });
+    const tmp = await receiveFile(c);
     try {
-      const { hash, size } = await app.store.putFile(tmp);
-      if (!app.db.get("SELECT hash FROM assets WHERE hash = ?", hash)) {
-        app.db.insert("assets", { hash, size, name, mime: MIME[extname(name).toLowerCase()] ?? null, supplied_by: c.actor.name, created: now() });
-      }
-      app.db.run("INSERT OR IGNORE INTO project_assets (project_id, hash) VALUES (?, ?)", pid, hash);
+      const { hash, size } = await recordAsset(app, pid, tmp, name, c.actor);
       app.hub.emit({ type: "assets", projectId: pid });
       return { hash, size, name };
     } finally {
@@ -358,10 +376,8 @@ export function startHttp(s: Services): Promise<Server> {
     // A file in the chat is also a card in the space, so the review keeps it. The message carried it, so it is sent.
     for (const [i, rel] of saved.entries()) {
       try {
-        const { hash, size } = await app.store.putFile(join(t.worktree, rel));
         const name = basename(rel).replace(/^\d+-/, "");
-        if (!app.db.get("SELECT hash FROM assets WHERE hash = ?", hash)) app.db.insert("assets", { hash, size, name, mime: MIME[extname(name).toLowerCase()] ?? null, supplied_by: c.actor.name, created: now() });
-        app.db.run("INSERT OR IGNORE INTO project_assets (project_id, hash) VALUES (?, ?)", t.project_id, hash);
+        const { hash } = await recordAsset(app, t.project_id, join(t.worktree, rel), name, c.actor);
         space.addFile(t.id, hash, name, c.actor, { sent: true, note: i === 0 && b.text ? String(b.text).slice(0, 200) : undefined });
       } catch (e) {
         console.error("space:", e);
@@ -480,20 +496,9 @@ export function startHttp(s: Services): Promise<Server> {
     inProject(app, c.actor, t.project_id);
     threadActor(c, t);
     const name = basename(c.url.searchParams.get("name") ?? "file").slice(0, 200) || "file";
-    const tmp = join(tmpdir(), `cograph-space-${randomUUID()}`);
-    await new Promise<void>((resolve_, reject) => {
-      let n = 0;
-      const out = createWriteStream(tmp);
-      c.req.on("data", (d) => { n += d.length; if (n > MAX_BODY) { c.req.destroy(); reject(new HttpError(413, "the file is too large")); } });
-      c.req.pipe(out);
-      out.on("finish", () => resolve_());
-      out.on("error", reject);
-      c.req.on("error", reject);
-    });
+    const tmp = await receiveFile(c);
     try {
-      const { hash, size } = await app.store.putFile(tmp);
-      if (!app.db.get("SELECT hash FROM assets WHERE hash = ?", hash)) app.db.insert("assets", { hash, size, name, mime: MIME[extname(name).toLowerCase()] ?? null, supplied_by: c.actor.name, created: now() });
-      app.db.run("INSERT OR IGNORE INTO project_assets (project_id, hash) VALUES (?, ?)", t.project_id, hash);
+      const { hash } = await recordAsset(app, t.project_id, tmp, name, c.actor);
       const num = (k: string) => (c.url.searchParams.has(k) ? Number(c.url.searchParams.get(k)) : undefined);
       return space.addFile(t.id, hash, name, c.actor, { title: c.url.searchParams.get("title") ?? undefined, x: num("x"), y: num("y"), note: c.url.searchParams.get("note") ?? undefined });
     } finally {

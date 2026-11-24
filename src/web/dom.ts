@@ -94,3 +94,16 @@ export function md(text: string): HTMLElement {
   });
   return root;
 }
+
+/**
+ * Give a name to each pasted file that has none. A browser calls each pasted
+ * picture "image.png", so the name gets the time and the type of the file.
+ */
+export function namePasted(files: File[]): File[] {
+  const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
+  return files.map((f, i) => {
+    if (f.name && f.name !== "image.png") return f;
+    const ext = (f.type.split("/")[1] || "png").replace("jpeg", "jpg").replace(/\+.*$/, "");
+    return new File([f], `pasted-${stamp}${i ? `-${i}` : ""}.${ext}`, { type: f.type });
+  });
+}

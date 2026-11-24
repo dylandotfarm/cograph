@@ -330,6 +330,38 @@ test("a file that went with a chat message is a card that is already sent", asyn
   assert.equal(items.find((i: any) => i.id === card.id).sent, true, "it does not count as feedback that is not sent");
 });
 
+test("a chat message carries its files to the agent, into the asset store and into the space", async () => {
+  const [p] = await call("GET", "/api/projects");
+  const t = await call("POST", `/api/projects/${p.id}/threads`, { title: "chat message file" });
+  // With agents off, a stand-in agent takes the message.
+  const got: { text: string; images: { path: string; mime: string }[]; display: any }[] = [];
+  s.app.onThreadMessage = (_t, text, _a, images, display) => { got.push({ text, images: images ?? [], display }); };
+  try {
+    const png = readFileSync(join(home, "renders", (await call("GET", `/api/projects/${p.id}/renders`))[0].id, "contact.png"));
+    await call("POST", `/api/threads/${t.id}/messages`, {
+      text: "match this frame",
+      files: [{ name: "ref shot.png", data: png.toString("base64") }, { name: "notes.txt", data: Buffer.from("warmer").toString("base64") }],
+    });
+  } finally {
+    s.app.onThreadMessage = null;
+  }
+  assert.equal(got.length, 1);
+  const [m] = got;
+  assert.match(m.text, /^match this frame/);
+  assert.match(m.text, /\.cograph\/files\/\d+-ref_shot\.png/, "the agent gets the path of each file");
+  assert.match(m.text, /\.cograph\/files\/\d+-notes\.txt/);
+  assert.equal(m.images.length, 1, "only the picture goes as an image");
+  assert.equal(m.images[0].mime, "image/png");
+  assert.ok(existsSync(m.images[0].path));
+  assert.deepEqual(m.display.chips.map((c: any) => c.label), ["ref_shot.png", "notes.txt"]);
+  const items = await call("GET", `/api/threads/${t.id}/space`);
+  const cards = items.filter((i: any) => i.kind === "media");
+  assert.deepEqual(cards.map((i: any) => i.title).sort(), ["notes.txt", "ref_shot.png"]);
+  assert.ok(cards.every((i: any) => i.sent), "the message carried them, so they are sent");
+  const assets = await call("GET", `/api/projects/${p.id}/assets`);
+  for (const c of cards) assert.ok(assets.some((a: any) => a.hash === c.ref), "each file is an asset of the project");
+});
+
 test("a new thread starts with no title, and a drawover describes its shapes and crops them at full size", async () => {
   const [p] = await call("GET", "/api/projects");
   const t = await call("POST", `/api/projects/${p.id}/threads`, {});

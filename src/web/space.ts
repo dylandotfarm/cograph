@@ -5,7 +5,7 @@
  * focus view to play it, draw on it and write notes. One button sends all of
  * the feedback to the agent.
  */
-import { h, clear, act, toast } from "./dom.js";
+import { h, clear, act, toast, namePasted } from "./dom.js";
 import { get, post, api, mediaUrl } from "./api.js";
 import { state, onEvent, currentThread } from "./state.js";
 import { mountReview } from "./review.js";
@@ -60,7 +60,9 @@ export function mountSpace(el: HTMLElement): () => void {
   focusEl.hidden = true;
 
   const t = () => currentThread();
-  const viewKey = () => `cograph-space-view:${t()?.id ?? ""}`;
+  // The key is fixed at mount, so a save that is late goes to this space, not to the next one.
+  const key = `cograph-space-view:${t()?.id ?? ""}`;
+  const viewKey = () => key;
   let saveTimer: number | null = null;
   const applyView = () => {
     world.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.k})`;
@@ -183,8 +185,7 @@ export function mountSpace(el: HTMLElement): () => void {
     const files = Array.from(e.clipboardData?.files ?? []);
     if (!files.length) return;
     e.preventDefault();
-    const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
-    uploadFiles(files.map((f, i) => (f.name && f.name !== "image.png" ? f : new File([f], `pasted-${stamp}${i ? `-${i}` : ""}.${(f.type.split("/")[1] || "png").replace("jpeg", "jpg")}`, { type: f.type }))));
+    uploadFiles(namePasted(files));
   };
   document.addEventListener("paste", onPaste);
 
