@@ -130,7 +130,18 @@ export class Space {
     void actor;
   }
 
-  /** The files that people added and the agent has not had yet. Each one goes into the worktree. */
+  /** Mark items as sent, after the message that carries them went to the agent. */
+  markSent(threadId: string, ids: string[]) {
+    if (!ids.length) return;
+    const t = this.app.thread(threadId);
+    for (const id of ids) this.app.db.update("space_items", id, { sent: 1 });
+    this.emit(t.id, t.project_id);
+  }
+
+  /**
+   * The files that people added and the agent has not had yet. Each one is
+   * copied into the worktree. The caller marks them as sent with markSent().
+   */
   takeUnsentFiles(threadId: string): { item: Row; path: string; rel: string; isImage: boolean }[] {
     const t = this.app.thread(threadId);
     const rows = this.app.db.all("SELECT * FROM space_items WHERE thread_id = ? AND removed = 0 AND sent = 0 AND author_kind = 'person' ORDER BY created", threadId);
@@ -146,9 +157,7 @@ export class Space {
       } else {
         out.push({ item: publicItem(r), path: "", isImage: false });
       }
-      this.app.db.update("space_items", r.id, { sent: 1 });
     }
-    if (rows.length) this.emit(t.id, t.project_id);
     return out.map((x) => ({ ...x, rel: x.path ? relative(t.worktree, x.path) : "" }));
   }
 }

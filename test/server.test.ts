@@ -275,3 +275,36 @@ test("the space: an agent shows files, a person adds a reference and draws on it
   const other = await call("POST", `/api/projects/${p.id}/threads`, { title: "other", kind: "general" });
   await assert.rejects(call("PATCH", `/api/space/${items[0].id}`, { x: 1 }, s.app.thread(other.id).token), (e: any) => e.status === 403);
 });
+
+test("a file that an agent or a person wrote cannot run a script on the cograph origin", async () => {
+  const [p] = await call("GET", "/api/projects");
+  const t = await call("POST", `/api/projects/${p.id}/threads`, { title: "files", kind: "general" });
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(localStorage.cograph_token)</script></svg>';
+  writeFileSync(join(t.worktree, "x.svg"), svg);
+  writeFileSync(join(t.worktree, "x.html"), "<script>alert(1)</script>");
+  await agentCli(t, ["show", join(t.worktree, "x.svg")]);
+  await agentCli(t, ["show", join(t.worktree, "x.html")]);
+  const items = await call("GET", `/api/threads/${t.id}/space`);
+  const urls = [
+    ...items.map((i: any) => `/api/space/${i.id}/file`),
+    `/api/projects/${p.id}/asset?thread=${t.id}&path=x.svg`,
+    `/api/projects/${p.id}/asset?thread=${t.id}&path=x.html`,
+    `/api/assets/${encodeURIComponent(items[0].ref)}`,
+  ];
+  for (const u of urls) {
+    const res = await fetch(base + u, { headers: { authorization: `Bearer ${owner}` } });
+    assert.equal(res.status, 200, u);
+    assert.match(res.headers.get("content-security-policy") ?? "", /^sandbox/, u);
+    assert.equal(res.headers.get("x-content-type-options"), "nosniff", u);
+    await res.arrayBuffer();
+  }
+  // The client itself is trusted.
+  const page = await fetch(base + "/");
+  assert.equal(page.headers.get("content-security-policy"), null);
+  // An agent may not move or remove a card that a person added.
+  const res = await fetch(`${base}/api/threads/${t.id}/space/file?name=ref.png`, { method: "POST", headers: { authorization: `Bearer ${owner}` }, body: readFileSync(join(home, "renders", (await call("GET", `/api/projects/${p.id}/renders`))[0].id, "contact.png")) });
+  const card = await res.json();
+  await assert.rejects(call("DELETE", `/api/space/${card.id}`, undefined, s.app.thread(t.id).token), (e: any) => e.status === 403);
+  // The agent may still remove its own card.
+  await call("DELETE", `/api/space/${items[0].id}`, undefined, s.app.thread(t.id).token);
+});

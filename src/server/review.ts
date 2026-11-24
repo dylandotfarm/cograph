@@ -209,16 +209,17 @@ export class Review {
     for (const [i, n] of notes.entries()) {
       const replies = app.db.all("SELECT * FROM notes WHERE parent_id = ? ORDER BY created", n.id);
       const where_ = n.board_frame ? `board frame ${n.board_frame}` : n.frame_in !== null ? `frame ${n.frame_in}${n.frame_out !== n.frame_in ? `-${n.frame_out}` : ""}` : "whole render";
-      const img = await this.noteImage(n, dir);
+      const img = await this.noteImage(n, dir).catch((e) => { console.error("note image:", e); return null; });
       if (img && images.length < 6) images.push({ path: img, mime: "image/png" });
       lines.push(`${i + 1}. [note ${n.id.slice(0, 8)}] ${where_}, by ${n.author}${n.author_kind === "agent" ? " (reviewer agent)" : ""}: ${n.text || "(see the drawing)"}`);
       if (img) lines.push(`   drawing: ${join(".cograph", "notes", `${n.id.slice(0, 8)}.png`)}`);
       for (const r of replies) lines.push(`   reply by ${r.author}: ${r.text}`);
-      app.db.update("notes", n.id, { status: "sent" });
     }
     lines.push("", "Answer each note. Commit with `cograph change -m \"...\" --note <id>` for the notes that the change answers, reply to a note with `cograph note reply <id> \"...\"` when you do not change something, then render again.");
-    if (render) this.renders.update(render.id, { review: "changes" });
     app.sendToThread(t.id, lines.join("\n"), actor, images);
+    // Only now are the notes with the agent.
+    for (const n of notes) app.db.update("notes", n.id, { status: "sent" });
+    if (render) this.renders.update(render.id, { review: "changes" });
     app.hub.emit({ type: "note", projectId, threadId: t.id });
     return notes.length;
   }
@@ -262,19 +263,28 @@ export class Review {
         const on = n.board_frame ? `board ${n.board} frame ${n.board_frame}`
           : r ? `${String(r.target).startsWith("file:") ? r.target.slice(5) : `${r.draft ? "draft" : `v${r.version}`} ${r.target}`}${n.frame_in !== null ? `, frame ${n.frame_in}${n.frame_out !== n.frame_in ? `-${n.frame_out}` : ""}` : ""}`
           : itemTitle(n.item_id) ?? "the thread";
-        const img = await this.noteImage(n, dir);
+        // A drawing that cannot be drawn (a damaged frame) must not stop the feedback.
+        const img = await this.noteImage(n, dir).catch((e) => { console.error("note image:", e); return null; });
         if (img && images.length < 10) images.push({ path: img, mime: "image/png" });
         lines.push(`${i + 1}. [note ${n.id.slice(0, 8)}] on ${on}, by ${n.author}${n.author_kind === "agent" ? " (reviewer agent)" : ""}: ${n.text || "(see the drawing)"}`);
         if (img) lines.push(`   drawing: ${join(".cograph", "notes", `${n.id.slice(0, 8)}.png`)}`);
         for (const rp of replies) lines.push(`   reply by ${rp.author}: ${rp.text}`);
-        app.db.update("notes", n.id, { status: "sent" });
-        if (n.render_id) this.renders.update(n.render_id, { review: "changes" });
       }
       lines.push("", "Answer each note: commit with `cograph change -m \"...\" --note <id>` for the notes that a change answers, or reply with `cograph note reply <id> \"...\"`. Put what you want reviewed next in the space with `cograph show`, or render with `cograph render`.");
     }
     app.sendToThread(t.id, lines.join("\n"), actor, images);
+    // Only now is the feedback with the agent.
+    for (const n of notes) {
+      app.db.update("notes", n.id, { status: "sent" });
+      if (n.render_id) this.safeReview(n.render_id);
+    }
+    this.space.markSent(t.id, files.map((f) => f.item.id));
     app.hub.emit({ type: "note", projectId: t.project_id, threadId: t.id });
     return { notes: notes.length, files: files.length };
+  }
+
+  private safeReview(renderId: string) {
+    try { this.renders.update(renderId, { review: "changes" }); } catch { /* the render is gone */ }
   }
 
   // ------------------------------------------------------------ approvals

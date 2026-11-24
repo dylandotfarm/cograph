@@ -72,8 +72,16 @@ async function json(c: Ctx): Promise<any> {
   try { return JSON.parse(b.toString("utf8")); } catch { throw new HttpError(400, "the body is not valid JSON"); }
 }
 
-/** Serve a file, with HTTP range requests for media. */
-function serveFile(req: IncomingMessage, res: ServerResponse, file: string, opts: { download?: string; cache?: boolean; type?: string } = {}) {
+/**
+ * Serve a file, with HTTP range requests for media.
+ *
+ * A file is untrusted unless the caller says otherwise: an agent or a person
+ * wrote it, so an HTML page or an SVG in it could run a script on the cograph
+ * origin and read a login token. An untrusted file goes out with a sandbox
+ * policy (no script, no origin) and with no type sniffing. An <img> or a
+ * <video> tag still shows it. Only the files of the client itself are trusted.
+ */
+function serveFile(req: IncomingMessage, res: ServerResponse, file: string, opts: { download?: string; cache?: boolean; type?: string; trusted?: boolean } = {}) {
   if (!existsSync(file) || !statSync(file).isFile()) throw new HttpError(404, "no such file");
   const size = statSync(file).size;
   const type = opts.type ?? MIME[extname(file).toLowerCase()] ?? "application/octet-stream";
@@ -81,7 +89,11 @@ function serveFile(req: IncomingMessage, res: ServerResponse, file: string, opts
     "content-type": type, "accept-ranges": "bytes",
     "cache-control": opts.cache ? "private, max-age=31536000, immutable" : "no-cache",
   };
-  if (opts.download) headers["content-disposition"] = `attachment; filename="${opts.download.replace(/"/g, "")}"`;
+  if (opts.download) headers["content-disposition"] = `attachment; filename="${opts.download.replace(/[^\x20-\x7e]|"/g, "_")}"`;
+  if (!opts.trusted) {
+    headers["content-security-policy"] = "sandbox; default-src 'none'; img-src data:; media-src data:; style-src 'unsafe-inline'";
+    headers["x-content-type-options"] = "nosniff";
+  }
   const m = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range ?? ""));
   if (m && size > 0) {
     let start = m[1] ? Number(m[1]) : size - Number(m[2]);
@@ -360,6 +372,11 @@ export function startHttp(s: Services): Promise<Server> {
   const threadActor = (c: Ctx, t: Row) => {
     if (c.actor.kind === "agent" && c.actor.threadId !== t.id) throw new HttpError(403, "an agent may change only the space of its own thread");
   };
+  /** An agent may move or remove only the cards that agents added: a card of a person is feedback. */
+  const cardActor = (c: Ctx, it: Row) => {
+    threadActor(c, app.thread(it.thread_id));
+    if (c.actor.kind === "agent" && it.author_kind !== "agent") throw new HttpError(403, "an agent may not move or remove a card that a person added");
+  };
   route("GET", "/api/threads/:t/space", (c) => {
     const t = app.thread(c.params[0]);
     inProject(app, c.actor, t.project_id);
@@ -415,13 +432,13 @@ export function startHttp(s: Services): Promise<Server> {
   route("PATCH", "/api/space/:i", async (c) => {
     const it = space.item(c.params[0]);
     inProject(app, c.actor, it.project_id);
-    threadActor(c, app.thread(it.thread_id));
+    cardActor(c, it);
     return space.move(it.id, await json(c), c.actor);
   });
   route("DELETE", "/api/space/:i", (c) => {
     const it = space.item(c.params[0]);
     inProject(app, c.actor, it.project_id);
-    threadActor(c, app.thread(it.thread_id));
+    cardActor(c, it);
     space.remove(it.id, c.actor);
     return { ok: true };
   });
@@ -435,6 +452,7 @@ export function startHttp(s: Services): Promise<Server> {
   route("POST", "/api/threads/:t/feedback", async (c) => {
     person(c.actor);
     const t = app.thread(c.params[0]);
+    inProject(app, c.actor, t.project_id);
     const b = await json(c);
     return review.sendFeedback(t.id, c.actor, String(b.text ?? ""));
   });
@@ -728,12 +746,12 @@ export function startHttp(s: Services): Promise<Server> {
         if (url.pathname.startsWith("/fonts/")) {
           const f = fontFiles.get(basename(url.pathname));
           if (!f) throw new HttpError(404, "no such font");
-          return serveFile(req, res, f, { cache: true });
+          return serveFile(req, res, f, { cache: true, trusted: true });
         }
         const rel = url.pathname === "/" ? "index.html" : url.pathname.slice(1);
         const f = inside(webRoot, rel);
-        if (existsSync(f) && statSync(f).isFile()) return serveFile(req, res, f);
-        return serveFile(req, res, join(webRoot, "index.html"));
+        if (existsSync(f) && statSync(f).isFile()) return serveFile(req, res, f, { trusted: true });
+        return serveFile(req, res, join(webRoot, "index.html"), { trusted: true });
       }
       const token = bearer(req, url);
       const actor = app.actorFor(token);
