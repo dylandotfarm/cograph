@@ -8,7 +8,7 @@ import { createCanvas } from "@napi-rs/canvas";
 import { loadProject } from "../src/node/load.ts";
 import { renderTimelineFrame } from "../src/format/render.ts";
 import { buildTarget } from "../src/format/timeline.ts";
-import { renderPackage } from "../src/node/renderer.ts";
+import { renderPackage, renderStill } from "../src/node/renderer.ts";
 import { mixTimeline, encodeWav, noteFreq, peaksPerFrame } from "../src/format/audio.ts";
 import type { Project } from "../src/format/types.ts";
 
@@ -85,4 +85,23 @@ test("a font that the renderer does not have is a warning, and a font file in th
   project.assets.assets["assets/fonts/ProjectFace.ttf"] = { hash: "sha256:" + "0".repeat(64), kind: "reference", size: 1 };
   r = await renderPackage(project, { kind: "shot", id: "title" }, mkdtempSync(join(tmpdir(), "cograph-pkg-")), { scale: 0.25, resolveAsset: (p) => (p.endsWith("ProjectFace.ttf") ? ttf : null) });
   assert.equal(r.checks.checks.find((c) => c.id === "fonts")!.status, "pass");
+});
+
+test("a still draws the text with a font file of the project, as a render does", async () => {
+  const ttf = "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf";
+  if (!existsSync(ttf)) return;
+  const { project } = loadProject("templates/demo");
+  const title = (project.shots.title.layerMap.title as any).props;
+  title.weight = "normal";
+  project.assets.assets["assets/fonts/StillFace.ttf"] = { hash: "sha256:" + "0".repeat(64), kind: "reference", size: 1 };
+  const dir = mkdtempSync(join(tmpdir(), "cograph-still-"));
+  const still = async (font: string) => {
+    title.font = font;
+    const file = join(dir, `${font}.png`);
+    await renderStill(project, { kind: "shot", id: "title" }, 60, file, { scale: 0.25, resolveAsset: (p) => (p.endsWith("StillFace.ttf") ? ttf : null) });
+    return createHash("sha256").update(readFileSync(file)).digest("hex");
+  };
+  // StillFace is DejaVu Serif under the name of its file. Draw it first: a family
+  // that skia once failed to find keeps its fallback face for the whole process.
+  assert.equal(await still("StillFace"), await still("DejaVu Serif"), "the still did not draw with the font file of the project");
 });

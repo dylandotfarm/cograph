@@ -143,6 +143,32 @@ async function writeFrame(stdin: NodeJS.WritableStream, buf: Buffer, exited: Pro
   if (code !== null) throw new Error(`ffmpeg stopped (exit ${code}) before it read all frames`);
 }
 
+// The fonts that this process registered, by content hash and family. A server
+// renders for a long time, so it registers each face once, not on each render.
+const registeredFonts = new Set<string>();
+
+/**
+ * Load the images that the assets of a project hold, and register its fonts.
+ * A font is available by its file name without the extension. A render and a
+ * still both use this, so a still draws the same faces as a render.
+ */
+async function loadAssets(project: Project, resolveAsset: (p: string) => string | null): Promise<{ images: Map<string, Image>; missing: string[] }> {
+  const images = new Map<string, Image>();
+  const missing: string[] = [];
+  for (const [path, entry] of Object.entries(project.assets.assets)) {
+    const file = resolveAsset(path);
+    const ext = extname(path).toLowerCase();
+    if (!file || !existsSync(file)) { missing.push(path); continue; }
+    if ([".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg"].includes(ext)) images.set(path, await loadImage(readFileSync(file)));
+    if ([".ttf", ".otf", ".woff2"].includes(ext)) {
+      const family = basename(path, ext);
+      const key = `${entry.hash} ${family}`;
+      if (!registeredFonts.has(key)) { GlobalFonts.registerFromPath(file, family); registeredFonts.add(key); }
+    }
+  }
+  return { images, missing };
+}
+
 /** Render `target` of `project` into the directory `out`. */
 export async function renderPackage(project: Project, target: RenderTarget, out: string, opts: RenderOptions): Promise<RenderResult> {
   registerSystemFonts();
@@ -156,17 +182,7 @@ export async function renderPackage(project: Project, target: RenderTarget, out:
   const { timeline, audio } = buildTarget(project, target);
   const total = timeline.duration;
 
-  // Load the images and the fonts that the assets hold.
-  const images = new Map<string, Image>();
-  const missing: string[] = [];
-  for (const [path, entry] of Object.entries(project.assets.assets)) {
-    const file = opts.resolveAsset(path);
-    const ext = extname(path).toLowerCase();
-    if (!file || !existsSync(file)) { missing.push(path); continue; }
-    if ([".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg"].includes(ext)) images.set(path, await loadImage(readFileSync(file)));
-    if ([".ttf", ".otf", ".woff2"].includes(ext)) GlobalFonts.registerFromPath(file, basename(path, ext));
-    void entry;
-  }
+  const { images, missing } = await loadAssets(project, opts.resolveAsset);
   const usedImages = new Set<string>();
   for (const c of timeline.clips) for (const l of Object.values(c.shot.layerMap)) if (l.type === "image") usedImages.add(l.props.asset);
   const missingUsed = [...usedImages].filter((a) => !images.has(a));
@@ -381,11 +397,7 @@ export async function renderStill(project: Project, target: RenderTarget, frame:
   const pf = project.project;
   const scale = opts.scale ?? 0.5;
   const W = Math.round(pf.width * scale), H = Math.round(pf.height * scale);
-  const images = new Map<string, Image>();
-  for (const path of Object.keys(project.assets.assets)) {
-    const f = opts.resolveAsset(path);
-    if (f && existsSync(f) && /\.(png|jpe?g|webp|gif|svg)$/i.test(path)) images.set(path, await loadImage(readFileSync(f)));
-  }
+  const { images } = await loadAssets(project, opts.resolveAsset);
   const { timeline } = buildTarget(project, target);
   const c = createCanvas(W, H);
   renderTimelineFrame(c.getContext("2d"), pf, timeline, Math.max(0, Math.min(timeline.duration - 1, frame)), {
