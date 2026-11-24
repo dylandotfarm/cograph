@@ -68,3 +68,21 @@ test("the synthesizer mixes cues at their frames into a WAV", () => {
   assert.equal(String.fromCharCode(...wav.slice(0, 4)), "RIFF");
   assert.equal(wav.length, 44 + 48000 * 4);
 });
+
+test("a font that the renderer does not have is a warning, and a font file in the assets is used", async () => {
+  const { project } = loadProject("templates/demo");
+  project.shots.title.duration = 6;
+  (project.shots.title.layerMap.title as any).props.font = "No Such Face";
+  const out = mkdtempSync(join(tmpdir(), "cograph-pkg-"));
+  let r = await renderPackage(project, { kind: "shot", id: "title" }, out, { scale: 0.25, resolveAsset: () => null });
+  const fonts = r.checks.checks.find((c) => c.id === "fonts")!;
+  assert.equal(fonts.status, "warn");
+  assert.match(fonts.detail, /No Such Face/);
+  // The same face as a file of the project: its family is the file name.
+  const ttf = "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf";
+  if (!existsSync(ttf)) return;
+  (project.shots.title.layerMap.title as any).props.font = "ProjectFace";
+  project.assets.assets["assets/fonts/ProjectFace.ttf"] = { hash: "sha256:" + "0".repeat(64), kind: "reference", size: 1 };
+  r = await renderPackage(project, { kind: "shot", id: "title" }, mkdtempSync(join(tmpdir(), "cograph-pkg-")), { scale: 0.25, resolveAsset: (p) => (p.endsWith("ProjectFace.ttf") ? ttf : null) });
+  assert.equal(r.checks.checks.find((c) => c.id === "fonts")!.status, "pass");
+});

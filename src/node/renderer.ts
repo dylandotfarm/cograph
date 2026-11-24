@@ -32,7 +32,10 @@ let fontsReady = false;
 function registerSystemFonts() {
   if (fontsReady) return;
   fontsReady = true;
-  for (const dir of ["/usr/share/fonts", "/usr/local/share/fonts", join(process.env.HOME ?? "", ".fonts")]) {
+  const home = process.env.HOME ?? "";
+  // The font folders of Linux, macOS and Windows.
+  for (const dir of ["/usr/share/fonts", "/usr/local/share/fonts", join(home, ".fonts"), join(home, ".local/share/fonts"),
+    "/System/Library/Fonts", "/Library/Fonts", join(home, "Library/Fonts"), "C:\\Windows\\Fonts"]) {
     if (existsSync(dir)) GlobalFonts.loadFontsFromDir(dir);
   }
 }
@@ -293,6 +296,13 @@ export async function renderPackage(project: Project, target: RenderTarget, out:
   } else {
     checks.push({ id: "loudness", title: "Loudness", status: "info", detail: "the target has no sound" });
   }
+  // A text layer that names a font the renderer does not have draws with a fallback face.
+  const usedFonts = new Set<string>();
+  for (const c of timeline.clips) for (const l of Object.values(c.shot.layerMap)) if (l.type === "text") usedFonts.add(l.props.font ?? "DejaVu Sans");
+  const noFont = [...usedFonts].filter((f) => !GlobalFonts.has(f));
+  checks.push(noFont.length
+    ? { id: "fonts", title: "Fonts", status: "warn", detail: `no font ${noFont.map((f) => `"${f}"`).join(", ")}: the text draws with a fallback face. Bring the font file in with cograph import (its family is the file name without the extension)` }
+    : { id: "fonts", title: "Fonts", status: "pass", detail: `${usedFonts.size} font${usedFonts.size === 1 ? "" : "s"}: ${[...usedFonts].join(", ")}` });
   if (missing.length || missingUsed.length) {
     checks.push({ id: "assets", title: "Assets", status: missingUsed.length ? "fail" : "warn", detail: `missing files: ${[...new Set([...missingUsed, ...missing])].join(", ")}` });
   } else {

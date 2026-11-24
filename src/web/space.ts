@@ -18,6 +18,7 @@ import { buildTarget } from "../format/timeline.js";
 import { parseTarget, type Project } from "../format/types.js";
 import { drawShapes, type Shape } from "../format/annotate.js";
 import { Drawing } from "./draw.js";
+import { loadProjectFonts } from "./fonts.js";
 
 function size(n: number): string {
   if (n < 1024) return `${n} B`;
@@ -89,6 +90,14 @@ export function mountSpace(el: HTMLElement): () => void {
     items = its;
     notes = ns;
     source = src?.project ?? null;
+    // Board and preview cards draw text: load the fonts of the project first, then draw them again.
+    loadProjectFonts(source, state.projectId!, th.id).then(() => {
+      if (disposed) return;
+      for (const it of items) if (it.kind === "board" || it.kind === "preview") {
+        const c = cardEls.get(it.id)?.querySelector("canvas.card-canvas") as HTMLCanvasElement | null;
+        if (c) drawThumb(it, c);
+      }
+    });
     for (const path of Object.keys(source?.assets.assets ?? {})) {
       if (!/\.(png|jpe?g|webp|gif|svg)$/i.test(path) || images.has(path)) continue;
       const img = new Image();

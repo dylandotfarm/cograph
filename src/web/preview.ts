@@ -11,6 +11,7 @@ import { renderTimelineFrame, type RenderEnv } from "../format/render.js";
 import { buildTarget, listTargets, type Built } from "../format/timeline.js";
 import { mixTimeline, SAMPLE_RATE, type Stereo } from "../format/audio.js";
 import { timecode } from "../format/animate.js";
+import { loadProjectFonts, missingFonts } from "./fonts.js";
 import { targetLabel, parseTarget, type Project, type RenderTarget } from "../format/types.js";
 
 export function mountPreview(el: HTMLElement, opts: { target?: string } = {}): () => void {
@@ -62,6 +63,8 @@ export function mountPreview(el: HTMLElement, opts: { target?: string } = {}): (
       img.src = mediaUrl(`/api/projects/${state.projectId}/asset?path=${encodeURIComponent(path)}${t ? `&thread=${t.id}` : ""}`);
       images.set(path, img);
     }
+    // The fonts of the project, as the server renders with them; then draw again.
+    loadProjectFonts(project, state.projectId!, t?.id ?? null).then(() => { if (!disposed) { dirty = true; paintInfo(); } });
     const targets = listTargets(project!);
     if (!target || !targets.some((x) => targetLabel(x) === targetLabel(target!))) {
       const wanted = opts.target ? parseTarget(opts.target) : t?.target ? parseTarget(t.target) : null;
@@ -235,6 +238,10 @@ export function mountPreview(el: HTMLElement, opts: { target?: string } = {}): (
     clear(info,
       h("h3", null, project.project.name),
       h("div.dim", null, `${project.project.width}×${project.project.height} · ${fps().toFixed(2)} fps · ${Object.keys(project.shots).length} shots`),
+      (() => {
+        const miss = missingFonts(project);
+        return miss.length ? h("div.warn", null, `This browser has no font ${miss.map((f) => `"${f}"`).join(", ")}, so the preview draws that text with another face. Bring the font file into the project with cograph import, and the preview and the render use it.`) : null;
+      })(),
       errs.length || warns.length ? h("div.problems", null,
         h("b", null, `${errs.length} errors, ${warns.length} warnings`),
         problems.slice(0, 30).map((p) => h(`div.${p.level === "error" ? "err" : "warn"}`, null, `${p.file}: ${p.message}`))) : h("div.okline", null, "✓ the source validates"),

@@ -11,6 +11,7 @@ import { selectThread } from "./main.js";
 import { renderShotFrame, sceneShot } from "../format/render.js";
 import { drawShapes } from "../format/annotate.js";
 import { Drawing } from "./draw.js";
+import { loadProjectFonts } from "./fonts.js";
 import { addToChat } from "./thread.js";
 import type { Board, BoardFrame, Project } from "../format/types.js";
 
@@ -49,6 +50,7 @@ export function mountBoard(el: HTMLElement, opts: { itemId?: string } = {}): () 
     if (!state.boardId || !project!.boards[state.boardId]) state.boardId = ids[0] ?? null;
     board = state.boardId ? project!.boards[state.boardId] : null;
     thumbs.clear();
+    loadProjectFonts(project, state.projectId!, t?.id ?? null).then(() => { if (!disposed) { thumbs.clear(); dirty = true; } });
     // Load the images of the board frames.
     for (const fr of Object.values(board?.frameMap ?? {})) {
       const paths = [fr.image, ...(fr.scene?.layers ?? []).filter((l) => l.type === "image").map((l: any) => l.props.asset)].filter(Boolean) as string[];
