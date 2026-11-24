@@ -1,0 +1,56 @@
+{
+  "id": "f1",
+  "title": "1. Title",
+  "duration": 120,
+  "shot": "title",
+  "x": 0,
+  "y": 0,
+  "w": 640,
+  "description": "A ring bursts from the centre. 'cograph' rises in, letter by letter.",
+  "motion": "Fast out, slow settle. The line draws on from the centre.",
+  "sound": "Whoosh into an impact on the ring.",
+  "scene": {
+    "background": "#14152a",
+    "frame": 0,
+    "layers": [
+      {
+        "id": "ring",
+        "type": "ellipse",
+        "transform": {
+          "position": [960, 540]
+        },
+        "props": {
+          "size": [900, 900],
+          "fill": null,
+          "stroke": "#7c87ff",
+          "strokeWidth": 6
+        }
+      },
+      {
+        "id": "t",
+        "type": "text",
+        "transform": {
+          "position": [960, 520]
+        },
+        "props": {
+          "text": "cograph",
+          "size": 200,
+          "weight": "bold",
+          "fill": "#f5f5f5"
+        }
+      },
+      {
+        "id": "u",
+        "type": "path",
+        "transform": {
+          "position": [960, 660]
+        },
+        "props": {
+          "points": [[-360, 0], [360, 0]],
+          "stroke": "#7c87ff",
+          "strokeWidth": 8
+        }
+      }
+    ]
+  }
+}

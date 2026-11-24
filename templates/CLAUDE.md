@@ -1,0 +1,9 @@
+# Notes for agents in this cograph project
+
+This directory is a cograph project: motion graphics as text files in git. A cograph thread runs you in a git worktree on its own branch.
+
+- Read the `cograph` skill for the loop, and the `cograph-format` skill before you write a project file.
+- Each entity has its own JSON file. The file name is the ID. `cograph fmt` writes the canonical form; `cograph change` runs it for you.
+- Binary files (images, sound, fonts) are not in git. `assets.json` names each one by its SHA-256. Bring a file in with `cograph import`.
+- Commit only with `cograph change -m "<why>"`. Each commit then has a `Cograph-Change:` trailer and a record in the change log.
+- Never push, and never merge into main. A person approves; the merge queue merges.

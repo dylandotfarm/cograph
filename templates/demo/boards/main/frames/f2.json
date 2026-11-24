@@ -1,0 +1,74 @@
+{
+  "id": "f2",
+  "title": "2. Logo",
+  "duration": 150,
+  "shot": "logo",
+  "x": 720,
+  "y": 0,
+  "w": 640,
+  "description": "Three squares spin into a stack. The tagline types on.",
+  "motion": "Each square lands 6 frames after the last one.",
+  "sound": "A soft pop for each square.",
+  "scene": {
+    "background": "#0b0b12",
+    "frame": 0,
+    "layers": [
+      {
+        "id": "a",
+        "type": "rect",
+        "transform": {
+          "position": [620, 480],
+          "scale": [100, 50],
+          "rotation": 45
+        },
+        "props": {
+          "size": [150, 150],
+          "radius": 16,
+          "fill": "#7c87ff"
+        }
+      },
+      {
+        "id": "b",
+        "type": "rect",
+        "transform": {
+          "position": [620, 540],
+          "scale": [100, 50],
+          "rotation": 45
+        },
+        "props": {
+          "size": [150, 150],
+          "radius": 16,
+          "fill": "#5865f2"
+        }
+      },
+      {
+        "id": "c",
+        "type": "rect",
+        "transform": {
+          "position": [620, 600],
+          "scale": [100, 50],
+          "rotation": 45
+        },
+        "props": {
+          "size": [150, 150],
+          "radius": 16,
+          "fill": "#2a3f95"
+        }
+      },
+      {
+        "id": "w",
+        "type": "text",
+        "transform": {
+          "position": [1000, 520]
+        },
+        "props": {
+          "text": "cograph",
+          "size": 150,
+          "weight": "bold",
+          "fill": "#f5f5f5",
+          "align": "left"
+        }
+      }
+    ]
+  }
+}

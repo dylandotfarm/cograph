@@ -1,0 +1,33 @@
+{
+  "id": "logo",
+  "name": "Logo lock-up",
+  "duration": 150,
+  "background": "#0b0b12",
+  "board": {
+    "board": "main",
+    "frame": "f2"
+  },
+  "layers": ["sq3", "sq2", "sq1", "word", "tagline"],
+  "audio": [
+    {
+      "cue": "pop",
+      "at": 8
+    },
+    {
+      "cue": "pop",
+      "at": 14,
+      "gain": 0.8
+    },
+    {
+      "cue": "pop",
+      "at": 20,
+      "gain": 0.6
+    },
+    {
+      "cue": "pad",
+      "at": 0,
+      "gain": 0.6
+    }
+  ],
+  "description": "Three squares spin into a stack; the name and the tagline type on."
+}

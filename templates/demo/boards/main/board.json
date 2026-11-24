@@ -1,0 +1,6 @@
+{
+  "id": "main",
+  "name": "Launch sting board",
+  "frames": ["f1", "f2"],
+  "items": ["note1", "arrow1"]
+}

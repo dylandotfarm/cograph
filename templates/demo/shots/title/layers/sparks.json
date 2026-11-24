@@ -1,0 +1,30 @@
+{
+  "id": "sparks",
+  "type": "particles",
+  "in": 12,
+  "transform": {
+    "position": [960, 640]
+  },
+  "props": {
+    "rate": 40,
+    "size": 6,
+    "colors": ["#7c87ff", "#b4bbff", "#ffffff"],
+    "area": [900, 60],
+    "direction": -90,
+    "gravity": -20,
+    "life": 2.5,
+    "seed": 7,
+    "shape": "circle",
+    "sizeVariance": 3,
+    "speed": 140,
+    "speedVariance": 60,
+    "spread": 50
+  },
+  "effects": [
+    {
+      "type": "glow",
+      "radius": 10,
+      "strength": 1
+    }
+  ]
+}

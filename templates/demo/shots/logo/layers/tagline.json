@@ -1,0 +1,22 @@
+{
+  "id": "tagline",
+  "type": "text",
+  "in": 55,
+  "transform": {
+    "position": [1004, 630]
+  },
+  "props": {
+    "text": "review every frame",
+    "font": "DejaVu Sans Mono",
+    "size": 40,
+    "fill": "#7c87ff",
+    "align": "left",
+    "reveal": {
+      "keys": [
+        { "t": 55, "v": 0, "ease": "linear" },
+        { "t": 90, "v": 1 }
+      ]
+    },
+    "revealStyle": "cut"
+  }
+}

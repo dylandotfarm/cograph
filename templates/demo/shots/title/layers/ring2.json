@@ -1,0 +1,27 @@
+{
+  "id": "ring2",
+  "type": "ellipse",
+  "in": 14,
+  "transform": {
+    "position": [960, 540],
+    "rotation": {
+      "keys": [
+        { "t": 14, "v": -90, "ease": "easeOutCubic" },
+        { "t": 60, "v": 180 }
+      ]
+    }
+  },
+  "props": {
+    "size": [520, 520],
+    "fill": null,
+    "stroke": "#ffffff",
+    "strokeWidth": 3,
+    "trim": {
+      "keys": [
+        { "t": 14, "v": [0, 0], "ease": "easeOutCubic" },
+        { "t": 44, "v": [0, 100], "ease": "easeInCubic" },
+        { "t": 70, "v": [100, 100] }
+      ]
+    }
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "id": "arrow1",
+  "type": "arrow",
+  "from": "f1",
+  "label": "crossfade, 12 frames",
+  "to": "f2"
+}

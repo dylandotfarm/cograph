@@ -1,0 +1,43 @@
+{
+  "id": "title",
+  "type": "text",
+  "in": 14,
+  "transform": {
+    "position": [960, 520],
+    "scale": {
+      "keys": [
+        { "t": 14, "v": [92, 92], "ease": "easeOutCubic" },
+        { "t": 119, "v": [100, 100] }
+      ]
+    }
+  },
+  "props": {
+    "text": "cograph",
+    "font": "DejaVu Sans",
+    "size": 200,
+    "weight": "bold",
+    "fill": "#f5f5f5",
+    "align": "center",
+    "tracking": {
+      "keys": [
+        { "t": 14, "v": 40, "ease": "easeOutExpo" },
+        { "t": 60, "v": 4 }
+      ]
+    },
+    "reveal": {
+      "keys": [
+        { "t": 14, "v": 0, "ease": "easeOutCubic" },
+        { "t": 40, "v": 1 }
+      ]
+    },
+    "revealStyle": "rise"
+  },
+  "effects": [
+    {
+      "type": "shadow",
+      "color": "#000000aa",
+      "blur": 30,
+      "offset": [0, 12]
+    }
+  ]
+}

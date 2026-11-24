@@ -1,0 +1,31 @@
+{
+  "id": "sq3",
+  "type": "rect",
+  "in": 12,
+  "transform": {
+    "position": {
+      "keys": [
+        { "t": 12, "v": [620, 300], "ease": "backOut" },
+        { "t": 36, "v": [620, 600] }
+      ]
+    },
+    "scale": [100, 50],
+    "rotation": {
+      "keys": [
+        { "t": 12, "v": -180, "ease": "easeOutCubic" },
+        { "t": 36, "v": 45 }
+      ]
+    },
+    "opacity": {
+      "keys": [
+        { "t": 12, "v": 0, "ease": "linear" },
+        { "t": 20, "v": 100 }
+      ]
+    }
+  },
+  "props": {
+    "size": [150, 150],
+    "radius": 16,
+    "fill": "#2a3f95"
+  }
+}
