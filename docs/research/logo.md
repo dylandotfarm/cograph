@@ -1,25 +1,46 @@
 # Research: the logo mark of cograph
 
-*Date of research: 2026-11-24. Status: a recommendation, not a decision.*
+*Date of research: 2026-11-24. Status: the user chose the hand-off mark (see [Decision](#decision)).*
 
 This report answers two questions:
 
-1. Is the current mark of cograph, three stacked tiles, an original mark?
+1. Is the old mark of cograph, three stacked tiles, an original mark?
 2. Which marks are open for a tool for motion graphics, agents and the review of frames?
 
 The colors are in [color.md](color.md).
 
-## Recommendation
+## Decision
 
-- **Replace the three stacked tiles.** The mark is almost the same as the "layers" icon of Lucide and Feather, and as the logo of Buffer.
+On 2026-11-24, the user chose the **hand-off mark**. The mark is a keyframe track with two keys:
+
+1. A pink diamond: the key that a person sets.
+2. A yellow sparkle with four points: the key that the agent makes next.
+
+The mark shows the main idea of cograph: a person starts, and an agent continues.
+
+### Why the mark keeps the sparkle
+
+The research below tells the reader not to use the sparkle, because the sparkle alone is the most common AI trope. The hand-off mark uses the sparkle on purpose, in a different function:
+
+- The sparkle is not the mark. It is one key on a keyframe track, next to the diamond of a person.
+- In the mark, the sparkle has one clear meaning: "the agent made this key". The UI can use the same glyph for the keys and the edits of an agent.
+- The diamond and the track come from the vocabulary of motion tools, and no software brand that we found uses them.
+
+### Open risk
+
+The sparkle is still a common AI glyph. At small sizes, the track is thin, and the mark can look like a diamond and a sparkle only. Check the mark at 16 px and at 32 px before a public release. If the sparkle reads as a generic AI symbol, change its shape and keep its place on the track.
+
+## Recommendation (from the research, before the decision)
+
+- **Replace the three stacked tiles.** The old mark is almost the same as the "layers" icon of Lucide and Feather, and as the logo of Buffer.
 - **Use a mark from the vocabulary of motion tools.** The keyframe glyph, the bezier handle and the graph editor are the strongest sources. No software brand that we found uses them.
-- **Do not use the AI tropes.** These are the sparkle, the asterisk, the knot with a hole in the center, the gradient orb, the swirl and the brain.
+- **Do not use the AI tropes.** These are the sparkle, the asterisk, the knot with a hole in the center, the gradient orb, the swirl and the brain. The hand-off mark uses a sparkle as one key on a track. [Why the mark keeps the sparkle](#why-the-mark-keeps-the-sparkle) gives the reason.
 
 This is not a trademark search. Do a search of the USPTO and EUIPO image records before the final decision.
 
-## The current mark
+## The old mark
 
-The current mark has three squares. Each square turns 45° and has half its height. The squares stack with an overlap.
+The old mark has three squares. Each square turns 45° and has half its height. The squares stack with an overlap.
 
 | Mark | How near | Source |
 | --- | --- | --- |
@@ -29,7 +50,7 @@ The current mark has three squares. Each square turns 45° and has half its heig
 | Material Symbols `layers` and `stacks`, the layers button of Google Maps | Near. | [composables.com](https://composables.com/icons/icon-libraries/material-symbols/stacks) |
 | Stock "layer logo" templates | Thousands of near copies. | [Vecteezy](https://www.vecteezy.com/free-vector/layer-logo) |
 
-A user will see the current mark as the button for layers, not as a brand.
+A user will see the old mark as the button for layers, not as a brand.
 
 ## The tropes of AI logos
 
@@ -46,7 +67,7 @@ A user will see the current mark as the button for layers, not as a brand.
 
 Critiques of the sameness: [VelvetShark](https://velvetshark.com/ai-company-logos-that-look-like-buttholes), [Kottke](https://kottke.org/25/04/0046624-why-do-ai-company-logos), [NN/g on the sparkle icon](https://www.nngroup.com/articles/ai-sparkles-icon-problem/), [Slate](https://slate.com/technology/2025/12/artificial-intelligence-tools-icon-google-gemini-chatgpt-design.html), [Ebaq](https://www.ebaqdesign.com/blog/ai-startups-logos).
 
-The current mark uses none of these tropes. Its problem is the near copy of the layers icon.
+The old mark uses none of these tropes. Its problem is the near copy of the layers icon.
 
 ## Open directions
 

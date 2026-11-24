@@ -1,6 +1,6 @@
 # Research: the colors of cograph
 
-*Date of research: 2026-11-24. Status: a recommendation, not a decision.*
+*Date of research: 2026-11-24. Status: the brand uses Riso Proof (see [Decision](#decision)). The UI colors are not changed yet.*
 
 This report answers three questions:
 
@@ -8,21 +8,33 @@ This report answers three questions:
 2. Which color areas do AI companies, AI-made apps and motion-graphics tools already use?
 3. Which color areas are open, and which of them fit a tool for motion graphics?
 
-The recommendation is at the start. The evidence follows.
+The decision and the recommendation are at the start. The evidence follows.
 
-## Recommendation
+## Decision
 
-- **Change the brand colors.** The logo and the hero GIF use coral and rust on a warm brown-black. That is the area of Claude.
+On 2026-11-24, the user chose **Riso Proof** (direction 3 below) for the brand: the logo, the hero GIF and the splash. The research put Bars & Scope first, but the user chose riso after a review of about 30 options on the logo. The reasons:
+
+- Riso Proof is the warmest direction, and it has the feel of a design studio.
+- No AI brand and no motion tool that we found uses the risograph inks.
+- The fluorescent pink and the yellow work as the two keys of the new hand-off mark (see [logo.md](logo.md)).
+
+The brand colors are ground `#14121A`, paper `#ECE6DA`, pink `#FF48B0`, yellow `#FFE800`, mint `#82D8D5` and track `#4A4558`. The wordmark uses DejaVu Sans Bold, and the tagline uses DejaVu Sans Mono.
+
+The hero GIF in the README now uses Riso Proof. The UI in `web/style.css` and the other files in [Other places with hard-coded colors](#other-places-with-hard-coded-colors) still use the old colors. A later change will move them.
+
+## Recommendation (from the research, before the decision)
+
+- **Change the brand colors.** The old logo and the old hero GIF used coral and rust on a warm brown-black. That is the area of Claude.
 - **Change the UI accent and the status colors.** They are Tailwind defaults, and they are the most common signal of an AI-made app.
 - **Keep the TUI look.** The monospace cells and the box-drawing borders are the part of cograph that is already distinct.
-- **Use the colors of video engineering.** The first choice is "Bars & Scope": the SMPTE color bars and the PLUGE black levels. No software brand uses them, and a motion-graphics artist knows them.
+- **Use the colors of video engineering.** The first choice is "Bars & Scope": the SMPTE color bars and the PLUGE black levels. No software brand uses them, and a motion-graphics artist knows them. The user chose Riso Proof instead (see [Decision](#decision)).
 - **Keep the drawing colors separate from the brand.** A drawn note must show on all footage, so the drawing colors must be saturated. Move them off the exact Tailwind values.
 
-## The colors that cograph uses now
+## The colors that cograph used before the decision
 
 ### The brand: logo, hero GIF, splash
 
-These values come from samples of the frames of the hero GIF.
+These values come from samples of the frames of the old hero GIF. The hero GIF now uses Riso Proof.
 
 | Role | cograph | Claude |
 | --- | --- | --- |
@@ -98,7 +110,7 @@ Sources: [uicolours: Anthropic](https://uicolours.com/brands/anthropic), [loftly
 
 The contrast values are WCAG ratios against the background of each direction.
 
-### 1. Bars & Scope (first choice)
+### 1. Bars & Scope (first choice of the research)
 
 These colors come from the SMPTE color bars at 75% and from the PLUGE black levels ([Wikipedia: SMPTE color bars](https://en.wikipedia.org/wiki/SMPTE_color_bars)).
 
@@ -124,7 +136,7 @@ The P7 phosphor of radar screens flashes blue-violet and then glows yellow-green
 - The color can have a function: old frames and closed notes go from blue to green, as a trace on a radar screen does.
 - The blue is near the indigo that cograph must leave, and the green is near the acid green of the "tasteful AI" look.
 
-### 3. Riso Proof
+### 3. Riso Proof (the choice of the user)
 
 These colors come from risograph inks: Fluorescent Pink `#FF48B0`, Mint `#82D8D5` and Yellow `#FFE800` on `#14121A` ([stencil.wiki](https://stencil.wiki/wiki/Category:Riso_inks)). The hex values of riso inks are only near values ([BYU Print Lab](https://printlab.byu.edu/riso)).
 
