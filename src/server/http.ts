@@ -74,18 +74,24 @@ async function json(c: Ctx): Promise<any> {
   try { return JSON.parse(b.toString("utf8")); } catch { throw new HttpError(400, "the body is not valid JSON"); }
 }
 
-/** Write the body of the request to a temporary file, and return its path. The caller removes the file. */
+/** Write the body of the request to a temporary file, and return its path. The caller removes the file. When the upload fails, this function removes it. */
 async function receiveFile(c: Ctx): Promise<string> {
   const tmp = join(tmpdir(), `cograph-upload-${randomUUID()}`);
-  await new Promise<void>((resolve_, reject) => {
-    let n = 0;
-    const out = createWriteStream(tmp);
-    c.req.on("data", (d) => { n += d.length; if (n > MAX_BODY) { c.req.destroy(); reject(new HttpError(413, "the file is too large")); } });
-    c.req.pipe(out);
-    out.on("finish", () => resolve_());
-    out.on("error", reject);
-    c.req.on("error", reject);
-  });
+  try {
+    await new Promise<void>((resolve_, reject) => {
+      let n = 0;
+      const out = createWriteStream(tmp);
+      c.req.on("data", (d) => { n += d.length; if (n > MAX_BODY) { c.req.destroy(); reject(new HttpError(413, "the file is too large")); } });
+      c.req.pipe(out);
+      out.on("finish", () => resolve_());
+      out.on("error", reject);
+      c.req.on("error", reject);
+    });
+  } catch (e) {
+    // The caller gets no path when the upload fails, so remove the part of the file here.
+    rmSync(tmp, { force: true });
+    throw e;
+  }
   return tmp;
 }
 
