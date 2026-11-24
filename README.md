@@ -6,15 +6,15 @@ cograph is a system for motion-graphics work with many agents and many people. A
 
 cograph is a fork of [covey](https://github.com/dylandotfarm/covey). This repository is private.
 
+- [docs/DESIGN.md](docs/DESIGN.md): the design and the plan.
+- [docs/MVP.md](docs/MVP.md): what the MVP does, and how it differs from the design.
+- [docs/research/](docs/research/): the research behind the design.
+
 ## Demo
 
 A project starts from a still logo, and an agent animates it. Three agents then make three styles at the same time: 3D, neon and neo-brutalism. A person draws a note on the 3D shot, and the agent answers it. The video is sped up while the agents work.
 
 https://github.com/user-attachments/assets/5b8de81b-e53a-47e3-a37d-94b38a3b04ab
-
-- [docs/DESIGN.md](docs/DESIGN.md): the design and the plan.
-- [docs/MVP.md](docs/MVP.md): what the MVP does, and how it differs from the design.
-- [docs/research/](docs/research/): the research behind the design.
 
 ## Start
 
