@@ -2,7 +2,7 @@
 
 cograph is a system for motion-graphics work with many agents and many people. Agents work in threads, each in its own git worktree. A reviewer agent and then a person review each render, play it, and write notes on its frames.
 
-![A logo image and a brief go into the text box, the logo animates, and a drawn note moves the stack in toward the word](https://github.com/user-attachments/assets/234e9e71-6b26-4b2c-853b-a8b25e765c43)
+![A logo image and a brief go into the text box, the hand-off mark animates, and a drawn note moves the key in toward the sparkle](https://github.com/user-attachments/assets/f7a2cde3-e627-412b-93ff-6d5480958133)
 
 cograph is a fork of [covey](https://github.com/dylandotfarm/covey). This repository is private.
 
