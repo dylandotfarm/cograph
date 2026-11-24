@@ -9,7 +9,6 @@ import { selectProject, selectThread, selectPane, rerender, PROJECT_PANES } from
 const GLYPH: Record<string, string> = { running: "◐", idle: "○", error: "✕", starting: "◌" };
 const STATE_GLYPH: Record<string, string> = { approved: "✓", merged: "⇢", archived: "·", active: "" };
 
-let showNewThread = false;
 let showNewProject = false;
 let showClosed = false;
 
@@ -33,9 +32,9 @@ export function renderSidebar(el: HTMLElement) {
   const threads = p ? box("threads", [
     open.map(row),
     open.length === 0 ? h("div.dim", null, "no open threads") : null,
-    closed.length ? h("button.link", { onclick: () => { showClosed = !showClosed; rerender(); } }, `${showClosed ? "▾" : "▸"} ${closed.length} merged or archived`) : null,
+    closed.length ? h("button.link", { onclick: () => { showClosed = !showClosed; rerender(); } }, `${showClosed ? "▾" : "▸"} ${closed.length} settled`) : null,
     showClosed ? closed.map(row) : null,
-    canWork ? (showNewThread ? newThreadForm() : h("button.link", { onclick: () => { showNewThread = true; rerender(); } }, "+ new thread")) : null,
+    canWork ? h("button.link", { onclick: newThread }, "+ new thread") : null,
   ], "threads") : null;
   const views = p ? box(`project · ${p.name}`, projectViews, "views") : null;
   clear(el, projects, views, threads);
@@ -57,19 +56,11 @@ function newProjectForm(): HTMLElement {
   return h("div.form", null, name, tpl, h("div.btns", null, h("button.primary", { onclick: go }, "make"), h("button", { onclick: () => { showNewProject = false; rerender(); } }, "cancel")));
 }
 
-function newThreadForm(): HTMLElement {
-  const title = h("input.input", { placeholder: "title, for example: Shot 2 — logo" }) as HTMLInputElement;
-  const prompt = h("textarea.input", { rows: 6, placeholder: "what should the agent do? It starts at once, and puts its work in the space of the thread." }) as HTMLTextAreaElement;
-  const go = async () => {
-    if (!title.value.trim()) return;
-    const t = await act(() => post(`/api/projects/${state.projectId}/threads`, { title: title.value.trim(), kind: "general", prompt: prompt.value }));
-    if (!t) return;
-    showNewThread = false;
-    state.threads.push(t);
-    selectThread(t.id);
-  };
-  setTimeout(() => title.focus());
-  return h("div.form", null, title, prompt,
-    state.me?.server.agents ? null : h("div.warn", null, "agents are off on this server"),
-    h("div.btns", null, h("button.primary", { onclick: go }, "start"), h("button", { onclick: () => { showNewThread = false; rerender(); } }, "cancel")));
+/** A new thread starts empty, as in covey. The first message names it. */
+async function newThread() {
+  const t = await act(() => post(`/api/projects/${state.projectId}/threads`, { kind: "general" }));
+  if (!t) return;
+  state.threads.push(t);
+  await selectThread(t.id);
+  (document.querySelector(".composer textarea") as HTMLTextAreaElement | null)?.focus();
 }

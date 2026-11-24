@@ -7,19 +7,21 @@
  */
 export type Shape =
   | { type: "pen"; points: [number, number][]; color: string; width: number }
+  /** A wide stroke that the picture shows through, like a marker. */
+  | { type: "highlight"; points: [number, number][]; color: string; width: number }
   | { type: "arrow"; from: [number, number]; to: [number, number]; color: string; width: number }
   | { type: "box"; x: number; y: number; w: number; h: number; color: string; width: number }
   | { type: "ellipse"; x: number; y: number; w: number; h: number; color: string; width: number }
   | { type: "text"; x: number; y: number; text: string; color: string; size: number };
 
-export const SHAPE_TYPES = ["pen", "arrow", "box", "ellipse", "text"] as const;
+export const SHAPE_TYPES = ["pen", "highlight", "arrow", "box", "ellipse", "text"] as const;
 
 export function isShape(s: any): s is Shape {
   if (!s || typeof s !== "object" || !SHAPE_TYPES.includes(s.type)) return false;
   const n = (v: unknown) => typeof v === "number" && Number.isFinite(v);
   const pt = (p: unknown) => Array.isArray(p) && p.length === 2 && p.every(n);
   switch (s.type) {
-    case "pen": return Array.isArray(s.points) && s.points.length > 0 && s.points.length < 5000 && s.points.every(pt);
+    case "pen": case "highlight": return Array.isArray(s.points) && s.points.length > 0 && s.points.length < 5000 && s.points.every(pt);
     case "arrow": return pt(s.from) && pt(s.to);
     case "box": case "ellipse": return n(s.x) && n(s.y) && n(s.w) && n(s.h);
     case "text": return n(s.x) && n(s.y) && typeof s.text === "string" && s.text.length < 500;
@@ -46,8 +48,9 @@ export function drawShapes(ctx: any, shapes: Shape[], w: number, h: number, ox =
     }
     ctx.strokeStyle = s.color;
     ctx.lineWidth = Math.max(1.5, s.width * h);
+    ctx.globalAlpha = s.type === "highlight" ? 0.35 : 1;
     ctx.beginPath();
-    if (s.type === "pen") {
+    if (s.type === "pen" || s.type === "highlight") {
       s.points.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(X(x), Y(y)) : ctx.lineTo(X(x), Y(y))));
       if (s.points.length === 1) ctx.lineTo(X(s.points[0][0]) + 0.1, Y(s.points[0][1]));
     } else if (s.type === "arrow") {
@@ -64,6 +67,38 @@ export function drawShapes(ctx: any, shapes: Shape[], w: number, h: number, ox =
       ctx.ellipse(X(s.x + s.w / 2), Y(s.y + s.h / 2), Math.abs((s.w * w) / 2), Math.abs((s.h * h) / 2), 0, 0, Math.PI * 2);
     }
     ctx.stroke();
+    ctx.globalAlpha = 1;
   }
   ctx.restore();
+}
+
+function segDist(p: [number, number], a: [number, number], b: [number, number]): number {
+  const dx = b[0] - a[0], dy = b[1] - a[1];
+  const l = dx * dx + dy * dy;
+  const t = l ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l)) : 0;
+  return Math.hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy));
+}
+
+/** The index of the top shape under point p (0 to 1 of the frame), or -1. For the eraser. */
+export function hitShape(shapes: Shape[], p: [number, number], tolerance = 0.012): number {
+  for (let i = shapes.length - 1; i >= 0; i--) {
+    const s = shapes[i];
+    let d = Infinity;
+    if (s.type === "pen" || s.type === "highlight") {
+      const pts = s.points;
+      for (let j = 0; j < pts.length; j++) d = Math.min(d, segDist(p, pts[j], pts[Math.min(pts.length - 1, j + 1)]));
+      d -= s.width / 2;
+    } else if (s.type === "arrow") d = segDist(p, s.from, s.to);
+    else if (s.type === "box" || s.type === "ellipse") {
+      // Near the outline, or inside it.
+      const inside = p[0] >= s.x && p[0] <= s.x + s.w && p[1] >= s.y && p[1] <= s.y + s.h;
+      d = inside ? 0 : Math.min(
+        segDist(p, [s.x, s.y], [s.x + s.w, s.y]), segDist(p, [s.x + s.w, s.y], [s.x + s.w, s.y + s.h]),
+        segDist(p, [s.x, s.y + s.h], [s.x + s.w, s.y + s.h]), segDist(p, [s.x, s.y], [s.x, s.y + s.h]));
+    } else if (s.type === "text") {
+      d = p[0] >= s.x && p[0] <= s.x + s.text.length * s.size * 0.6 && p[1] >= s.y && p[1] <= s.y + s.size * 1.2 ? 0 : Infinity;
+    }
+    if (d <= tolerance) return i;
+  }
+  return -1;
 }

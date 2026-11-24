@@ -15,6 +15,8 @@ import { renderDir, renderRow, publicRender, type Renders } from "./renders.js";
 import type { Review } from "./review.js";
 import type { Merges } from "./merge.js";
 import { type Space, ITEM_KINDS, publicItem } from "./space.js";
+import { UNTITLED, nameThread } from "./title.js";
+import { describe as describeDrawover, crop as cropDrawover } from "./drawover.js";
 import { recordChange, changesForRange, listChanges } from "./changes.js";
 import { git, gitOk, safeRef } from "./git.js";
 import { readManifest, materialize } from "./store.js";
@@ -278,8 +280,13 @@ export function startHttp(s: Services): Promise<Server> {
     person(c.actor); need(c.actor, "owner", "artist");
     const b = await json(c);
     const kind: ThreadKind = THREAD_KINDS.includes(b.kind) ? b.kind : "general";
-    const t = await app.createThread(c.params[0], { title: String(b.title ?? "untitled"), kind, base: b.base, target: b.target ?? null, meta: b.meta }, c.actor);
-    if (b.prompt && String(b.prompt).trim()) app.sendToThread(t.id, String(b.prompt), c.actor);
+    // A thread may start empty; the first message names it.
+    const title = String(b.title ?? "").trim() || UNTITLED;
+    const t = await app.createThread(c.params[0], { title, kind, base: b.base, target: b.target ?? null, meta: b.meta }, c.actor);
+    if (b.prompt && String(b.prompt).trim()) {
+      app.sendToThread(t.id, String(b.prompt), c.actor);
+      if (title === UNTITLED) nameThread(app, t.id, String(b.prompt)).catch(() => {});
+    }
     return publicThread(app.thread(t.id));
   });
   route("GET", "/api/threads/:t", (c) => {
@@ -308,9 +315,33 @@ export function startHttp(s: Services): Promise<Server> {
       if ([".png", ".jpg", ".jpeg", ".webp", ".gif"].includes(ext)) images.push({ path: p, mime: MIME[ext] });
     }
     let text = String(b.text ?? "").trim();
+    const first = !app.db.get("SELECT id FROM items WHERE thread_id = ? AND kind = 'user'", t.id);
     if (saved.length) text += `\n\nFiles from ${c.actor.name} (in the thread file store; bring a file into the project with \`cograph import <file>\`):\n${saved.map((p) => `- ${p}`).join("\n")}`;
+    // Drawovers: an image of each drawing, and the JSON of its shapes.
+    const drawovers: Row[] = [];
+    for (const id of ((b.drawovers ?? []) as string[]).slice(0, 12)) {
+      const n = review.findNote(t.project_id, String(id));
+      if (n.thread_id !== t.id) throw new HttpError(400, "the drawover is not in this thread");
+      drawovers.push(n);
+      const img = await review.noteImage(n, join(t.worktree, ".cograph", "notes")).catch(() => null);
+      if (img) images.push({ path: img, mime: "image/png" });
+      const d = await describeDrawover(app, n);
+      text += `\n\n[drawover ${d.id}]${img ? ` image: .cograph/notes/${n.id.slice(0, 8)}.png` : ""}\n\`\`\`json\n${JSON.stringify(d, null, 1)}\n\`\`\``;
+    }
+    if (drawovers.length) text += `\n\nAsk for more of a drawover: \`cograph drawover <id>\` prints its JSON, and \`cograph crop <id> --shape N\` writes a full-size crop of the region of shape N (\`--rect x,y,w,h\` for any region, from 0 to 1).`;
+    // Cards of the space that go with the message.
+    const cards = ((b.items ?? []) as string[]).slice(0, 20).map((id) => space.item(String(id))).filter((it) => it.thread_id === t.id);
+    const cardFiles = space.copyToWorktree(t.id, cards);
+    if (cardFiles.length) {
+      text += `\n\nFrom the space:\n${cardFiles.map((f) => `- ${f.item.title}${f.rel ? `: ${f.rel}` : ""}${f.item.kind === "text" ? `: ${f.item.meta.text}` : ""}`).join("\n")}`;
+      for (const f of cardFiles) if (f.isImage && images.length < 12) images.push({ path: f.path, mime: f.item.meta.mime });
+    }
+    text = text.trim();
     if (!text) throw new HttpError(400, "the message is empty");
     app.sendToThread(t.id, text, c.actor, images);
+    for (const n of drawovers) app.db.update("notes", n.id, { status: "sent" });
+    space.markSent(t.id, cards.map((x) => x.id));
+    if (first && app.thread(t.id).title === UNTITLED) nameThread(app, t.id, String(b.text ?? "") || text).catch(() => {});
     // A file in the chat is also a card in the space, so the review keeps it. The message carried it, so it is sent.
     for (const [i, rel] of saved.entries()) {
       try {
@@ -327,6 +358,19 @@ export function startHttp(s: Services): Promise<Server> {
   });
   route("POST", "/api/threads/:t/interrupt", async (c) => { person(c.actor); await s.agents?.interrupt(c.params[0]); return { ok: true }; });
   route("POST", "/api/threads/:t/archive", async (c) => { person(c.actor); need(c.actor, "owner", "artist"); await app.archiveThread(c.params[0]); return { ok: true }; });
+  route("POST", "/api/threads/:t/settle", async (c) => {
+    // Settle a thread: the person is done with it, and its branch goes into the merge queue.
+    person(c.actor); need(c.actor, "owner", "artist");
+    const t = app.thread(c.params[0]);
+    inProject(app, c.actor, t.project_id);
+    if (t.state === "merged" || t.state === "archived") throw new HttpError(409, `the thread is ${t.state === "merged" ? "settled" : "archived"}`);
+    const b = await json(c);
+    app.db.insert("approvals", { id: randomUUID(), project_id: t.project_id, thread_id: t.id, decision: "approve", author: c.actor.name, author_kind: "person", body: b.body ?? "settled", created: now() });
+    app.addItem(t.id, "event", c.actor.name, { text: `${c.actor.name} settled the thread; its branch goes into the merge queue`, event: "settled" });
+    app.updateThread(t.id, { state: "approved" });
+    await s.agents?.interrupt(t.id);
+    return { merge: await merges.enqueue(t, null, c.actor) };
+  });
   route("POST", "/api/threads/:t/approve", async (c) => {
     person(c.actor);
     const t = app.thread(c.params[0]);
@@ -413,7 +457,9 @@ export function startHttp(s: Services): Promise<Server> {
     if (b.kind === "preview") b.title ??= `preview ${b.ref}`;
     if (b.kind === "text") b.title ??= String(b.meta?.text ?? "").slice(0, 40);
     if (b.kind === "text" && !String(b.meta?.text ?? "").trim()) throw new HttpError(400, "a text item needs meta.text");
-    return space.add(t.id, { kind: b.kind, ref: b.ref ?? null, title: b.title, meta: b.kind === "text" ? { text: String(b.meta.text).slice(0, 4000), color: b.meta.color } : b.meta, x: b.x, y: b.y, w: b.w }, c.actor);
+    // A card placed on purpose; the server never folds it into another.
+    const meta = b.kind === "text" ? { text: String(b.meta.text).slice(0, 4000), color: b.meta.color } : { ...(b.meta ?? {}), shown: true };
+    return space.add(t.id, { kind: b.kind, ref: b.ref ?? null, title: b.title, meta, x: b.x, y: b.y, w: b.w }, c.actor);
   });
   route("POST", "/api/threads/:t/space/file", async (c) => {
     // The body is the file. A person drops it, or an agent runs `cograph show <file>`.
@@ -564,6 +610,50 @@ export function startHttp(s: Services): Promise<Server> {
     if (!["open", "resolved", "addressed"].includes(b.status)) throw new HttpError(400, "status must be open, resolved or addressed");
     inProject(app, c.actor, review.findNote(null, c.params[0]).project_id);
     return review.setNoteStatus(c.params[0], b.status, c.actor);
+  });
+
+  // ------------------------------------------------------------ drawovers
+
+  route("POST", "/api/projects/:p/drawovers", async (c) => {
+    // A drawover waits in the composer of the chat until the message goes.
+    inProject(app, c.actor, c.params[0]);
+    const b = await json(c);
+    const shapes = Array.isArray(b.shapes) ? b.shapes : [];
+    const n = review.addNote(c.params[0], { ...b, shapes, text: String(b.text ?? "").trim() || (shapes.length ? "" : "(this frame)") }, c.actor);
+    app.db.update("notes", n.id, { status: "draft" });
+    return { ...n, status: "draft" };
+  });
+  route("GET", "/api/drawovers/:n", async (c) => {
+    const n = review.findNote(null, c.params[0]);
+    inProject(app, c.actor, n.project_id);
+    return describeDrawover(app, n);
+  });
+  route("GET", "/api/drawovers/:n/image", async (c) => {
+    const n = review.findNote(null, c.params[0]);
+    inProject(app, c.actor, n.project_id);
+    const dir = join(app.config.home, "tmp", "drawovers");
+    const f = await review.noteImage(n, dir);
+    if (!f) throw new HttpError(404, "the drawover has no image");
+    return serveFile(c.req, c.res, f);
+  });
+  route("GET", "/api/drawovers/:n/crop", async (c) => {
+    const n = review.findNote(null, c.params[0]);
+    inProject(app, c.actor, n.project_id);
+    const q = c.url.searchParams;
+    const rect = q.get("rect")?.split(",").map(Number);
+    if (rect && (rect.length !== 4 || rect.some((v) => !Number.isFinite(v)))) throw new HttpError(400, "rect is x,y,w,h from 0 to 1");
+    const png = await cropDrawover(app, n, { shape: q.has("shape") ? Number(q.get("shape")) : undefined, rect: rect as any, pad: q.has("pad") ? Number(q.get("pad")) : undefined });
+    c.res.writeHead(200, { "content-type": "image/png", "content-security-policy": "sandbox", "x-content-type-options": "nosniff", "cache-control": "no-store" });
+    c.res.end(png);
+  });
+  route("POST", "/api/threads/:t/rename", async (c) => {
+    person(c.actor);
+    const t = app.thread(c.params[0]);
+    const b = await json(c);
+    const title = String(b.title ?? "").trim().slice(0, 120);
+    if (!title) throw new HttpError(400, "a title is needed");
+    app.updateThread(t.id, { title });
+    return publicThread(app.thread(t.id));
   });
 
   // ------------------------------------------------------------ boards

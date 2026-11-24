@@ -10,7 +10,10 @@
 import { h, clear, act, toast, box, md } from "./dom.js";
 import { get, post, mediaUrl } from "./api.js";
 import { state, onEvent, currentThread } from "./state.js";
-import { drawShapes, type Shape } from "../format/annotate.js";
+import { addToChat } from "./thread.js";
+import { drawShapes } from "../format/annotate.js";
+import { Drawing } from "./draw.js";
+import { mountImage } from "./image.js";
 import { timecode } from "../format/animate.js";
 
 type Tool = "none" | "pen" | "arrow" | "box" | "ellipse" | "text";
@@ -89,20 +92,21 @@ export function mountReview(el: HTMLElement, opts: ReviewOptions = {}): () => vo
   let frame = 0;
   let playing = false;
   let loopIn: number | null = null, loopOut: number | null = null;
-  let tool: Tool = "none";
-  let color = COLORS[0];
-  let draft: Shape[] = [];
-  let drawing: Shape | null = null;
   let selectedNote: string | null = null;
   let dirty = true;
   let audio: { ctx: AudioContext; buf: AudioBuffer | null; src: AudioBufferSourceNode | null; gain: GainNode } | null = null;
   let muted = false;
   let clock = { t0: 0, f0: 0, audio: false };
   let bottomTab: "checks" | "changes" | "history" = "checks";
+  // The checks and the history are for the agent; a person opens them only when they want them.
+  let showDetails = localStorage.getItem("cograph-review-details") === "1";
   let changesData: any = null;
 
   const canvas = h("canvas.player") as HTMLCanvasElement;
   const ctx = canvas.getContext("2d")!;
+  const ink = new Drawing(() => { dirty = true; notePlaceholder(); }, "none", (t) => { canvas.style.cursor = t === "none" ? "default" : "crosshair"; });
+  /** The view of the contact sheet, when it is open. */
+  let sheet: { unmount: () => void; host: HTMLElement } | null = null;
   const timeline = h("canvas.timeline") as HTMLCanvasElement;
   const tctx = timeline.getContext("2d")!;
   const head = h("div.review-head");
@@ -111,15 +115,15 @@ export function mountReview(el: HTMLElement, opts: ReviewOptions = {}): () => vo
   const noteForm = h("div.note-form");
   const notesEl = h("div.notes");
   const bottom = h("div.review-bottom");
-  const actions = h("div.review-actions");
+  const actions = h("span.review-actions");
   const stage = h("div.stage", null, canvas);
 
-  clear(el, h("div.review", null,
+  const root = h("div.review", null,
     head,
-    h("div.review-main", null,
-      h("div.review-left", null, stage, transport, timeline, tools, noteForm),
-      h("div.review-right", null, box("notes", notesEl, "notes-box"), actions)),
-    bottom));
+    h("div.review-main.single", null,
+      h("div.review-left", null, stage, transport, timeline, tools, noteForm)),
+    bottom);
+  clear(el, root);
 
   // ------------------------------------------------------------ data
 
@@ -156,7 +160,7 @@ export function mountReview(el: HTMLElement, opts: ReviewOptions = {}): () => vo
     state.renderId = id;
     frame = 0;
     loopIn = loopOut = null;
-    draft = [];
+    ink.clear();
     changesData = null;
     if (render.status === "done") {
       frames = new Frames(render, total(), () => { dirty = true; });
@@ -217,7 +221,6 @@ export function mountReview(el: HTMLElement, opts: ReviewOptions = {}): () => vo
     const end = loopOut ?? total() - 1;
     if (frame >= end) frame = loopIn ?? 0;
     playing = true;
-    tool = tool === "none" ? tool : tool;
     if (audio?.buf) {
       audio.ctx.resume();
       const src = audio.ctx.createBufferSource();
@@ -311,11 +314,12 @@ export function mountReview(el: HTMLElement, opts: ReviewOptions = {}): () => vo
       if (n.parent_id || n.frame_in === null) continue;
       if (frame < n.frame_in || frame > (n.frame_out ?? n.frame_in)) continue;
       if (n.status === "resolved" && selectedNote !== n.id) continue;
-      ctx.globalAlpha = selectedNote && selectedNote !== n.id ? 0.35 : 1;
+      // Drawings that already went to the chat show faint, under the one in progress.
+      ctx.globalAlpha = selectedNote === n.id ? 1 : 0.3;
       drawShapes(ctx, n.shapes, a.width, a.height, a.x, a.y);
       ctx.globalAlpha = 1;
     }
-    drawShapes(ctx, drawing ? [...draft, drawing] : draft, a.width, a.height, a.x, a.y);
+    drawShapes(ctx, ink.shapes(), a.width, a.height, a.x, a.y);
     if (!frames!.get(frame)) label("loading…", a.x + a.width - 100 * dpr, a.y + a.height - 28 * dpr);
   }
 
@@ -415,49 +419,21 @@ export function mountReview(el: HTMLElement, opts: ReviewOptions = {}): () => vo
     return [((e.clientX - r.left) * dpr - a.x) / a.width, ((e.clientY - r.top) * dpr - a.y) / a.height];
   }
 
-  let wiping = false;
+  let wiping = false, pressed = false;
   canvas.addEventListener("pointerdown", (e) => {
     if (!render || render.status !== "done") return;
     const p = norm(e);
-    if (tool === "none") {
-      if (compare === "wipe" && cmpFrames) { wiping = true; wipe = Math.max(0, Math.min(1, p[0])); dirty = true; canvas.setPointerCapture(e.pointerId); }
-      else playing ? stop() : play();
-      return;
-    }
-    stop();
     canvas.setPointerCapture(e.pointerId);
-    const w = 0.004;
-    if (tool === "pen") drawing = { type: "pen", points: [p], color, width: w };
-    else if (tool === "arrow") drawing = { type: "arrow", from: p, to: p, color, width: w };
-    else if (tool === "box" || tool === "ellipse") drawing = { type: tool, x: p[0], y: p[1], w: 0, h: 0, color, width: w };
-    else if (tool === "text") {
-      const text = prompt("Text on the frame:");
-      if (text) draft.push({ type: "text", x: p[0], y: p[1], text, color, size: 0.04 });
-      notePlaceholder();
-    }
-    dirty = true;
+    pressed = true;
+    if (ink.active) { stop(); ink.down(p); return; }
+    if (compare === "wipe" && cmpFrames) { wiping = true; wipe = Math.max(0, Math.min(1, p[0])); dirty = true; }
+    else playing ? stop() : play();
   });
   canvas.addEventListener("pointermove", (e) => {
     if (wiping) { wipe = Math.max(0, Math.min(1, norm(e)[0])); dirty = true; return; }
-    if (!drawing) return;
-    const p = norm(e);
-    if (drawing.type === "pen") drawing.points.push(p);
-    else if (drawing.type === "arrow") drawing.to = p;
-    else if (drawing.type === "box" || drawing.type === "ellipse") { drawing.w = p[0] - drawing.x; drawing.h = p[1] - drawing.y; }
-    dirty = true;
+    ink.move(norm(e), pressed);
   });
-  canvas.addEventListener("pointerup", () => {
-    wiping = false;
-    if (!drawing) return;
-    if (drawing.type === "box" || drawing.type === "ellipse") {
-      if (drawing.w < 0) { drawing.x += drawing.w; drawing.w = -drawing.w; }
-      if (drawing.h < 0) { drawing.y += drawing.h; drawing.h = -drawing.h; }
-    }
-    draft.push(drawing);
-    drawing = null;
-    dirty = true;
-    notePlaceholder();
-  });
+  canvas.addEventListener("pointerup", () => { wiping = false; pressed = false; ink.up(); });
 
   let scrubbing = false;
   const scrubTo = (e: PointerEvent) => {
@@ -471,7 +447,8 @@ export function mountReview(el: HTMLElement, opts: ReviewOptions = {}): () => vo
   const onKey = (e: KeyboardEvent) => {
     const tag = (e.target as HTMLElement)?.tagName;
     if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || e.altKey || e.ctrlKey || e.metaKey) return;
-    if (!render || render.status !== "done") return;
+    if (!render || render.status !== "done" || sheet) return;
+    if (ink.key(e)) { e.preventDefault(); return; }
     const k = e.key;
     if (k === " ") { e.preventDefault(); playing ? stop() : play(); }
     else if (k === "ArrowRight") { e.preventDefault(); seek(frame + (e.shiftKey ? 10 : 1)); }
@@ -485,21 +462,10 @@ export function mountReview(el: HTMLElement, opts: ReviewOptions = {}): () => vo
       const list = notes.filter((n) => !n.parent_id && n.frame_in !== null).sort((a, b) => a.frame_in - b.frame_in);
       const next = k === "]" ? list.find((n) => n.frame_in > frame) : [...list].reverse().find((n) => n.frame_in < frame);
       if (next) { selectedNote = next.id; seek(next.frame_in); }
-    } else if (k === "p") setTool("pen");
-    else if (k === "a") setTool("arrow");
-    else if (k === "b") setTool("box");
-    else if (k === "e") setTool("ellipse");
-    else if (k === "t") setTool("text");
-    else if (k === "Escape") { setTool("none"); selectedNote = null; dirty = true; paintNotes(); }
-    else if (k === "z" && draft.length) { draft.pop(); dirty = true; notePlaceholder(); }
+    }
   };
   document.addEventListener("keydown", onKey);
 
-  function setTool(t: Tool) {
-    tool = tool === t ? "none" : t;
-    canvas.style.cursor = tool === "none" ? "default" : "crosshair";
-    paintTools();
-  }
 
   // ------------------------------------------------------------ the panels
 
@@ -553,8 +519,11 @@ export function mountReview(el: HTMLElement, opts: ReviewOptions = {}): () => vo
       render.info?.hasAudio ? h("button.small", { onclick: () => { muted = !muted; if (audio) audio.gain.gain.value = muted ? 0 : 1; paintTransport(); } }, muted ? "♪ muted" : "♪ sound") : h("span.dim", null, "no sound"),
       h("span.spacer"),
       h("a.small", { href: mediaUrl(`/api/renders/${render.id}/file/video.mp4?download=1`) }, "⇩ mp4"),
-      h("a.small", { href: mediaUrl(`/api/renders/${render.id}/file/contact.png`), target: "_blank" }, "contact sheet"),
-      currentThread() ? h("button.small", { title: "put this frame, with the drawing in progress, in the space as an image", onclick: frameToSpace }, "⧉ frame to space") : null);
+      h("button.small", { title: "open the contact sheet to draw on it", onclick: openSheet }, "contact sheet"),
+      h(`button.small${showDetails ? ".on" : ""}`, { title: "the automated checks, the changes and the history of this render", onclick: () => { showDetails = !showDetails; localStorage.setItem("cograph-review-details", showDetails ? "1" : "0"); paintBottom(); paintTransport(); } },
+        `details${render.checks?.status && render.checks.status !== "pass" && render.checks.status !== "info" ? ` (${render.checks.status})` : ""}`),
+      currentThread() ? h("button.small", { title: "put this frame, with the drawing in progress, in the space as an image", onclick: frameToSpace }, "+ frame to space") : null,
+      actions);
     paintFrameLabel();
   }
 
@@ -567,43 +536,64 @@ export function mountReview(el: HTMLElement, opts: ReviewOptions = {}): () => vo
     c.width = img.naturalWidth; c.height = img.naturalHeight;
     const x = c.getContext("2d")!;
     x.drawImage(img, 0, 0);
-    drawShapes(x, draft, c.width, c.height);
+    drawShapes(x, ink.draft, c.width, c.height);
     const blob: Blob | null = await new Promise((r) => c.toBlob(r, "image/png"));
     if (!blob) return;
     const label = String(render.target).startsWith("file:") ? render.target.slice(5).replace(/\.[^.]+$/, "") : `${render.draft ? "draft" : `v${render.version}`}-${render.target.replace(":", "-")}`;
-    const q = new URLSearchParams({ name: `${label}-frame-${frame}.png`, note: draft.length ? `drawover on frame ${frame}` : `frame ${frame}` });
+    const q = new URLSearchParams({ name: `${label}-frame-${frame}.png`, note: ink.draft.length ? `drawover on frame ${frame}` : `frame ${frame}` });
     const ok = await act(async () => {
       const res = await fetch(`/api/threads/${t.id}/space/file?${q}`, { method: "POST", body: blob, headers: { "content-type": "application/octet-stream" } });
       const j = await res.json();
       if (!res.ok) throw new Error(j.error);
       return j;
     });
-    if (ok) { toast(`frame ${frame} is in the space`); draft = []; dirty = true; notePlaceholder(); }
+    if (ok) { toast(`frame ${frame} is in the space`); ink.clear(); }
   }
 
   function paintTools() {
     if (!render || render.status !== "done") { clear(tools); return; }
-    const t = (id: Tool, label: string, key: string) => h(`button.small${tool === id ? ".on" : ""}`, { onclick: () => setTool(id), title: `${id} (${key})` }, label);
-    clear(tools,
-      h("span.dim", null, "draw "), t("pen", "✎ pen", "p"), t("arrow", "↗ arrow", "a"), t("box", "▭ box", "b"), t("ellipse", "◯ ellipse", "e"), t("text", "T text", "t"),
-      h("span.swatches", null, COLORS.map((c) => h(`button.swatch${color === c ? ".on" : ""}`, { style: { background: c }, onclick: () => { color = c; paintTools(); } }))),
-      h("button.small", { onclick: () => { draft.pop(); dirty = true; notePlaceholder(); }, title: "undo (z)" }, "undo"),
-      h("button.small", { onclick: () => { draft = []; dirty = true; notePlaceholder(); } }, "clear"));
+    clear(tools, ink.bar);
   }
 
+  /** Open the contact sheet in the drawing view, in place of the player. */
+  function openSheet() {
+    if (!render || sheet) return;
+    stop();
+    const host = h("div.sheet-host");
+    el.append(host);
+    root.hidden = true;
+    const what = String(render.target).startsWith("file:") ? render.target.slice(5) : `${render.draft ? "draft" : `v${render.version}`} ${render.target}`;
+    const close = () => { sheet?.unmount(); host.remove(); sheet = null; root.hidden = false; dirty = true; };
+    sheet = { host, unmount: mountImage(host, {
+      url: mediaUrl(`/api/renders/${render.id}/file/contact.png`),
+      label: `${what} · contact sheet`,
+      base: { renderId: render.id, surface: "contact", ...(opts.itemId && render.id === opts.renderId ? { itemId: opts.itemId } : {}) },
+      downloadUrl: mediaUrl(`/api/renders/${render.id}/file/contact.png?download=1`),
+      back: { label: "player", go: close },
+    }) };
+  }
+
+  /**
+   * Put the drawing in progress (or the plain frame) into the chat composer.
+   * The person writes the words there, and the agent gets the image of the
+   * drawing with the JSON of its shapes.
+   */
   function paintNoteForm() {
     if (!render || render.status !== "done") { clear(noteForm); return; }
-    const ta = h("textarea.input", { rows: 2 }) as HTMLTextAreaElement;
-    noteText = ta;
+    const t = currentThread();
+    const label = h("span.dim") as HTMLElement;
+    noteText = label as any;
     notePlaceholder();
     const add = async () => {
+      if (!t) return;
       const [fin, fout] = noteRange();
-      if (!ta.value.trim() && draft.length === 0) return;
-      const n = await act(() => post(`/api/projects/${state.projectId}/notes`, { ...(opts.itemId && render.id === opts.renderId ? { itemId: opts.itemId } : { renderId: render.id }), frameIn: fin, frameOut: fout, text: ta.value.trim(), shapes: draft }));
-      if (n) { draft = []; ta.value = ""; selectedNote = n.id; await loadNotes(); dirty = true; notePlaceholder(); }
+      const n = await act(() => post(`/api/projects/${state.projectId}/drawovers`, { ...(opts.itemId && render.id === opts.renderId ? { itemId: opts.itemId } : { renderId: render.id }), threadId: t.id, frameIn: fin, frameOut: fout, shapes: ink.draft }));
+      if (!n) return;
+      const what = String(render.target).startsWith("file:") ? render.target.slice(5) : `${render.draft ? "draft" : `v${render.version}`} ${render.target}`;
+      addToChat(t.id, { kind: "drawover", id: n.id, label: `${what} · frame ${fin}${fout !== fin ? `-${fout}` : ""}${ink.draft.length ? ` · ${ink.draft.length} shape${ink.draft.length > 1 ? "s" : ""}` : ""}`, thumb: mediaUrl(`/api/drawovers/${n.id}/image`) });
+      ink.clear();
     };
-    ta.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); add(); } });
-    clear(noteForm, ta, h("button.primary", { onclick: add }, "+ note"));
+    clear(noteForm, h("div.add-chat", null, label, h("span.spacer"), t ? h("button.primary", { onclick: add, title: "put this frame, with the drawing, into the chat; write your words there" }, "→ add to chat") : null));
   }
 
   let noteText: HTMLTextAreaElement | null = null;
@@ -615,31 +605,12 @@ export function mountReview(el: HTMLElement, opts: ReviewOptions = {}): () => vo
   function notePlaceholder() {
     if (!noteText) return;
     const [fin, fout] = noteRange();
-    noteText.placeholder = `Note on frame ${fin}${fout !== fin ? `-${fout}` : ""}${draft.length ? ` with ${draft.length} drawn shape${draft.length > 1 ? "s" : ""}` : ""}. Enter adds it.`;
+    noteText.textContent = `frame ${fin}${fout !== fin ? `-${fout}` : ""}${ink.draft.length ? ` with ${ink.draft.length} drawn shape${ink.draft.length > 1 ? "s" : ""}` : " (draw on it, or send the plain frame)"}`;
   }
 
+  /** The drawovers live in the chat; the player shows them only as marks on the timeline. */
   function paintNotes() {
-    if (!render) { clear(notesEl); return; }
-    const top = notes.filter((n) => !n.parent_id).sort((a, b) => (a.frame_in ?? -1) - (b.frame_in ?? -1));
-    if (top.length === 0) { clear(notesEl, h("div.dim", null, "No notes. Draw on the frame and write a note below the player. Send them with \"send feedback\" at the top.")); return; }
-    clear(notesEl, top.map((n) => {
-      const replies = notes.filter((r) => r.parent_id === n.id);
-      const here = n.frame_in !== null && frame >= n.frame_in && frame <= (n.frame_out ?? n.frame_in);
-      const replyBox = h("input.input.reply", { placeholder: "reply…" }) as HTMLInputElement;
-      replyBox.addEventListener("keydown", (e) => {
-        if (e.key === "Enter" && replyBox.value.trim()) act(() => post(`/api/projects/${state.projectId}/notes`, { parentId: n.id, text: replyBox.value.trim() })).then(loadNotes);
-      });
-      return h(`div.note.${n.status}${here ? ".here" : ""}${selectedNote === n.id ? ".sel" : ""}`, { onclick: (e: Event) => { if ((e.target as HTMLElement).tagName === "INPUT" || (e.target as HTMLElement).tagName === "BUTTON") return; selectedNote = n.id; if (n.frame_in !== null) seek(n.frame_in); paintNotes(); } },
-        h("div.nh", null,
-          h("span.nframe", null, n.frame_in !== null ? `${n.frame_in}${n.frame_out !== n.frame_in ? `–${n.frame_out}` : ""}` : "all"),
-          h("span.nauthor", null, n.author, n.author_kind === "agent" ? " ◇" : ""),
-          h(`span.nstatus.${n.status}`, null, n.status),
-          n.shapes.length ? h("span.dim", null, ` ✎${n.shapes.length}`) : null),
-        h("div.ntext", null, n.text),
-        replies.map((r) => h("div.nreply", null, h("b", null, r.author), " ", r.text)),
-        selectedNote === n.id ? h("div.nbtns", null, replyBox,
-          n.status !== "resolved" ? h("button.small", { onclick: () => act(() => post(`/api/notes/${n.id}/status`, { status: "resolved" })).then(loadNotes) }, "resolve") : h("button.small", { onclick: () => act(() => post(`/api/notes/${n.id}/status`, { status: "open" })).then(loadNotes) }, "reopen")) : null);
-    }));
+    dirty = true;
   }
 
   function paintActions() {
@@ -647,15 +618,16 @@ export function mountReview(el: HTMLElement, opts: ReviewOptions = {}): () => vo
     if (render.draft) { clear(actions, h("a.small", { href: mediaUrl(`/api/projects/${state.projectId}/export?kind=notes&render=${render.id}`) }, "⇩ notes as OTIO")); return; }
     const approved = render.review === "approved";
     clear(actions,
-      approved ? h("div.approved", null, "✓ approved") : h("button.ok.wide", { onclick: () => {
+      approved ? h("span.approved-tag", null, "✓ approved") : h("button.ok.small", { onclick: () => {
         const body = prompt(`Approve v${render.version} of ${render.target}? The branch goes into the merge queue.\nA comment (optional):`, "");
         if (body !== null) act(async () => { await post(`/api/renders/${render.id}/approve`, { body: body || undefined }); toast("approved: the branch is in the merge queue"); render.review = "approved"; paintHead(); paintActions(); });
-      } }, "✓ approve this version"),
-      h("a.small", { href: mediaUrl(`/api/projects/${state.projectId}/export?kind=notes&render=${render.id}`) }, "⇩ notes as OTIO"));
+      } }, "✓ approve version"),
+      h("a.small", { href: mediaUrl(`/api/projects/${state.projectId}/export?kind=notes&render=${render.id}`) }, "⇩ drawovers as OTIO"));
   }
 
   async function paintBottom() {
-    if (!render) { clear(bottom); return; }
+    bottom.hidden = !showDetails;
+    if (!render || !showDetails) { clear(bottom); return; }
     if (opts.fileItem) bottomTab = "checks";
     const tabs = h("div.subtabs", null, (opts.fileItem ? (["checks"] as const) : (["checks", "changes", "history"] as const)).map((t) => h(`button.tab${bottomTab === t ? ".on" : ""}`, { onclick: () => { bottomTab = t; paintBottom(); } }, t)));
     let body: HTMLElement;
@@ -719,6 +691,7 @@ export function mountReview(el: HTMLElement, opts: ReviewOptions = {}): () => vo
     off();
     ro.disconnect();
     document.removeEventListener("keydown", onKey);
+    sheet?.unmount();
     audio?.ctx.close();
   };
 }

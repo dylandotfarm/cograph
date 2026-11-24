@@ -34,7 +34,7 @@ For people:
 In a project directory (also for agents):
   cograph validate                 check the project files
   cograph fmt [--check]            write each JSON file in canonical form
-  cograph still <target> [--frame N] [-o out.png] [--scale S]
+  cograph still <target> [--frame N] [-o out.png] [--scale S (default 1; 0.5 is quicker to read)]
                                    draw one frame to a PNG. A target is shot:<id>, sequence:<id>,
                                    edit, or board:<board>/<frame>
   cograph export lottie|otio|edl <target> [-o file]
@@ -53,6 +53,10 @@ In a thread (agents):
                                    a file (image, video, sound, any file), render:<id>, board:<id>,
                                    preview:<target> (a live preview of the worktree), or --text "<words>"
   cograph space                    what the space of this thread holds
+  cograph drawover <id>            the JSON of a drawover from a person: each shape, its place and its text
+  cograph crop <id> [--shape N | --rect x,y,w,h] [--pad P] [-o file.png]
+                                   a full-size crop of a drawover's source: the region of shape N,
+                                   a rectangle from 0 to 1, or the whole frame
   cograph notes [--all]            the open review notes of this thread
   cograph note reply <id> "<text>"
   cograph note resolve <id>
@@ -199,7 +203,8 @@ async function cmdStill(a: Args): Promise<number> {
   const out = resolve(str(a.flags.o) ?? join(root, ".cograph", "stills", `${t.replace(/[:/]/g, "-")}-${frame}.png`));
   mkdirSync(dirname(out), { recursive: true });
   const resolveAsset = (p: string) => (existsSync(join(root, p)) ? join(root, p) : null);
-  const scale = Number(a.flags.scale ?? 0.5);
+  // Full size by default: a still often goes into the space, where a person looks at details.
+  const scale = Number(a.flags.scale ?? 1);
   const bm = /^board:([^/]+)\/(.+)$/.exec(t);
   if (bm) {
     const fr = project.boards[bm[1]]?.frameMap[bm[2]];
@@ -448,6 +453,31 @@ async function cmdSpace(): Promise<number> {
   return 0;
 }
 
+async function cmdDrawover(a: Args): Promise<number> {
+  const id = a._[1];
+  if (!id) die("usage: cograph drawover <id>");
+  console.log(JSON.stringify(await api("GET", `/api/drawovers/${encodeURIComponent(id)}`), null, 2));
+  return 0;
+}
+
+async function cmdCrop(a: Args): Promise<number> {
+  const id = a._[1];
+  if (!id) die("usage: cograph crop <id> [--shape N | --rect x,y,w,h] [--pad P] [-o file.png]");
+  const q = new URLSearchParams();
+  if (a.flags.shape) q.set("shape", String(a.flags.shape));
+  if (a.flags.rect) q.set("rect", String(a.flags.rect));
+  if (a.flags.pad) q.set("pad", String(a.flags.pad));
+  const what = a.flags.shape ? `shape-${a.flags.shape}` : a.flags.rect ? "rect" : "full";
+  const out = resolve(str(a.flags.o) ?? join(projectRoot(), ".cograph", "crops", `${id.slice(0, 8)}-${what}.png`));
+  try {
+    await download(`/api/drawovers/${encodeURIComponent(id)}/crop?${q}`, out);
+  } catch (e: any) {
+    die(`the crop failed: ${e.message}`);
+  }
+  console.log(out);
+  return 0;
+}
+
 async function cmdNotes(a: Args): Promise<number> {
   const pid = projectId(), tid = threadId();
   const all = await api("GET", `/api/projects/${pid}/notes?thread=${tid}${a.flags.all ? "" : "&open=1"}`);
@@ -618,6 +648,8 @@ export async function main(argv: string[]): Promise<number> {
     case "import": return cmdImport(a);
     case "notes": return cmdNotes(a);
     case "show": return cmdShow(a);
+    case "drawover": return cmdDrawover(a);
+    case "crop": return cmdCrop(a);
     case "space": return cmdSpace();
     case "note": return cmdNote(a);
     case "changes": return cmdChanges(a);

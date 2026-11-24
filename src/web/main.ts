@@ -9,7 +9,7 @@ import { setToken, get, getToken } from "./api.js";
 import { h, clear, act } from "./dom.js";
 import { state, connect, refreshProjects, refreshThreads, onEvent, writeHash, readHash, currentThread, emitLocal, type Pane } from "./state.js";
 import { renderSidebar } from "./sidebar.js";
-import { renderThread } from "./thread.js";
+import { renderThread, stateLabel } from "./thread.js";
 import { mountSpace } from "./space.js";
 import { mountPreview } from "./preview.js";
 import { mountChanges, mountAssets, mountMerge, mountTeam, mountExport } from "./panels.js";
@@ -114,7 +114,7 @@ function renderStatus() {
   clear(statusEl,
     h(`span.conn.${state.connected ? "ok" : "bad"}`, null, state.connected ? "● connected" : "○ offline"),
     h("span", null, `${state.me?.name ?? ""} (${state.me?.role ?? ""})`),
-    t ? h("span.dim", null, `│ ${t.branch} │ ${t.state} │ ${t.status}`) : null,
+    t ? h("span.dim", null, `│ ${t.branch} │ ${stateLabel(t.state)} │ ${t.status}`) : null,
     h("span.keys", null, "space: drop files · double-click opens · esc back │ player: space play · ←/→ step · i/o loop · [ ] notes"),
   );
 }

@@ -41,7 +41,28 @@ export function publicItem(r: Row): Row {
 }
 
 export class Space {
-  constructor(private app: App, private renders: Renders) {}
+  constructor(private app: App, private renders: Renders) {
+    this.collapseRenderCards();
+  }
+
+  /**
+   * Spaces from before one card stood for one target can hold a stack of
+   * cards for one target, and cards of drafts. Keep the newest card of each
+   * target, and remove the cards of drafts that the server added by itself.
+   */
+  private collapseRenderCards() {
+    const rows = this.app.db.all(
+      "SELECT s.id, s.thread_id, s.author_kind, s.meta, r.target, r.draft, r.created FROM space_items s JOIN renders r ON r.id = s.ref WHERE s.kind = 'render' AND s.removed = 0 ORDER BY r.created DESC");
+    const seen = new Set<string>();
+    for (const r of rows) {
+      // A card that a person or an agent put there on purpose stays.
+      if (JSON.parse(r.meta ?? "{}").shown) continue;
+      const key = `${r.thread_id}|${r.target}`;
+      if (r.draft) { this.app.db.update("space_items", r.id, { removed: 1 }); continue; }
+      if (seen.has(key)) this.app.db.update("space_items", r.id, { removed: 1 });
+      seen.add(key);
+    }
+  }
 
   items(threadId: string): Row[] {
     return this.app.db.all("SELECT * FROM space_items WHERE thread_id = ? AND removed = 0 ORDER BY created", threadId).map(publicItem);
@@ -101,15 +122,25 @@ export class Space {
     return { ...item, sent: item.sent || !!extra.sent };
   }
 
-  /** Put a render in the space of its thread, once. */
+  /**
+   * Put a render in the space of its thread. One card stands for one target:
+   * a new version of the target takes the card of the last version, so the
+   * space never stacks copies. A draft is for the agent itself and gets no
+   * card; the agent shows one with `cograph show render:<id>` if it wants.
+   */
   addRender(render: Row, actor: Actor): Row | null {
-    if (!render.thread_id || String(render.target).startsWith("file:")) return null;
-    const have = this.app.db.get("SELECT id FROM space_items WHERE thread_id = ? AND kind = 'render' AND ref = ? AND removed = 0", render.thread_id, render.id);
-    if (have) return null;
-    const title = `${render.draft ? "draft" : `v${render.version}`} ${render.target}`;
-    // A new version of a target goes where the last version of it was, a little lower.
-    const prev = this.app.db.get("SELECT s.x, s.y FROM space_items s JOIN renders r ON r.id = s.ref WHERE s.thread_id = ? AND s.kind = 'render' AND s.removed = 0 AND r.target = ? ORDER BY s.created DESC LIMIT 1", render.thread_id, render.target);
-    return this.add(render.thread_id, { kind: "render", ref: render.id, title, x: prev ? prev.x + 40 : undefined, y: prev ? prev.y + 40 : undefined }, actor);
+    if (!render.thread_id || String(render.target).startsWith("file:") || render.draft) return null;
+    const title = `v${render.version} ${render.target}`;
+    const prev = this.app.db.get(
+      "SELECT s.id FROM space_items s JOIN renders r ON r.id = s.ref WHERE s.thread_id = ? AND s.kind = 'render' AND s.removed = 0 AND r.target = ? AND s.meta NOT LIKE ? ORDER BY s.created DESC LIMIT 1",
+      render.thread_id, render.target, '%"shown":true%');
+    if (prev) {
+      this.app.db.update("space_items", prev.id, { ref: render.id, title });
+      const t = this.app.thread(render.thread_id);
+      this.emit(t.id, t.project_id, prev.id);
+      return publicItem(this.item(prev.id));
+    }
+    return this.add(render.thread_id, { kind: "render", ref: render.id, title }, actor);
   }
 
   move(id: string, fields: { x?: number; y?: number; w?: number; title?: string }, actor: Actor): Row {
@@ -130,6 +161,22 @@ export class Space {
     this.app.db.update("space_items", id, { removed: 1 });
     this.emit(it.thread_id, it.project_id, id);
     void actor;
+  }
+
+  /** Copy the files of these cards into the worktree, for a message. */
+  copyToWorktree(threadId: string, cards: Row[]): { item: Row; path: string; rel: string; isImage: boolean }[] {
+    const t = this.app.thread(threadId);
+    const dir = join(t.worktree, ".cograph", "files");
+    mkdirSync(dir, { recursive: true });
+    return cards.map((r) => {
+      const it = publicItem(r);
+      if (it.kind === "media" && it.ref && this.app.store.has(it.ref)) {
+        const dest = join(dir, `${it.id.slice(0, 8)}-${String(it.meta.name ?? "file").replace(/[^A-Za-z0-9._-]/g, "_")}`);
+        copyFileSync(this.app.store.pathOf(it.ref), dest);
+        return { item: it, path: dest, rel: relative(t.worktree, dest), isImage: it.meta.class === "image" && it.meta.mime !== "image/svg+xml" };
+      }
+      return { item: it, path: "", rel: "", isImage: false };
+    });
   }
 
   /** Mark items as sent, after the message that carries them went to the agent. */

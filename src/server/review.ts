@@ -26,6 +26,8 @@ export function publicNote(n: Row): Row {
 }
 
 export interface NoteInput {
+  /** "contact": the drawing is on the contact sheet of the render, not on one frame. */
+  surface?: "contact" | null;
   /** An item of the thread space. A render, a video or a sound item also gives the render. */
   itemId?: string;
   renderId?: string;
@@ -83,8 +85,9 @@ export class Review {
     app.db.insert("notes", {
       id, project_id: projectId, thread_id: threadId, render_id: renderId,
       item_id: itemId,
+      surface: parent?.surface ?? (input.surface === "contact" && renderId ? "contact" : null),
       board: parent?.board ?? board, board_frame: parent?.board_frame ?? input.boardFrame ?? null,
-      frame_in: parent ? parent.frame_in : input.frameIn ?? null,
+      frame_in: parent ? parent.frame_in : input.surface === "contact" ? null : input.frameIn ?? null,
       frame_out: parent ? parent.frame_out : input.frameOut ?? input.frameIn ?? null,
       text: (input.text ?? "").slice(0, 4000), shapes: JSON.stringify(shapes),
       author: actor.name, author_kind: actor.kind, parent_id: parent?.id ?? null,
@@ -126,11 +129,15 @@ export class Review {
   }
 
   /** An image of the frame with the drawing of the note, for the agent. */
-  private async noteImage(note: Row, dir: string): Promise<string | null> {
+  async noteImage(note: Row, dir: string): Promise<string | null> {
     const shapes: Shape[] = JSON.parse(note.shapes ?? "[]");
     let img: any = null;
     let w = 960, h = 540;
-    if (note.render_id && note.frame_in !== null) {
+    if (note.render_id && note.surface === "contact") {
+      const f = join(renderDir(this.app, note.render_id), "contact.png");
+      if (existsSync(f)) { img = await loadImage(readFileSync(f)); w = img.width; h = img.height; }
+    }
+    if (!img && note.render_id && note.frame_in !== null) {
       const f = join(renderDir(this.app, note.render_id), "frames", `${String(note.frame_in).padStart(5, "0")}.jpg`);
       if (existsSync(f)) { img = await loadImage(readFileSync(f)); w = img.width; h = img.height; }
     }

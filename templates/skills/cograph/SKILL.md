@@ -78,7 +78,25 @@ A full render renders the last commit, so commit first. The command waits for th
 
 Then **stop your turn** and say what you did and what you rendered. The automated reviewer looks next, then a person. Do not render the same commit again while you wait.
 
-## 7. Answer the feedback
+## 7. Read drawovers
+
+A person draws on a frame, an image, a contact sheet or a board frame, and puts the drawing in the chat. You get an image of it, and a JSON block for each drawover:
+
+- `on`: what the drawing is on: a render and its frame (or frame range), a video, an image of the space, a contact sheet, or a board frame, with the full size in pixels.
+- `shapes`: each shape with its `index`, `type` (pen, highlight, arrow, box, ellipse, text), `color`, and `bbox` in pixels (`px`) and from 0 to 1 (`norm`). A text shape has its `text`. An arrow has `from` and `to`; it points at `to`. On a contact sheet, each shape lists the `frames` that it covers.
+
+Look closer when you need to:
+
+```
+cograph drawover 3f2a91c0                 the JSON again
+cograph crop 3f2a91c0 --shape 2           a full-size crop round shape 2 (the frame from the full-size video, not the proxy)
+cograph crop 3f2a91c0 --rect 0.4,0.2,0.3,0.3   any region, from 0 to 1
+cograph crop 3f2a91c0                     the whole full-size frame
+```
+
+Each command prints the path of a PNG. Read it.
+
+## 8. Answer the feedback
 
 Feedback comes back as a message. Each note has an ID, the item it is on (a frame or a frame range of a video, an image, a board frame), a text, and often an image of a drawing (the path is in the message, under `.cograph/notes/`). Files that people put in the space are copied to `.cograph/files/`. Read each image and each file.
 

@@ -11,7 +11,8 @@ import { state, onEvent, currentThread } from "./state.js";
 import { mountReview } from "./review.js";
 import { mountBoard } from "./board.js";
 import { mountPreview } from "./preview.js";
-import { mountImage } from "./image.js";
+import { mountImage, itemSource } from "./image.js";
+import { addToChat } from "./thread.js";
 import { renderShotFrame, renderTimelineFrame, sceneShot } from "../format/render.js";
 import { buildTarget } from "../format/timeline.js";
 import { parseTarget, type Project } from "../format/types.js";
@@ -94,42 +95,24 @@ export function mountSpace(el: HTMLElement): () => void {
     }
   }
 
-  function feedbackCount() {
-    const open = notes.filter((n) => !n.parent_id && n.status === "open").length;
-    const files = items.filter((x) => x.author_kind === "person" && !x.sent).length;
-    return { open, files };
-  }
-
   // ------------------------------------------------------------ the bar
 
   function paintBar() {
     const th = t();
     if (!th) return;
-    const { open, files } = feedbackCount();
 
     const closed = th.state === "merged" || th.state === "archived";
-    const sendLabel = open || files ? `✎ send feedback: ${open} note${open === 1 ? "" : "s"}${files ? `, ${files} file${files === 1 ? "" : "s"}` : ""}` : "✎ send feedback";
     clear(bar,
       focus
         ? [h("button.small", { onclick: closeFocus, title: "back to the space (esc)" }, "◀ space"), h("span.ftitle", null, ` ${focus.item.title} `), h("span.dim", null, kindLabel(focus.item))]
-        : [h("span.stitle", null, "space"), h("span.dim", null, ` · ${items.length} item${items.length === 1 ? "" : "s"} · drop files here, double-click a card to open it`)],
+        : [h("span.stitle", null, "space"), h("span.dim", null, ` · ${items.length} item${items.length === 1 ? "" : "s"} · drop or paste files here; double-click a card to open it; → puts a card in the chat`)],
       h("span.spacer"),
       !focus && !closed ? [
         h("button.small", { onclick: () => fileInput.click(), title: "add an image, a video, a sound or any file" }, "+ file"),
         h("button.small", { onclick: addText }, "+ text"),
         h("button.small", { onclick: fit }, "fit"),
       ] : null,
-      !closed ? h("button.primary.small", { disabled: !open && !files, title: "send all open notes, drawings and new files to the agent, as one message", onclick: sendFeedback }, sendLabel) : null,
       null);
-  }
-
-  async function sendFeedback() {
-    const th = t();
-    if (!th) return;
-    const text = prompt("A message to go with the feedback (optional):", "");
-    if (text === null) return;
-    const r = await act(() => post(`/api/threads/${th.id}/feedback`, { text }));
-    if (r) { toast(`sent ${r.notes} notes and ${r.files} files to the agent`); load(); }
   }
 
   async function addText() {
@@ -138,7 +121,17 @@ export function mountSpace(el: HTMLElement): () => void {
     const text = prompt("Text for the card:");
     if (!text?.trim()) return;
     const c = center();
-    await act(() => post(`/api/threads/${th.id}/space`, { kind: "text", title: text.slice(0, 40), meta: { text }, x: c[0], y: c[1], w: 320 }));
+    const it = await act(() => post(`/api/threads/${th.id}/space`, { kind: "text", title: text.slice(0, 40), meta: { text }, x: c[0], y: c[1], w: 320 }));
+    if (it) toChat(it);
+  }
+
+  /** Put a card into the chat composer, to go with the next message. */
+  function toChat(it: any) {
+    const th = t();
+    if (!th) return;
+    const thumb = it.kind === "media" && it.meta?.class === "image" ? mediaUrl(`/api/space/${it.id}/file`)
+      : it.render?.status === "done" ? mediaUrl(`/api/renders/${it.render.id}/file/frames/00000.jpg`) : undefined;
+    addToChat(th.id, { kind: "item", id: it.id, label: it.title, thumb });
   }
 
   function center(): [number, number] {
@@ -153,12 +146,14 @@ export function mountSpace(el: HTMLElement): () => void {
       const p = at ?? center();
       const q = new URLSearchParams({ name: f.name, x: String(Math.round(p[0] + i * 30)), y: String(Math.round(p[1] + i * 30)) });
       i++;
-      await act(async () => {
+      const it = await act(async () => {
         const res = await fetch(`/api/threads/${th.id}/space/file?${q}`, { method: "POST", body: f, headers: { "content-type": "application/octet-stream" } });
         const j = await res.json();
         if (!res.ok) throw new Error(j.error);
         return j;
       });
+      // What a person adds goes to the agent with the next message.
+      if (it) toChat(it);
     }
   }
   fileInput.addEventListener("change", () => { uploadFiles(Array.from(fileInput.files ?? [])); fileInput.value = ""; });
@@ -265,6 +260,7 @@ export function mountSpace(el: HTMLElement): () => void {
         h("span.ctitle", { title: it.title }, it.title),
         open ? h("span.cnotes", null, `✎${open}`) : null,
         h("span.cby", null, it.created_by),
+        h("button.x", { title: "put it in the chat, to go with your next message", onclick: (e: Event) => { e.stopPropagation(); toChat(it); } }, "→"),
         h("button.x", { title: "open (double-click)", onclick: (e: Event) => { e.stopPropagation(); openFocus(it); } }, "⤢"),
         canChange ? h("button.x", { title: "remove from the space", onclick: (e: Event) => {
           e.stopPropagation();
@@ -362,7 +358,7 @@ export function mountSpace(el: HTMLElement): () => void {
     if (it.kind === "render" || (it.kind === "media" && it.render)) {
       unmount = mountReview(body, { renderId: it.render?.id ?? it.ref, itemId: it.id, fileItem: it.kind === "media" });
     } else if (it.kind === "media" && it.meta.class === "image") {
-      unmount = mountImage(body, it, items.filter((x) => x.kind === "media" && x.meta.class === "image" && x.id !== it.id));
+      unmount = mountImage(body, itemSource(it, items.filter((x) => x.kind === "media" && x.meta.class === "image" && x.id !== it.id)));
     } else if (it.kind === "board") {
       state.boardId = it.ref;
       unmount = mountBoard(body, { itemId: it.id });

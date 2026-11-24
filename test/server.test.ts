@@ -239,12 +239,23 @@ test("the space: an agent shows files, a person adds a reference and draws on it
   assert.deepEqual(items.map((i: any) => i.kind), ["media", "text", "board", "preview"]);
   assert.equal(items[0].meta.class, "image");
   assert.equal(items[0].meta.note, "the warm one");
-  // A render of the thread goes into the space by itself.
+  // A render of the thread goes into the space by itself; a draft does not.
   await agentCli(t, ["render", "shot:logo", "--draft"]);
   items = await call("GET", `/api/threads/${t.id}/space`);
-  assert.ok(items.some((i: any) => i.kind === "render" && i.render?.status === "done"));
+  assert.ok(!items.some((i: any) => i.kind === "render"), "a draft gets no card");
+  await agentCli(t, ["render", "shot:logo"]);
+  items = await call("GET", `/api/threads/${t.id}/space`);
+  const card = items.find((i: any) => i.kind === "render");
+  assert.equal(card.render.status, "done");
+  // A new version of the target takes the same card.
+  await agentCli(t, ["render", "shot:logo"]);
+  items = await call("GET", `/api/threads/${t.id}/space`);
+  const cards = items.filter((i: any) => i.kind === "render");
+  assert.equal(cards.length, 1, "one card for one target");
+  assert.equal(cards[0].id, card.id);
+  assert.equal(cards[0].render.version, card.render.version + 1);
   // A person drops a video; the server makes a package that plays frame by frame.
-  const r = (await call("GET", `/api/projects/${p.id}/renders?thread=${t.id}&drafts=1`))[0];
+  const r = (await call("GET", `/api/projects/${p.id}/renders?thread=${t.id}&drafts=1`)).find((x: any) => x.status === "done");
   const video = readFileSync(join(home, "renders", r.id, "video.mp4"));
   const res = await fetch(`${base}/api/threads/${t.id}/space/file?name=ref.mp4`, { method: "POST", headers: { authorization: `Bearer ${owner}` }, body: video });
   const vid = await res.json();
@@ -317,4 +328,38 @@ test("a file that went with a chat message is a card that is already sent", asyn
   assert.equal(card.sent, true);
   const items = await call("GET", `/api/threads/${t.id}/space`);
   assert.equal(items.find((i: any) => i.id === card.id).sent, true, "it does not count as feedback that is not sent");
+});
+
+test("a new thread starts with no title, and a drawover describes its shapes and crops them at full size", async () => {
+  const [p] = await call("GET", "/api/projects");
+  const t = await call("POST", `/api/projects/${p.id}/threads`, {});
+  assert.equal(t.title, "new thread");
+  await agentCli(t, ["render", "shot:title", "--draft"]);
+  const r = (await call("GET", `/api/projects/${p.id}/renders?thread=${t.id}&drafts=1`))[0];
+  const d = await call("POST", `/api/projects/${p.id}/drawovers`, {
+    renderId: r.id, threadId: t.id, frameIn: 40, frameOut: 40,
+    shapes: [
+      { type: "box", x: 0.25, y: 0.25, w: 0.5, h: 0.5, color: "#f00", width: 0.004 },
+      { type: "text", x: 0.1, y: 0.1, text: "bigger", color: "#fff", size: 0.04 },
+      { type: "highlight", points: [[0.1, 0.9], [0.4, 0.9]], color: "#fde047", width: 0.03 },
+    ],
+  });
+  assert.equal(d.status, "draft", "a drawover waits in the composer");
+  const j = await call("GET", `/api/drawovers/${d.id.slice(0, 8)}`);
+  assert.equal(j.on.kind, "render");
+  assert.equal(j.on.frameIn, 40);
+  assert.equal(j.shapes.length, 3);
+  assert.deepEqual(j.shapes[0].bbox.px, { x: j.on.width / 4, y: j.on.height / 4, w: j.on.width / 2, h: j.on.height / 2 });
+  assert.equal(j.shapes[1].text, "bigger");
+  assert.equal(j.shapes[2].type, "highlight");
+  // The crop of shape 1 is the box at full size, with a margin.
+  const out = await agentCli(t, ["crop", d.id.slice(0, 8), "--shape", "1"]);
+  const { loadImage } = await import("@napi-rs/canvas");
+  const img = await loadImage(readFileSync(out.trim()));
+  assert.ok(img.width > j.on.width / 2 && img.width < j.on.width / 2 * 1.4, `crop width ${img.width}`);
+  // A drawover on the contact sheet names the frames under each shape.
+  const c = await call("POST", `/api/projects/${p.id}/drawovers`, { renderId: r.id, threadId: t.id, surface: "contact", shapes: [{ type: "box", x: 0.01, y: 0.01, w: 0.2, h: 0.2, color: "#f00", width: 0.004 }] });
+  const cj = await call("GET", `/api/drawovers/${c.id}`);
+  assert.equal(cj.on.kind, "contact-sheet");
+  assert.deepEqual(cj.shapes[0].frames, [0]);
 });

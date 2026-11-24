@@ -7,6 +7,28 @@ import { post, fileToBase64, mediaUrl } from "./api.js";
 import { state, currentThread } from "./state.js";
 import { openRender, selectThread } from "./main.js";
 
+/** A drawover or a card of the space that waits in the composer, to go with the next message. */
+export interface Chip {
+  kind: "drawover" | "item";
+  id: string;
+  label: string;
+  thumb?: string;
+}
+
+const chips = new Map<string, Chip[]>();
+let chipsHost: HTMLElement | null = null;
+let composerInput: HTMLTextAreaElement | null = null;
+let paintAttachments: (() => void) | null = null;
+
+/** Put a drawover or a card into the composer of a thread. */
+export function addToChat(threadId: string, chip: Chip) {
+  const list = chips.get(threadId) ?? [];
+  if (!list.some((c) => c.kind === chip.kind && c.id === chip.id)) list.push(chip);
+  chips.set(threadId, list);
+  paintAttachments?.();
+  composerInput?.focus();
+}
+
 let shownThread: string | null = null;
 let listEl: HTMLElement | null = null;
 const itemEls = new Map<string, HTMLElement>();
@@ -50,42 +72,66 @@ export function renderThread(el: HTMLElement, item?: any) {
   requestAnimationFrame(() => { if (listEl) listEl.scrollTop = listEl.scrollHeight; });
 }
 
+/** What a person calls the state of a thread. */
+export function stateLabel(s: string): string {
+  return s === "approved" ? "settling" : s === "merged" ? "settled" : s;
+}
+
 function header(t: any): HTMLElement {
   const canWork = state.me?.role !== "reviewer";
   const closed = t.state === "merged" || t.state === "archived";
   return h("div.thread-head", null,
-    h("div.title", null, h("span.kind", null, `[${t.kind}]`), " ", t.title),
+    h("div.title", { title: "click to rename", onclick: () => {
+      const title = prompt("Rename the thread:", t.title);
+      if (title?.trim()) act(() => post(`/api/threads/${t.id}/rename`, { title }));
+    } }, t.kind !== "general" ? [h("span.kind", null, `[${t.kind}]`), " "] : null, t.title),
     h("div.meta", null,
-      h("span", null, t.branch), " · ", h(`span.state-${t.state}`, null, t.state), " · ",
+      h("span", null, t.branch), " · ", h(`span.state-${t.state}`, null, stateLabel(t.state)), " · ",
       h(`span.st-${t.status}`, null, t.status === "running" ? "working…" : t.status),
       t.target ? [" · ", h("span", null, t.target)] : null),
     h("div.btns", null,
       t.status === "running" ? h("button", { onclick: () => act(() => post(`/api/threads/${t.id}/interrupt`), "interrupted") }, "■ stop") : null,
       !closed && canWork ? h("button", { title: "merge main into this branch", onclick: () => act(async () => { const r = await post(`/api/threads/${t.id}/sync`); toast(r.output || "up to date"); }) }, "⇣ sync main") : null,
-      !closed ? h("button", { title: "approve the thread as it is, without a render (for a script or a board)", onclick: () => { if (confirm(`Approve "${t.title}" and put its branch into the merge queue?`)) act(() => post(`/api/threads/${t.id}/approve`, {}), "approved: the branch is in the merge queue"); } }, "✓ approve thread") : null,
-      !closed && canWork ? h("button.danger", { onclick: () => { if (confirm("Archive the thread? Its agent stops and its worktree goes; the branch stays.")) act(async () => { await post(`/api/threads/${t.id}/archive`); selectThread(null); }); } }, "archive") : null,
+      !closed && canWork && t.state !== "approved" ? h("button.ok", { title: "you are done with this thread: its branch goes into the merge queue, and the queue merges it into main", onclick: () => { if (confirm(`Settle "${t.title}"? Its branch goes into the merge queue.`)) act(() => post(`/api/threads/${t.id}/settle`, {}), "settling: the branch is in the merge queue"); } }, "✓ settle") : null,
     ));
 }
 
 function composer(t: any): HTMLElement {
   if (state.me?.role === "reviewer") return h("div.composer.dim", null, "A reviewer draws and writes notes in the space; only an artist or an owner writes to the agent.");
-  if (t.state === "merged" || t.state === "archived") return h("div.composer.dim", null, `The thread is ${t.state}.`);
-  const ta = h("textarea.input", { rows: 3, placeholder: `Write to the agent as ${state.me?.name}. Enter sends, shift+enter is a new line. Drop or paste files here; they go into the space too.` }) as HTMLTextAreaElement;
+  if (t.state === "merged" || t.state === "archived") return h("div.composer.dim", null, `The thread is ${stateLabel(t.state)}.`);
+  const ta = h("textarea.input", { rows: 3, placeholder: `Write to the agent as ${state.me?.name}. Enter sends, shift+enter is a new line. Drop or paste files here. Drawings from the space wait here until you send.` }) as HTMLTextAreaElement;
   ta.value = drafts.get(t.id) ?? "";
   ta.addEventListener("input", () => drafts.set(t.id, ta.value));
   const files = h("div.files");
-  const showFiles = () => clear(files, pending.map((f, i) => h("span.chip", null, f.name, h("button.x", { onclick: () => { pending.splice(i, 1); showFiles(); } }, "×"))));
+  chipsHost = files;
+  composerInput = ta;
+  const showFiles = () => {
+    const list = chips.get(t.id) ?? [];
+    clear(files,
+      list.map((c, i) => h(`span.chip.${c.kind}`, { title: c.label },
+        c.thumb ? h("img.chip-thumb", { src: c.thumb }) : null, c.label,
+        h("button.x", { onclick: () => { list.splice(i, 1); showFiles(); } }, "×"))),
+      pending.map((f, i) => h("span.chip", null, f.name, h("button.x", { onclick: () => { pending.splice(i, 1); showFiles(); } }, "×"))));
+  };
+  paintAttachments = showFiles;
+  showFiles();
   const fileInput = h("input", { type: "file", multiple: true, style: { display: "none" } }) as HTMLInputElement;
   fileInput.addEventListener("change", () => { pending.push(...Array.from(fileInput.files ?? [])); showFiles(); });
   const send = async () => {
     const text = ta.value.trim();
-    if (!text && pending.length === 0) return;
+    const list = chips.get(t.id) ?? [];
+    if (!text && pending.length === 0 && list.length === 0) return;
     const payload = await Promise.all(pending.map(async (f) => ({ name: f.name, data: await fileToBase64(f) })));
-    const ok = await act(() => post(`/api/threads/${t.id}/messages`, { text, files: payload }));
+    const ok = await act(() => post(`/api/threads/${t.id}/messages`, {
+      text, files: payload,
+      drawovers: list.filter((c) => c.kind === "drawover").map((c) => c.id),
+      items: list.filter((c) => c.kind === "item").map((c) => c.id),
+    }));
     if (ok) {
       ta.value = "";
       drafts.delete(t.id);
       pending = [];
+      chips.delete(t.id);
       showFiles();
     }
   };

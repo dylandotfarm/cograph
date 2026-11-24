@@ -9,7 +9,9 @@ import { get, post, mediaUrl } from "./api.js";
 import { state, onEvent, currentThread } from "./state.js";
 import { selectThread } from "./main.js";
 import { renderShotFrame, sceneShot } from "../format/render.js";
-import { drawShapes, type Shape } from "../format/annotate.js";
+import { drawShapes } from "../format/annotate.js";
+import { Drawing } from "./draw.js";
+import { addToChat } from "./thread.js";
 import type { Board, BoardFrame, Project } from "../format/types.js";
 
 type Tool = "none" | "pen" | "arrow" | "box" | "ellipse";
@@ -22,10 +24,8 @@ export function mountBoard(el: HTMLElement, opts: { itemId?: string } = {}): () 
   let notes: any[] = [];
   let view = { x: 40, y: 80, k: 0.6 };
   let selected: string | null = null;
-  let tool: Tool = "none";
-  let color = COLORS[0];
-  let draft: Shape[] = [];
-  let drawing: Shape | null = null;
+  const ink = new Drawing(() => { dirty = true; paintChat(); }, "none", () => paintBar());
+  const chat = h("div.add-chat");
   let dirty = true;
   const images = new Map<string, HTMLImageElement>();
   const thumbs = new Map<string, HTMLCanvasElement>();
@@ -206,7 +206,7 @@ export function mountBoard(el: HTMLElement, opts: { itemId?: string } = {}): () 
         if (n.status === "resolved" && selected !== fid) continue;
         drawShapes(ctx, n.shapes, r.w, r.h, r.x, r.y);
       }
-      if (selected === fid) drawShapes(ctx, drawing ? [...draft, drawing] : draft, r.w, r.h, r.x, r.y);
+      if (selected === fid) drawShapes(ctx, ink.shapes(), r.w, r.h, r.x, r.y);
       ctx.fillStyle = "#f5f5f5";
       ctx.font = "bold 24px 'DejaVu Sans Mono', monospace";
       ctx.fillText(`${fr.title ?? `${i + 1}. ${fid}`}`, r.x, r.y - 14);
@@ -269,29 +269,28 @@ export function mountBoard(el: HTMLElement, opts: { itemId?: string } = {}): () 
   }
 
   let pan: { x: number; y: number; vx: number; vy: number } | null = null;
+  let drawingDown = false;
+  const onKey = (e: KeyboardEvent) => {
+    const tag = (e.target as HTMLElement)?.tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+    if (ink.key(e)) e.preventDefault();
+  };
+  document.addEventListener("keydown", onKey);
   canvas.addEventListener("pointerdown", (e) => {
     canvas.setPointerCapture(e.pointerId);
     const p = toBoard(e);
     const hit = hitFrame(p);
-    if (tool !== "none" && selected && hit === selected) {
-      const q = inFrame(p)!;
-      const w = 0.006;
-      drawing = tool === "pen" ? { type: "pen", points: [q], color, width: w }
-        : tool === "arrow" ? { type: "arrow", from: q, to: q, color, width: w }
-        : { type: tool, x: q[0], y: q[1], w: 0, h: 0, color, width: w };
-      dirty = true;
+    if (ink.active && selected && hit === selected) {
+      drawingDown = true;
+      ink.down(inFrame(p)!);
       return;
     }
-    if (hit && hit !== selected) { selected = hit; draft = []; paintSide(); dirty = true; }
+    if (hit && hit !== selected) { selected = hit; ink.clear(); paintSide(); dirty = true; }
     pan = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y };
   });
   canvas.addEventListener("pointermove", (e) => {
-    if (drawing) {
-      const q = inFrame(toBoard(e))!;
-      if (drawing.type === "pen") drawing.points.push(q);
-      else if (drawing.type === "arrow") drawing.to = q;
-      else if (drawing.type === "box" || drawing.type === "ellipse") { drawing.w = q[0] - drawing.x; drawing.h = q[1] - drawing.y; }
-      dirty = true;
+    if (drawingDown) {
+      ink.move(inFrame(toBoard(e))!, true);
     } else if (pan) {
       view.x = pan.vx + (e.clientX - pan.x);
       view.y = pan.vy + (e.clientY - pan.y);
@@ -299,16 +298,7 @@ export function mountBoard(el: HTMLElement, opts: { itemId?: string } = {}): () 
     }
   });
   canvas.addEventListener("pointerup", () => {
-    if (drawing) {
-      if ((drawing.type === "box" || drawing.type === "ellipse")) {
-        if (drawing.w < 0) { drawing.x += drawing.w; drawing.w = -drawing.w; }
-        if (drawing.h < 0) { drawing.y += drawing.h; drawing.h = -drawing.h; }
-      }
-      draft.push(drawing);
-      drawing = null;
-      paintSide();
-      dirty = true;
-    }
+    if (drawingDown) { drawingDown = false; ink.up(); }
     pan = null;
   });
   canvas.addEventListener("wheel", (e) => {
@@ -348,13 +338,11 @@ export function mountBoard(el: HTMLElement, opts: { itemId?: string } = {}): () 
     const ids = Object.keys(project?.boards ?? {});
     const sel = h("select.input", { onchange: (e: Event) => { state.boardId = (e.target as HTMLSelectElement).value; load().then(fit); } },
       ids.map((id) => h("option", { value: id, selected: id === state.boardId }, project!.boards[id].name ?? id)));
-    const btn = (id: Tool, label: string) => h(`button.small${tool === id ? ".on" : ""}`, { onclick: () => { tool = tool === id ? "none" : id; paintBar(); } }, label);
     clear(bar,
       ids.length ? sel : h("span.dim", null, "no board"),
       h("span.dim", null, t ? ` source: thread "${t.title}"` : " source: main"),
       h("span.spacer"),
-      board ? [h("span.dim", null, "draw on the selected frame "), btn("pen", "✎"), btn("arrow", "↗"), btn("box", "▭"), btn("ellipse", "◯"),
-        h("span.swatches", null, COLORS.map((c) => h(`button.swatch${color === c ? ".on" : ""}`, { style: { background: c }, onclick: () => { color = c; paintBar(); } })))] : null,
+      board ? [h("span.dim", null, "draw on the selected frame "), ink.bar] : null,
       h("button.small", { onclick: fit }, "fit"),
       h("button.small", { onclick: () => load() }, "reload"));
   }
@@ -363,13 +351,11 @@ export function mountBoard(el: HTMLElement, opts: { itemId?: string } = {}): () 
     if (!board) { clear(side, h("div.dim", null, "Start a thread of kind \"board\" and ask for a board.")); return; }
     const t = thread();
     const fr = selected ? board.frameMap[selected] : null;
-    const allOpen = notes.filter((n) => !n.parent_id && n.status === "open");
     const head = h("div.side-actions", null,
       h("button.ok.wide", { onclick: () => {
         if (!confirm(`Approve board "${board!.name ?? board!.id}"${t ? ` of the thread "${t.title}"` : " on main"}?${t ? " The branch goes into the merge queue." : ""}`)) return;
         act(() => post(`/api/projects/${state.projectId}/boards/${encodeURIComponent(board!.id)}/approve`, { thread: t?.id ?? null }), "the board is approved");
       } }, "✓ approve board"),
-      h("div.dim", null, `${allOpen.length} open note${allOpen.length === 1 ? "" : "s"}. Send them with "send feedback" at the top.`),
       h("button.wide", { title: "one shot thread for each frame of the approved board", onclick: () => {
         if (!confirm("Start one shot thread for each frame of this approved board? Each agent starts at once.")) return;
         act(async () => {
@@ -379,26 +365,31 @@ export function mountBoard(el: HTMLElement, opts: { itemId?: string } = {}): () 
         });
       } }, "▶ start shot threads from the frames"));
     if (!fr) { clear(side, head, h("div.dim", null, "Click a frame to see it, draw on it and write notes. Drag to pan; the wheel zooms.")); return; }
-    const frameNotes = notes.filter((n) => n.board_frame === fr.id);
-    const ta = h("textarea.input", { rows: 3, placeholder: `Note on ${fr.title ?? fr.id}${draft.length ? ` with ${draft.length} drawn shapes` : ""}` }) as HTMLTextAreaElement;
-    const add = async () => {
-      if (!ta.value.trim() && !draft.length) return;
-      const n = await act(() => post(`/api/projects/${state.projectId}/notes`, { ...(opts.itemId ? { itemId: opts.itemId } : {}), board: board!.id, boardFrame: fr.id, threadId: t?.id ?? null, text: ta.value.trim(), shapes: draft }));
-      if (n) { draft = []; await loadNotes(); paintSide(); }
-    };
-    ta.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); add(); } });
     clear(side, head,
       h("h3", null, fr.title ?? fr.id),
       fr.description ? h("p", null, fr.description) : null,
       fr.motion ? h("p", null, h("b", null, "Motion: "), fr.motion) : null,
       fr.sound ? h("p", null, h("b", null, "Sound: "), fr.sound) : null,
       h("p.dim", null, `${fr.duration ?? "?"} frames${fr.shot ? ` · shot ${fr.shot}` : ""} · boards/${board.id}/frames/${fr.id}.json`),
-      h("div.note-form", null, ta, h("div.btns", null, h("button.primary", { onclick: add }, "+ note"), draft.length ? h("button.small", { onclick: () => { draft = []; dirty = true; paintSide(); } }, "clear drawing") : null)),
-      h("div.notes", null, frameNotes.filter((n) => !n.parent_id).map((n) => h(`div.note.${n.status}`, null,
-        h("div.nh", null, h("span.nauthor", null, n.author), h(`span.nstatus.${n.status}`, null, n.status), n.shapes.length ? h("span.dim", null, ` ✎${n.shapes.length}`) : null),
-        h("div.ntext", null, n.text),
-        frameNotes.filter((r) => r.parent_id === n.id).map((r) => h("div.nreply", null, h("b", null, r.author), " ", r.text)),
-        h("div.nbtns", null, n.status !== "resolved" ? h("button.small", { onclick: () => act(() => post(`/api/notes/${n.id}/status`, { status: "resolved" })).then(() => loadNotes().then(paintSide)) }, "resolve") : null)))));
+      chat);
+    paintChat();
+  }
+
+  /** Put the selected frame, with the drawing, into the chat. */
+  function paintChat() {
+    const t = thread();
+    const fr = selected && board ? board.frameMap[selected] : null;
+    if (!fr) { clear(chat); return; }
+    const n = ink.draft.length;
+    clear(chat,
+      h("span.dim", null, n ? `${n} shape${n > 1 ? "s" : ""} drawn` : "pick a tool (s h a r d t) to draw on the frame"),
+      h("span.spacer"),
+      t ? h("button.primary", { onclick: async () => {
+        const d = await act(() => post(`/api/projects/${state.projectId}/drawovers`, { ...(opts.itemId ? { itemId: opts.itemId } : {}), board: board!.id, boardFrame: fr.id, threadId: t.id, shapes: ink.draft }));
+        if (!d) return;
+        addToChat(t.id, { kind: "drawover", id: d.id, label: `board ${board!.id} · ${fr.title ?? fr.id}${n ? ` · ${n} shape${n > 1 ? "s" : ""}` : ""}`, thumb: mediaUrl(`/api/drawovers/${d.id}/image`) });
+        ink.clear();
+      } }, "→ add to chat") : null);
   }
 
   const off = onEvent((e) => {
@@ -410,5 +401,5 @@ export function mountBoard(el: HTMLElement, opts: { itemId?: string } = {}): () 
   ro.observe(stage);
   loop();
   load().then(fit).catch((e) => toast(String(e?.message ?? e), "error"));
-  return () => { disposed = true; cancelAnimationFrame(raf); off(); ro.disconnect(); };
+  return () => { disposed = true; cancelAnimationFrame(raf); off(); ro.disconnect(); document.removeEventListener("keydown", onKey); };
 }
