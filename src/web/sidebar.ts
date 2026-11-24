@@ -4,9 +4,7 @@
 import { h, clear, box, act, ago } from "./dom.js";
 import { post } from "./api.js";
 import { state, refreshProjects, currentProject } from "./state.js";
-import { selectProject, selectThread, rerender } from "./main.js";
-
-const KINDS = ["general", "script", "board", "shot", "sequence", "sound", "edit"];
+import { selectProject, selectThread, selectPane, rerender, PROJECT_PANES } from "./main.js";
 
 const GLYPH: Record<string, string> = { running: "◐", idle: "○", error: "✕", starting: "◌" };
 const STATE_GLYPH: Record<string, string> = { approved: "✓", merged: "⇢", archived: "·", active: "" };
@@ -25,20 +23,22 @@ export function renderSidebar(el: HTMLElement) {
   ], "projects");
 
   const p = currentProject();
+  const projectViews = p ? h("div.pviews", null, PROJECT_PANES.map((v) => h(`button.link${state.pane === v.id ? ".on" : ""}`, { onclick: () => selectPane(v.id) }, v.label))) : null;
   const open = state.threads.filter((t) => t.state === "active" || t.state === "approved");
   const closed = state.threads.filter((t) => t.state === "merged" || t.state === "archived");
-  const row = (t: any) => h(`div.row.thread${t.id === state.threadId ? ".on" : ""}.st-${t.status}`, { onclick: () => selectThread(t.id), title: `${t.kind} · ${t.branch} · ${t.state}` },
+  const row = (t: any) => h(`div.row.thread${t.id === state.threadId ? ".on" : ""}.st-${t.status}`, { onclick: () => selectThread(t.id), title: `${t.branch} · ${t.state}` },
     h("span.glyph", null, t.status === "running" ? h("span.spin", null, "◐") : GLYPH[t.status] ?? "○"),
     h("span.name", null, t.title),
-    h("span.meta", null, `${STATE_GLYPH[t.state] ?? ""}${t.kind} ${ago(t.updated)}`));
-  const threads = p ? box(`threads · ${p.name}`, [
+    h("span.meta", null, `${STATE_GLYPH[t.state] ?? ""}${t.kind === "general" ? "" : `${t.kind} `}${ago(t.updated)}`));
+  const threads = p ? box("threads", [
     open.map(row),
     open.length === 0 ? h("div.dim", null, "no open threads") : null,
     closed.length ? h("button.link", { onclick: () => { showClosed = !showClosed; rerender(); } }, `${showClosed ? "▾" : "▸"} ${closed.length} merged or archived`) : null,
     showClosed ? closed.map(row) : null,
     canWork ? (showNewThread ? newThreadForm() : h("button.link", { onclick: () => { showNewThread = true; rerender(); } }, "+ new thread")) : null,
   ], "threads") : null;
-  clear(el, projects, threads);
+  const views = p ? box(`project · ${p.name}`, projectViews, "views") : null;
+  clear(el, projects, views, threads);
 }
 
 function newProjectForm(): HTMLElement {
@@ -59,18 +59,17 @@ function newProjectForm(): HTMLElement {
 
 function newThreadForm(): HTMLElement {
   const title = h("input.input", { placeholder: "title, for example: Shot 2 — logo" }) as HTMLInputElement;
-  const kind = h("select.input", null, KINDS.map((k) => h("option", { value: k }, k))) as HTMLSelectElement;
-  const prompt = h("textarea.input", { rows: 5, placeholder: "what should the agent do? (it starts at once)" }) as HTMLTextAreaElement;
+  const prompt = h("textarea.input", { rows: 6, placeholder: "what should the agent do? It starts at once, and puts its work in the space of the thread." }) as HTMLTextAreaElement;
   const go = async () => {
     if (!title.value.trim()) return;
-    const t = await act(() => post(`/api/projects/${state.projectId}/threads`, { title: title.value.trim(), kind: kind.value, prompt: prompt.value }));
+    const t = await act(() => post(`/api/projects/${state.projectId}/threads`, { title: title.value.trim(), kind: "general", prompt: prompt.value }));
     if (!t) return;
     showNewThread = false;
     state.threads.push(t);
     selectThread(t.id);
   };
   setTimeout(() => title.focus());
-  return h("div.form", null, title, kind, prompt,
+  return h("div.form", null, title, prompt,
     state.me?.server.agents ? null : h("div.warn", null, "agents are off on this server"),
     h("div.btns", null, h("button.primary", { onclick: go }, "start"), h("button", { onclick: () => { showNewThread = false; rerender(); } }, "cancel")));
 }

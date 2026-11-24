@@ -13,7 +13,7 @@ import { mixTimeline, SAMPLE_RATE, type Stereo } from "../format/audio.js";
 import { timecode } from "../format/animate.js";
 import { targetLabel, parseTarget, type Project, type RenderTarget } from "../format/types.js";
 
-export function mountPreview(el: HTMLElement): () => void {
+export function mountPreview(el: HTMLElement, opts: { target?: string } = {}): () => void {
   let disposed = false;
   let project: Project | null = null;
   let problems: any[] = [];
@@ -64,7 +64,7 @@ export function mountPreview(el: HTMLElement): () => void {
     }
     const targets = listTargets(project!);
     if (!target || !targets.some((x) => targetLabel(x) === targetLabel(target!))) {
-      const wanted = t?.target ? parseTarget(t.target) : null;
+      const wanted = opts.target ? parseTarget(opts.target) : t?.target ? parseTarget(t.target) : null;
       target = (wanted && targets.find((x) => targetLabel(x) === targetLabel(wanted))) ?? targets[0] ?? null;
     }
     rebuild();

@@ -225,3 +225,53 @@ test("exports download from the API", async () => {
   const otio = await fetch(`${base}/api/projects/${p.id}/export?kind=otio&target=edit`, { headers: { authorization: `Bearer ${owner}` } });
   assert.equal((await otio.json()).OTIO_SCHEMA, "Timeline.1");
 });
+
+test("the space: an agent shows files, a person adds a reference and draws on it, and a video becomes playable", async () => {
+  const [p] = await call("GET", "/api/projects");
+  const t = await call("POST", `/api/projects/${p.id}/threads`, { title: "space", kind: "general" });
+  // The agent shows a still and a text.
+  const still = (await agentCli(t, ["still", "shot:logo", "--frame", "60"])).trim();
+  assert.match(await agentCli(t, ["show", still, "--title", "option A", "--note", "the warm one"]), /put "option A" in the space/);
+  await agentCli(t, ["show", "--text", "Which one do you like?"]);
+  await agentCli(t, ["show", "board:main"]);
+  await agentCli(t, ["show", "preview:shot:logo"]);
+  let items = await call("GET", `/api/threads/${t.id}/space`);
+  assert.deepEqual(items.map((i: any) => i.kind), ["media", "text", "board", "preview"]);
+  assert.equal(items[0].meta.class, "image");
+  assert.equal(items[0].meta.note, "the warm one");
+  // A render of the thread goes into the space by itself.
+  await agentCli(t, ["render", "shot:logo", "--draft"]);
+  items = await call("GET", `/api/threads/${t.id}/space`);
+  assert.ok(items.some((i: any) => i.kind === "render" && i.render?.status === "done"));
+  // A person drops a video; the server makes a package that plays frame by frame.
+  const r = (await call("GET", `/api/projects/${p.id}/renders?thread=${t.id}&drafts=1`))[0];
+  const video = readFileSync(join(home, "renders", r.id, "video.mp4"));
+  const res = await fetch(`${base}/api/threads/${t.id}/space/file?name=ref.mp4`, { method: "POST", headers: { authorization: `Bearer ${owner}` }, body: video });
+  const vid = await res.json();
+  assert.equal(vid.meta.class, "video");
+  let pkg: any;
+  for (let i = 0; i < 80; i++) {
+    pkg = await call("GET", `/api/renders/${vid.meta.renderId}`);
+    if (pkg.status === "done" || pkg.status === "failed") break;
+    await new Promise((x) => setTimeout(x, 250));
+  }
+  assert.equal(pkg.status, "done", pkg.error);
+  assert.equal(pkg.info.frames, r.info.frames, "the package has a frame for each frame of the video");
+  // A note on the image item, and a note on frame 10 of the video.
+  const n1 = await call("POST", `/api/projects/${p.id}/notes`, { itemId: items[0].id, text: "warmer", shapes: [{ type: "arrow", from: [0.1, 0.1], to: [0.5, 0.5], color: "#f00", width: 0.004 }] });
+  assert.equal(n1.item_id, items[0].id);
+  const n2 = await call("POST", `/api/projects/${p.id}/notes`, { itemId: vid.id, frameIn: 10, text: "like this" });
+  assert.equal(n2.render_id, vid.meta.renderId);
+  // With agents off, feedback cannot go, and nothing is marked as sent.
+  await assert.rejects(call("POST", `/api/threads/${t.id}/feedback`, { text: "go" }), (e: any) => e.status === 503);
+  items = await call("GET", `/api/threads/${t.id}/space`);
+  assert.equal(items.find((i: any) => i.id === vid.id).sent, false);
+  // Move, then remove.
+  const moved = await call("PATCH", `/api/space/${items[1].id}`, { x: 900, y: 40, w: 300 });
+  assert.equal(moved.x, 900);
+  await call("DELETE", `/api/space/${items[1].id}`);
+  assert.equal((await call("GET", `/api/threads/${t.id}/space`)).some((i: any) => i.id === items[1].id), false);
+  // An agent cannot change the space of another thread.
+  const other = await call("POST", `/api/projects/${p.id}/threads`, { title: "other", kind: "general" });
+  await assert.rejects(call("PATCH", `/api/space/${items[0].id}`, { x: 1 }, s.app.thread(other.id).token), (e: any) => e.status === 403);
+});

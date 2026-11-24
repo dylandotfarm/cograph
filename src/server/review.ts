@@ -19,12 +19,15 @@ import { sceneShot, renderShotFrame } from "../format/render.js";
 import { parseTarget } from "../format/types.js";
 import type { Merges } from "./merge.js";
 import { changesForRange } from "./changes.js";
+import type { Space } from "./space.js";
 
 export function publicNote(n: Row): Row {
   return { ...n, shapes: JSON.parse(n.shapes ?? "[]") };
 }
 
 export interface NoteInput {
+  /** An item of the thread space. A render, a video or a sound item also gives the render. */
+  itemId?: string;
   renderId?: string;
   board?: string;
   boardFrame?: string;
@@ -38,6 +41,7 @@ export interface NoteInput {
 
 export class Review {
   merges: Merges | null = null;
+  space: Space | null = null;
 
   constructor(private app: App, private renders: Renders) {
     renders.onDone = (r) => this.renderDone(r);
@@ -51,12 +55,24 @@ export class Review {
     const shapes = (input.shapes ?? []).filter(isShape) as Shape[];
     let threadId = input.threadId ?? null;
     let renderId = input.renderId ?? null;
+    let itemId: string | null = input.itemId ?? null;
+    let board = input.board ?? null;
+    if (itemId) {
+      const it = app.db.get("SELECT * FROM space_items WHERE id = ?", itemId);
+      if (!it || it.project_id !== projectId) throw new HttpError(404, "no such item in the project");
+      threadId = it.thread_id;
+      const meta = JSON.parse(it.meta ?? "{}");
+      if (it.kind === "render") renderId = it.ref;
+      else if (it.kind === "media" && meta.renderId) renderId = meta.renderId;
+      else if (it.kind === "board") board = it.ref;
+    }
     let parent: Row | undefined;
     if (input.parentId) {
       parent = app.db.get("SELECT * FROM notes WHERE id = ?", input.parentId);
       if (!parent) throw new HttpError(404, "no such note");
       threadId = parent.thread_id;
       renderId = parent.render_id;
+      itemId = parent.item_id ?? null;
     }
     if (renderId) {
       const r = renderRow(app, renderId);
@@ -66,7 +82,8 @@ export class Review {
     const id = randomUUID();
     app.db.insert("notes", {
       id, project_id: projectId, thread_id: threadId, render_id: renderId,
-      board: parent?.board ?? input.board ?? null, board_frame: parent?.board_frame ?? input.boardFrame ?? null,
+      item_id: itemId,
+      board: parent?.board ?? board, board_frame: parent?.board_frame ?? input.boardFrame ?? null,
       frame_in: parent ? parent.frame_in : input.frameIn ?? null,
       frame_out: parent ? parent.frame_out : input.frameOut ?? input.frameIn ?? null,
       text: (input.text ?? "").slice(0, 4000), shapes: JSON.stringify(shapes),
@@ -98,8 +115,9 @@ export class Review {
     return note;
   }
 
-  notes(projectId: string, opts: { renderId?: string; threadId?: string; board?: string; open?: boolean }): Row[] {
+  notes(projectId: string, opts: { renderId?: string; threadId?: string; board?: string; itemId?: string; open?: boolean }): Row[] {
     const where = ["project_id = ?"], args: any[] = [projectId];
+    if (opts.itemId) { where.push("item_id = ?"); args.push(opts.itemId); }
     if (opts.renderId) { where.push("render_id = ?"); args.push(opts.renderId); }
     if (opts.threadId) { where.push("thread_id = ?"); args.push(opts.threadId); }
     if (opts.board) { where.push("board = ?"); args.push(opts.board); }
@@ -115,6 +133,17 @@ export class Review {
     if (note.render_id && note.frame_in !== null) {
       const f = join(renderDir(this.app, note.render_id), "frames", `${String(note.frame_in).padStart(5, "0")}.jpg`);
       if (existsSync(f)) { img = await loadImage(readFileSync(f)); w = img.width; h = img.height; }
+    }
+    if (!img && note.item_id) {
+      const it = this.app.db.get("SELECT * FROM space_items WHERE id = ?", note.item_id);
+      const meta = it ? JSON.parse(it.meta ?? "{}") : {};
+      if (it?.kind === "media" && meta.class === "image" && this.app.store.has(it.ref)) {
+        try {
+          img = await loadImage(readFileSync(this.app.store.pathOf(it.ref)));
+          const k = Math.min(1, 1280 / Math.max(img.width, img.height));
+          w = Math.round(img.width * k); h = Math.round(img.height * k);
+        } catch { img = null; }
+      }
     }
     let boardStill: any = null;
     if (!img && note.board && note.board_frame) {
@@ -164,6 +193,8 @@ export class Review {
     }
     if (!threadId) throw new HttpError(400, "the notes have no thread to go to");
     const t = app.thread(threadId);
+    if (t.state === "archived" || t.state === "merged") throw new HttpError(409, "the thread is closed");
+    if (!app.onThreadMessage) throw new HttpError(503, "agents are off on this server");
     const where = render ? "render_id = ?" : "board = ? AND thread_id = ?";
     const args = render ? [render.id] : [scope.board, threadId];
     const notes = app.db.all(`SELECT * FROM notes WHERE ${where} AND status = 'open' AND parent_id IS NULL ORDER BY frame_in, created`, ...args);
@@ -190,6 +221,60 @@ export class Review {
     app.sendToThread(t.id, lines.join("\n"), actor, images);
     app.hub.emit({ type: "note", projectId, threadId: t.id });
     return notes.length;
+  }
+
+  /**
+   * Send all feedback of a thread to its agent as one message: each open note
+   * with an image of its drawing, each file that a person put in the space,
+   * and a text.
+   */
+  async sendFeedback(threadId: string, actor: Actor, text = ""): Promise<{ notes: number; files: number }> {
+    const app = this.app;
+    const t = app.thread(threadId);
+    if (!this.space) throw new HttpError(500, "the space is not ready");
+    // Check that the agent can take the message before anything is marked as sent.
+    if (t.state === "archived" || t.state === "merged") throw new HttpError(409, "the thread is closed");
+    if (!app.onThreadMessage) throw new HttpError(503, "agents are off on this server");
+    const notes = app.db.all("SELECT * FROM notes WHERE thread_id = ? AND status = 'open' AND parent_id IS NULL ORDER BY created", t.id);
+    const files = this.space.takeUnsentFiles(t.id);
+    if (notes.length === 0 && files.length === 0 && !text.trim()) throw new HttpError(409, "there is no feedback to send: write a note, draw on an item, or add a file");
+    const dir = join(t.worktree, ".cograph", "notes");
+    const lines: string[] = [];
+    const images: { path: string; mime: string }[] = [];
+    if (text.trim()) lines.push(text.trim(), "");
+    if (files.length) {
+      lines.push(`${actor.name} put ${files.length} item${files.length > 1 ? "s" : ""} in the space of this thread:`);
+      for (const f of files) {
+        const m = f.item.meta;
+        if (f.item.kind === "media") lines.push(`- ${f.item.title} (${m.class}${m.note ? `; ${m.note}` : ""}): ${f.rel}`);
+        else if (f.item.kind === "text") lines.push(`- a note card: ${m.text ?? f.item.title}`);
+        else lines.push(`- the ${f.item.kind} "${f.item.title}"`);
+        if (f.isImage && images.length < 8) images.push({ path: f.path, mime: m.mime });
+      }
+      lines.push("Use a file in the project with `cograph import <file> --as assets/<path>` when it belongs in the work.", "");
+    }
+    if (notes.length) {
+      lines.push(`${notes.length} note${notes.length > 1 ? "s" : ""}:`);
+      const itemTitle = (id: string | null) => (id ? app.db.get("SELECT title FROM space_items WHERE id = ?", id)?.title : null);
+      for (const [i, n] of notes.entries()) {
+        const replies = app.db.all("SELECT * FROM notes WHERE parent_id = ? ORDER BY created", n.id);
+        const r = n.render_id ? app.db.get("SELECT version, target, draft FROM renders WHERE id = ?", n.render_id) : null;
+        const on = n.board_frame ? `board ${n.board} frame ${n.board_frame}`
+          : r ? `${String(r.target).startsWith("file:") ? r.target.slice(5) : `${r.draft ? "draft" : `v${r.version}`} ${r.target}`}${n.frame_in !== null ? `, frame ${n.frame_in}${n.frame_out !== n.frame_in ? `-${n.frame_out}` : ""}` : ""}`
+          : itemTitle(n.item_id) ?? "the thread";
+        const img = await this.noteImage(n, dir);
+        if (img && images.length < 10) images.push({ path: img, mime: "image/png" });
+        lines.push(`${i + 1}. [note ${n.id.slice(0, 8)}] on ${on}, by ${n.author}${n.author_kind === "agent" ? " (reviewer agent)" : ""}: ${n.text || "(see the drawing)"}`);
+        if (img) lines.push(`   drawing: ${join(".cograph", "notes", `${n.id.slice(0, 8)}.png`)}`);
+        for (const rp of replies) lines.push(`   reply by ${rp.author}: ${rp.text}`);
+        app.db.update("notes", n.id, { status: "sent" });
+        if (n.render_id) this.renders.update(n.render_id, { review: "changes" });
+      }
+      lines.push("", "Answer each note: commit with `cograph change -m \"...\" --note <id>` for the notes that a change answers, or reply with `cograph note reply <id> \"...\"`. Put what you want reviewed next in the space with `cograph show`, or render with `cograph render`.");
+    }
+    app.sendToThread(t.id, lines.join("\n"), actor, images);
+    app.hub.emit({ type: "note", projectId: t.project_id, threadId: t.id });
+    return { notes: notes.length, files: files.length };
   }
 
   // ------------------------------------------------------------ approvals

@@ -10,6 +10,7 @@ import { Renders } from "./renders.js";
 import { Review } from "./review.js";
 import { Merges } from "./merge.js";
 import { startHttp } from "./http.js";
+import { Space } from "./space.js";
 import { haveFfmpeg } from "../node/media.js";
 
 export function defaultHome(): string {
@@ -45,7 +46,10 @@ export async function serve(opts: ServeOptions = {}) {
   const review = new Review(app, renders);
   const merges = new Merges(app);
   review.merges = merges;
-  const server = await startHttp({ app, agents, renders, review, merges });
+  const space = new Space(app, renders);
+  review.space = space;
+  renders.onRequested = (r, actor) => { try { space.addRender(r, actor); } catch (e) { console.error("space:", e); } };
+  const server = await startHttp({ app, agents, renders, review, merges, space });
 
   // The first start makes an owner for the person who runs the server.
   let login: string | null = null;
@@ -82,5 +86,5 @@ export async function serve(opts: ServeOptions = {}) {
   };
   process.on("SIGINT", stop);
   process.on("SIGTERM", stop);
-  return { app, server, url, login, agents, renders, review, merges };
+  return { app, server, url, login, agents, renders, review, merges, space };
 }

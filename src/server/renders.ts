@@ -16,7 +16,7 @@ import { gitOk, isDirty } from "./git.js";
 import { loadProject } from "../node/load.js";
 import { validateProject } from "../format/validate.js";
 import { parseTarget, targetLabel, type RenderTarget } from "../format/types.js";
-import { renderPackage, type FrameStats } from "../node/renderer.js";
+import { renderPackage, ingestPackage, type FrameStats } from "../node/renderer.js";
 
 export function renderDir(app: App, id: string): string {
   return join(app.config.home, "renders", id);
@@ -53,6 +53,8 @@ export class Renders {
   private running = new Map<string, AbortController>();
   /** Called when a full render is done, to start the review. */
   onDone: ((render: Row) => void) | null = null;
+  /** Called when a thread asks for a render, to put it in the space of the thread. */
+  onRequested: ((render: Row, actor: Actor) => void) | null = null;
 
   constructor(private app: App) {
     // A render that ran when the server stopped starts again.
@@ -93,8 +95,24 @@ export class Renders {
       if (!draft) app.updateThread(t.id, { target: label });
     }
     this.emit(id);
+    this.onRequested?.(renderRow(app, id), actor);
     setImmediate(() => this.tick());
     return renderRow(app, id);
+  }
+
+  /**
+   * Make a review package of a video or sound file in the asset store. The
+   * package is a draft: nobody approves it, but each frame takes notes.
+   */
+  ingest(projectId: string, threadId: string, hash: string, name: string, actor: Actor): Row {
+    const id = randomUUID();
+    this.app.db.insert("renders", {
+      id, project_id: projectId, thread_id: threadId, target: `file:${name.slice(0, 120)}`, source: hash, commit_sha: null, version: null, draft: 1,
+      status: "queued", progress: 0, review: "none", requested_by: actor.name, created: now(),
+    });
+    this.emit(id);
+    setImmediate(() => this.tick());
+    return renderRow(this.app, id);
   }
 
   emit(id: string) {
@@ -165,6 +183,15 @@ export class Renders {
     mkdirSync(out, { recursive: true });
     const p = app.project(r.project_id);
     const t = r.thread_id ? app.db.get("SELECT * FROM threads WHERE id = ?", r.thread_id) : null;
+    if (String(r.target).startsWith("file:")) {
+      if (!r.source || !app.store.has(r.source)) throw new Error("the file is not in the asset store");
+      const result = await ingestPackage(app.store.pathOf(r.source), r.target.slice(5), out, (x) => this.update(r.id, { progress: x }));
+      this.update(r.id, {
+        status: "done", progress: 1, finished: now(), checks: JSON.stringify(result.checks),
+        info: JSON.stringify({ frames: result.frames, width: result.width, height: result.height, proxyWidth: result.proxyWidth, proxyHeight: result.proxyHeight, rate: result.rate, hasAudio: result.hasAudio, seconds: result.seconds }),
+      });
+      return;
+    }
     let root: string;
     if (r.draft) {
       root = t && existsSync(t.worktree) ? t.worktree : p.repo;
@@ -226,7 +253,8 @@ export class Renders {
 
   /** A queued render for a remote worker, or null. */
   claim(worker: string): Row | null {
-    const next = this.app.db.get("SELECT * FROM renders WHERE status = 'queued' ORDER BY draft DESC, created LIMIT 1");
+    // A file in a space needs the asset store, so the server makes its package itself.
+    const next = this.app.db.get("SELECT * FROM renders WHERE status = 'queued' AND target NOT LIKE 'file:%' ORDER BY draft DESC, created LIMIT 1");
     if (!next) return null;
     this.update(next.id, { status: "rendering", worker, progress: 0 });
     return renderRow(this.app, next.id);

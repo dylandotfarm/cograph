@@ -10,7 +10,6 @@
 import { h, clear, act, toast, box, md } from "./dom.js";
 import { get, post, mediaUrl } from "./api.js";
 import { state, onEvent, currentThread } from "./state.js";
-import { selectTab } from "./main.js";
 import { drawShapes, type Shape } from "../format/annotate.js";
 import { timecode } from "../format/animate.js";
 
@@ -67,7 +66,16 @@ class Frames {
   }
 }
 
-export function mountReview(el: HTMLElement): () => void {
+export interface ReviewOptions {
+  /** The render to open. */
+  renderId?: string;
+  /** The space item that holds it; notes go on the item. */
+  itemId?: string;
+  /** A video or sound file that a person or an agent put in the space, not a render. */
+  fileItem?: boolean;
+}
+
+export function mountReview(el: HTMLElement, opts: ReviewOptions = {}): () => void {
   let disposed = false;
   let renders: any[] = [];
   let render: any = null;
@@ -123,7 +131,7 @@ export function mountReview(el: HTMLElement): () => void {
     const q = t ? `?thread=${t.id}&drafts=1` : "?drafts=1";
     renders = await get(`/api/projects/${state.projectId}/renders${q}`);
     if (disposed) return;
-    let id = state.renderId;
+    let id = opts.renderId ?? state.renderId;
     if (!id || !renders.some((r) => r.id === id)) {
       if (id) {
         const r = await get(`/api/renders/${id}`).catch(() => null);
@@ -504,11 +512,16 @@ export function mountReview(el: HTMLElement): () => void {
     if (!render) return;
     const sel = h("select.input", { onchange: (e: Event) => { state.renderId = (e.target as HTMLSelectElement).value; open(state.renderId!); } },
       renders.map((r) => h("option", { value: r.id, selected: r.id === render.id }, `${r.draft ? "draft" : `v${r.version}`} ${r.target} · ${r.status}${r.review !== "none" ? ` · ${r.review}` : ""} · ${new Date(r.created).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}`)));
-    const others = renders.filter((r) => r.id !== render.id && r.target === render.target && r.status === "done");
+    // Any other render or file of the thread can be the other side: an earlier version, or a reference video.
+    const others = renders.filter((r) => r.id !== render.id && r.status === "done").sort((a, b) => (a.target === render.target ? -1 : 0) - (b.target === render.target ? -1 : 0));
     const cmpSel = h("select.input", { onchange: (e: Event) => setCompare((e.target as HTMLSelectElement).value || null).then(paintHead) },
       h("option", { value: "" }, "compare with…"),
-      others.map((r) => h("option", { value: r.id, selected: cmpRender?.id === r.id }, `${r.draft ? "draft" : `v${r.version}`}${r.review === "approved" ? " ✓ approved" : ""}`)));
+      others.map((r) => h("option", { value: r.id, selected: cmpRender?.id === r.id }, String(r.target).startsWith("file:") ? `file ${r.target.slice(5)}` : `${r.draft ? "draft" : `v${r.version}`} ${r.target}${r.review === "approved" ? " ✓ approved" : ""}`)));
     const modes = cmpRender ? (["side", "wipe", "diff"] as Compare[]).map((m) => h(`button.small${compare === m ? ".on" : ""}`, { onclick: () => { compare = m; dirty = true; paintHead(); } }, m)) : null;
+    if (opts.fileItem) {
+      clear(head, h("span.rtitle", null, h("b", null, render.target.slice(5))), h("span.dim", null, ` ${render.info?.width ?? ""}×${render.info?.height ?? ""} · ${render.info?.frames ?? "?"} frames`), h("span.spacer"), h("span", null, cmpSel), modes);
+      return;
+    }
     clear(head,
       h("span.rtitle", null, render.draft ? "draft" : `v${render.version}`, " ", h("b", null, render.target)),
       h("span", null, sel),
@@ -555,14 +568,14 @@ export function mountReview(el: HTMLElement): () => void {
   }
 
   function paintNoteForm() {
-    if (!render || render.status !== "done" || render.draft) { clear(noteForm); return; }
+    if (!render || render.status !== "done") { clear(noteForm); return; }
     const ta = h("textarea.input", { rows: 2 }) as HTMLTextAreaElement;
     noteText = ta;
     notePlaceholder();
     const add = async () => {
       const [fin, fout] = noteRange();
       if (!ta.value.trim() && draft.length === 0) return;
-      const n = await act(() => post(`/api/projects/${state.projectId}/notes`, { renderId: render.id, frameIn: fin, frameOut: fout, text: ta.value.trim(), shapes: draft }));
+      const n = await act(() => post(`/api/projects/${state.projectId}/notes`, { ...(opts.itemId && render.id === opts.renderId ? { itemId: opts.itemId } : { renderId: render.id }), frameIn: fin, frameOut: fout, text: ta.value.trim(), shapes: draft }));
       if (n) { draft = []; ta.value = ""; selectedNote = n.id; await loadNotes(); dirty = true; notePlaceholder(); }
     };
     ta.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); add(); } });
@@ -584,7 +597,7 @@ export function mountReview(el: HTMLElement): () => void {
   function paintNotes() {
     if (!render) { clear(notesEl); return; }
     const top = notes.filter((n) => !n.parent_id).sort((a, b) => (a.frame_in ?? -1) - (b.frame_in ?? -1));
-    if (top.length === 0) { clear(notesEl, h("div.dim", null, render.draft ? "A draft takes no notes." : "No notes. Draw on the frame and write a note below the player.")); return; }
+    if (top.length === 0) { clear(notesEl, h("div.dim", null, "No notes. Draw on the frame and write a note below the player. Send them with \"send feedback\" at the top.")); return; }
     clear(notesEl, top.map((n) => {
       const replies = notes.filter((r) => r.parent_id === n.id);
       const here = n.frame_in !== null && frame >= n.frame_in && frame <= (n.frame_out ?? n.frame_in);
@@ -606,22 +619,21 @@ export function mountReview(el: HTMLElement): () => void {
   }
 
   function paintActions() {
-    if (!render || render.draft || render.status !== "done") { clear(actions); return; }
-    const open = notes.filter((n) => !n.parent_id && n.status === "open").length;
+    if (!render || render.status !== "done") { clear(actions); return; }
+    if (render.draft) { clear(actions, h("a.small", { href: mediaUrl(`/api/projects/${state.projectId}/export?kind=notes&render=${render.id}`) }, "⇩ notes as OTIO")); return; }
     const approved = render.review === "approved";
     clear(actions,
-      h("button.primary.wide", { disabled: open === 0, onclick: () => act(async () => { const r = await post(`/api/renders/${render.id}/send-notes`); toast(`sent ${r.sent} notes to the agent`); await loadNotes(); }) },
-        `✎ send ${open} open note${open === 1 ? "" : "s"} to the agent`),
       approved ? h("div.approved", null, "✓ approved") : h("button.ok.wide", { onclick: () => {
         const body = prompt(`Approve v${render.version} of ${render.target}? The branch goes into the merge queue.\nA comment (optional):`, "");
         if (body !== null) act(async () => { await post(`/api/renders/${render.id}/approve`, { body: body || undefined }); toast("approved: the branch is in the merge queue"); render.review = "approved"; paintHead(); paintActions(); });
-      } }, "✓ approve"),
+      } }, "✓ approve this version"),
       h("a.small", { href: mediaUrl(`/api/projects/${state.projectId}/export?kind=notes&render=${render.id}`) }, "⇩ notes as OTIO"));
   }
 
   async function paintBottom() {
     if (!render) { clear(bottom); return; }
-    const tabs = h("div.subtabs", null, (["checks", "changes", "history"] as const).map((t) => h(`button.tab${bottomTab === t ? ".on" : ""}`, { onclick: () => { bottomTab = t; paintBottom(); } }, t)));
+    if (opts.fileItem) bottomTab = "checks";
+    const tabs = h("div.subtabs", null, (opts.fileItem ? (["checks"] as const) : (["checks", "changes", "history"] as const)).map((t) => h(`button.tab${bottomTab === t ? ".on" : ""}`, { onclick: () => { bottomTab = t; paintBottom(); } }, t)));
     let body: HTMLElement;
     if (bottomTab === "checks") {
       const c = render.checks;
@@ -645,7 +657,7 @@ export function mountReview(el: HTMLElement): () => void {
           h("b", null, "approvals and verdicts"),
           d.approvals.length ? h("ul", null, d.approvals.map((a: any) => h("li", null, h("b", null, a.author), a.author_kind === "agent" ? " ◇" : "", ` ${a.decision}`, a.body ? [": ", md(a.body)] : null))) : h("div.dim", null, "none yet"),
           h("b", null, "versions of this target"),
-          h("ul", null, d.versions.map((v: any) => h("li", null, h("a", { href: "#", onclick: (e: Event) => { e.preventDefault(); selectTab("review", v.id); } }, `v${v.version}`), ` ${v.status} · ${v.review}`))));
+          h("ul", null, d.versions.map((v: any) => h("li", null, h("a", { href: "#", onclick: (e: Event) => { e.preventDefault(); open(v.id); } }, `v${v.version}`), ` ${v.status} · ${v.review}`))));
       }
     }
     clear(bottom, tabs, h("div.subbody", null, body));

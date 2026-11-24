@@ -10,7 +10,8 @@ export interface Me {
   server: { agents: boolean; autoReview: boolean; version: string };
 }
 
-export type Tab = "review" | "board" | "preview" | "changes" | "assets" | "merge" | "team" | "export";
+/** What the right column shows: the space of the open thread, or a view of the project. */
+export type Pane = "space" | "main" | "changes" | "assets" | "merge" | "team" | "export";
 
 export interface State {
   me: Me | null;
@@ -19,17 +20,17 @@ export interface State {
   threads: any[];
   threadId: string | null;
   items: any[];
-  tab: Tab;
-  /** The render open in the review tab. */
+  pane: Pane;
+  /** A render to open in the space when it shows. */
   renderId: string | null;
-  /** The board open in the board tab. */
+  /** The board that a board view shows. */
   boardId: string | null;
   connected: boolean;
 }
 
 export const state: State = {
   me: null, projects: [], projectId: null, threads: [], threadId: null, items: [],
-  tab: "review", renderId: null, boardId: null, connected: false,
+  pane: "space", renderId: null, boardId: null, connected: false,
 };
 
 type Listener = (e: any) => void;
@@ -93,20 +94,20 @@ export function currentProject(): any | null {
   return state.projects.find((p) => p.id === state.projectId) ?? null;
 }
 
-/** The address in the location bar: #/<project>/<thread>/<tab>/<item>. */
+const PANES: Pane[] = ["space", "main", "changes", "assets", "merge", "team", "export"];
+
+/** The address in the location bar: #/<project>/<thread>/<pane>. */
 export function writeHash() {
-  const parts = [state.projectId ?? "", state.threadId ?? "-", state.tab, state.tab === "review" ? state.renderId ?? "" : state.tab === "board" ? state.boardId ?? "" : ""];
-  const h = "#/" + parts.join("/").replace(/\/+$/, "");
+  const parts = [state.projectId ?? "", state.threadId ?? "-", state.pane];
+  const h = "#/" + parts.join("/");
   if (location.hash !== h) history.replaceState(null, "", h);
 }
 
 export function readHash(): Partial<State> {
-  const [p, t, tab, item] = location.hash.replace(/^#\/?/, "").split("/");
+  const [p, t, pane] = location.hash.replace(/^#\/?/, "").split("/");
   const out: Partial<State> = {};
   if (p) out.projectId = p;
   if (t && t !== "-") out.threadId = t;
-  if (tab) out.tab = tab as Tab;
-  if (item && tab === "review") out.renderId = item;
-  if (item && tab === "board") out.boardId = item;
+  if (pane && PANES.includes(pane as Pane)) out.pane = pane as Pane;
   return out;
 }

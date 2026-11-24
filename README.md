@@ -24,14 +24,15 @@ To link the command onto your PATH: `ln -s "$PWD/bin/cograph" ~/.local/bin/cogra
 
 ## Things to try
 
-1. Open the **board** tab. The cograph renderer draws each frame of the board from its source. Click a frame, draw on it, and write a note.
-2. Open the **preview** tab and press space. The browser plays the source of main, with its sound.
-3. Start a thread (`+ new thread` on the left). For example: kind `shot`, prompt "In shot logo, make the squares land with a bounce and add a whoosh before the first one. Render it for review."
-4. Watch the agent work in the middle column. When it renders, the render shows in the conversation. The automated checks run, then the reviewer agent reviews it.
-5. Open the **review** tab. Step frames with ← and →, set a loop with `i` and `o`, compare versions (wipe, side by side, difference), draw on a frame (`p`, `a`, `b`, `e`, `t`), and write notes. Press **send notes to the agent**: the agent gets your notes with an image of each drawing, and makes a new version.
-6. Press **approve**. The branch goes into the **merge queue**, and the queue merges it into main. A branch that conflicts gets a merge thread.
-7. Drop a file (an image, a WAV, a font) into the composer of a thread, and ask the agent to use it. The agent imports it into the asset store, and `assets.json` names it by its hash.
-8. Open the **export** tab for Lottie, OpenTimelineIO (OTIO) and EDL files.
+The screen has three columns: the projects and threads, the conversation of the open thread, and the **space** of that thread. A thread is one agent on one branch for one task. The space is a free canvas of what that task needs you to look at. The agent and you decide what goes in it.
+
+1. Start a thread (`+ new thread`). For example: "Make two style-frame options for the logo end card as stills, one warm and one cool, and put both in the space." Or: "In shot logo, make the squares land with a bounce and add a whoosh before the first one. Render it."
+2. Watch the agent work in the middle column. Its stills, renders, boards and live previews appear in the space as cards. A render also runs the automated checks and the reviewer agent.
+3. Double-click a card to open it. A render or a video plays frame by frame with its sound: step with ← and →, set a loop with `i` and `o`, and compare with another version or with a reference video (wipe, side by side, difference). An image opens for drawing. A board opens as a canvas. Draw (`p`, `a`, `b`, `e`, `t`) and write notes. `esc` goes back to the space.
+4. Drop your own files on the space: reference images, screenshots, drawovers, videos, sound, anything. A video or a sound file becomes playable frame by frame too.
+5. Press **send feedback**. The agent gets one message with each note, an image of each drawing, each file that you added, and your text. It answers with a new version in the space.
+6. When the work is right, press **approve thread** (or approve one version of a render). The branch goes into the merge queue, which merges it into main. A branch that conflicts gets a merge thread.
+7. The project views are on the left: **main** (a live preview of main), changes, the merge queue, the asset store, exports (Lottie, OTIO, EDL) and the team.
 
 ## Commands
 

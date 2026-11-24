@@ -48,7 +48,25 @@ cograph change -m "Move the logo up 40 px" --note 3f2a91c0
 - `cograph change` formats the files, validates, stores new versions of working assets, commits with a `Cograph-Change:` trailer and records the change. Do not use `git commit` directly: the reviewer flags a commit without a trailer.
 - To record a script that edits the source: `cograph change -m "<why>" -- python3 tools/scale_all.py`.
 
-## 5. Render for review
+## 5. Show the work in the space
+
+Each thread has a **space**: a free canvas that the person looks at next to this conversation. You and the people decide what goes in it. Put there what the person must look at, in the form that fits the task:
+
+```
+cograph show .cograph/stills/shot-title-40.png --title "the title at its peak"
+cograph show exports/styleframe.png --note "two options: left warm, right cool"
+cograph show reference/walk-cycle.mp4               a video plays frame by frame, with its sound
+cograph show board:main                             a board, drawn live from your worktree
+cograph show preview:sequence:main                  a live preview of a target, before a render
+cograph show --text "Question: should the logo stay on screen to the end?"
+cograph space                                       what the space holds now
+```
+
+A render goes into the space by itself. People draw on items, write notes on frames, and drop their own files (references, screenshots, drawovers, sounds) into the space. All of it comes back to you as one message of feedback.
+
+Do not force a pipeline: a still can be the final output, a video can be a reference for a board, a board can be the whole task.
+
+## 6. Render for review
 
 ```
 cograph render shot:intro
@@ -60,16 +78,16 @@ A full render renders the last commit, so commit first. The command waits for th
 
 Then **stop your turn** and say what you did and what you rendered. The automated reviewer looks next, then a person. Do not render the same commit again while you wait.
 
-## 6. Answer the notes
+## 7. Answer the feedback
 
-Notes come back as a message. Each note has an ID, a frame or a frame range, a text, and often an image of a drawing on the frame (the path is in the message, under `.cograph/notes/`). Read each image.
+Feedback comes back as a message. Each note has an ID, the item it is on (a frame or a frame range of a video, an image, a board frame), a text, and often an image of a drawing (the path is in the message, under `.cograph/notes/`). Files that people put in the space are copied to `.cograph/files/`. Read each image and each file.
 
 For each note:
 
 - Change the source, and commit with `--note <id>`; or
 - If you do not change it, say why: `cograph note reply <id> "<why>"`.
 
-Then render again, and stop your turn.
+Then show or render the next version, and stop your turn.
 
 ## Files from people
 

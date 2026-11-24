@@ -14,6 +14,7 @@ import type { Agents } from "./agent.js";
 import { renderDir, renderRow, publicRender, type Renders } from "./renders.js";
 import type { Review } from "./review.js";
 import type { Merges } from "./merge.js";
+import { type Space, ITEM_KINDS, publicItem } from "./space.js";
 import { recordChange, changesForRange, listChanges } from "./changes.js";
 import { git, gitOk, safeRef } from "./git.js";
 import { readManifest, materialize } from "./store.js";
@@ -31,6 +32,7 @@ const MIME: Record<string, string> = {
   ".gif": "image/gif", ".svg": "image/svg+xml", ".mp4": "video/mp4", ".wav": "audio/wav", ".mp3": "audio/mpeg",
   ".ttf": "font/ttf", ".otf": "font/otf", ".woff2": "font/woff2", ".map": "application/json", ".txt": "text/plain; charset=utf-8",
   ".md": "text/markdown; charset=utf-8", ".otio": "application/json", ".edl": "text/plain; charset=utf-8",
+  ".mov": "video/quicktime", ".webm": "video/webm", ".pdf": "application/pdf", ".flac": "audio/flac", ".ogg": "audio/ogg", ".m4a": "audio/mp4",
 };
 
 /** The largest body that the API reads into memory: an asset upload. */
@@ -71,10 +73,10 @@ async function json(c: Ctx): Promise<any> {
 }
 
 /** Serve a file, with HTTP range requests for media. */
-function serveFile(req: IncomingMessage, res: ServerResponse, file: string, opts: { download?: string; cache?: boolean } = {}) {
+function serveFile(req: IncomingMessage, res: ServerResponse, file: string, opts: { download?: string; cache?: boolean; type?: string } = {}) {
   if (!existsSync(file) || !statSync(file).isFile()) throw new HttpError(404, "no such file");
   const size = statSync(file).size;
-  const type = MIME[extname(file).toLowerCase()] ?? "application/octet-stream";
+  const type = opts.type ?? MIME[extname(file).toLowerCase()] ?? "application/octet-stream";
   const headers: Record<string, string | number> = {
     "content-type": type, "accept-ranges": "bytes",
     "cache-control": opts.cache ? "private, max-age=31536000, immutable" : "no-cache",
@@ -126,10 +128,11 @@ export interface Services {
   renders: Renders;
   review: Review;
   merges: Merges;
+  space: Space;
 }
 
 export function startHttp(s: Services): Promise<Server> {
-  const { app, renders, review, merges } = s;
+  const { app, renders, review, merges, space } = s;
   const routes: { method: string; re: RegExp; h: Handler; open?: boolean }[] = [];
   const route = (method: string, path: string, h: Handler, open = false) => {
     const re = new RegExp("^" + path.replace(/:[a-z]+/g, "([^/]+)") + "$");
@@ -351,6 +354,91 @@ export function startHttp(s: Services): Promise<Server> {
     return { ok: true, output: r.stdout.trim() };
   });
 
+  // ------------------------------------------------------------ the space of a thread
+
+  /** A person of the project, or the agent of this thread. */
+  const threadActor = (c: Ctx, t: Row) => {
+    if (c.actor.kind === "agent" && c.actor.threadId !== t.id) throw new HttpError(403, "an agent may change only the space of its own thread");
+  };
+  route("GET", "/api/threads/:t/space", (c) => {
+    const t = app.thread(c.params[0]);
+    inProject(app, c.actor, t.project_id);
+    return space.items(t.id).map((it) => {
+      if (it.kind === "render") return { ...it, render: (() => { try { return publicRender(renderRow(app, it.ref)); } catch { return null; } })() };
+      if (it.kind === "media" && it.meta.renderId) return { ...it, render: (() => { try { return publicRender(renderRow(app, it.meta.renderId)); } catch { return null; } })() };
+      return it;
+    });
+  });
+  route("POST", "/api/threads/:t/space", async (c) => {
+    const t = app.thread(c.params[0]);
+    inProject(app, c.actor, t.project_id);
+    threadActor(c, t);
+    const b = await json(c);
+    if (!ITEM_KINDS.includes(b.kind) || b.kind === "media") throw new HttpError(400, "the kind is render, board, preview or text; send a file to /space/file");
+    if (b.kind === "render") {
+      const r = renderRow(app, String(b.ref ?? ""));
+      if (r.project_id !== t.project_id) throw new HttpError(400, "the render is not in the project");
+      b.title ??= String(r.target).startsWith("file:") ? r.target.slice(5) : `${r.draft ? "draft" : `v${r.version}`} ${r.target}`;
+    }
+    if (b.kind === "board") b.title ??= `board ${b.ref}`;
+    if (b.kind === "preview") b.title ??= `preview ${b.ref}`;
+    if (b.kind === "text") b.title ??= String(b.meta?.text ?? "").slice(0, 40);
+    if (b.kind === "text" && !String(b.meta?.text ?? "").trim()) throw new HttpError(400, "a text item needs meta.text");
+    return space.add(t.id, { kind: b.kind, ref: b.ref ?? null, title: b.title, meta: b.kind === "text" ? { text: String(b.meta.text).slice(0, 4000), color: b.meta.color } : b.meta, x: b.x, y: b.y, w: b.w }, c.actor);
+  });
+  route("POST", "/api/threads/:t/space/file", async (c) => {
+    // The body is the file. A person drops it, or an agent runs `cograph show <file>`.
+    const t = app.thread(c.params[0]);
+    inProject(app, c.actor, t.project_id);
+    threadActor(c, t);
+    const name = basename(c.url.searchParams.get("name") ?? "file").slice(0, 200) || "file";
+    const tmp = join(tmpdir(), `cograph-space-${randomUUID()}`);
+    await new Promise<void>((resolve_, reject) => {
+      let n = 0;
+      const out = createWriteStream(tmp);
+      c.req.on("data", (d) => { n += d.length; if (n > MAX_BODY) { c.req.destroy(); reject(new HttpError(413, "the file is too large")); } });
+      c.req.pipe(out);
+      out.on("finish", () => resolve_());
+      out.on("error", reject);
+      c.req.on("error", reject);
+    });
+    try {
+      const { hash, size } = await app.store.putFile(tmp);
+      if (!app.db.get("SELECT hash FROM assets WHERE hash = ?", hash)) app.db.insert("assets", { hash, size, name, mime: MIME[extname(name).toLowerCase()] ?? null, supplied_by: c.actor.name, created: now() });
+      app.db.run("INSERT OR IGNORE INTO project_assets (project_id, hash) VALUES (?, ?)", t.project_id, hash);
+      const num = (k: string) => (c.url.searchParams.has(k) ? Number(c.url.searchParams.get(k)) : undefined);
+      return space.addFile(t.id, hash, name, c.actor, { title: c.url.searchParams.get("title") ?? undefined, x: num("x"), y: num("y"), note: c.url.searchParams.get("note") ?? undefined });
+    } finally {
+      rmSync(tmp, { force: true });
+    }
+  });
+  route("PATCH", "/api/space/:i", async (c) => {
+    const it = space.item(c.params[0]);
+    inProject(app, c.actor, it.project_id);
+    threadActor(c, app.thread(it.thread_id));
+    return space.move(it.id, await json(c), c.actor);
+  });
+  route("DELETE", "/api/space/:i", (c) => {
+    const it = space.item(c.params[0]);
+    inProject(app, c.actor, it.project_id);
+    threadActor(c, app.thread(it.thread_id));
+    space.remove(it.id, c.actor);
+    return { ok: true };
+  });
+  route("GET", "/api/space/:i/file", (c) => {
+    const it = space.item(c.params[0]);
+    inProject(app, c.actor, it.project_id);
+    if (it.kind !== "media" || !app.store.has(it.ref)) throw new HttpError(404, "the item has no file");
+    const meta = publicItem(it).meta;
+    return serveFile(c.req, c.res, app.store.pathOf(it.ref), { cache: true, download: c.url.searchParams.get("download") ? meta.name : undefined, type: meta.mime });
+  });
+  route("POST", "/api/threads/:t/feedback", async (c) => {
+    person(c.actor);
+    const t = app.thread(c.params[0]);
+    const b = await json(c);
+    return review.sendFeedback(t.id, c.actor, String(b.text ?? ""));
+  });
+
   // ------------------------------------------------------------ renders
 
   route("POST", "/api/projects/:p/renders", async (c) => {
@@ -432,7 +520,7 @@ export function startHttp(s: Services): Promise<Server> {
   route("GET", "/api/projects/:p/notes", (c) => {
     inProject(app, c.actor, c.params[0]);
     const q = c.url.searchParams;
-    return review.notes(c.params[0], { renderId: q.get("render") ?? undefined, threadId: q.get("thread") ?? undefined, board: q.get("board") ?? undefined, open: q.get("open") === "1" });
+    return review.notes(c.params[0], { renderId: q.get("render") ?? undefined, threadId: q.get("thread") ?? undefined, board: q.get("board") ?? undefined, itemId: q.get("item") ?? undefined, open: q.get("open") === "1" });
   });
   route("POST", "/api/projects/:p/notes", async (c) => {
     inProject(app, c.actor, c.params[0]);

@@ -1,30 +1,29 @@
 /**
  * The cograph client. The layout is a terminal UI in a browser window: panels
- * of monospace cells with box-drawing borders. Media (the player, the board,
- * the live preview) get pixel panes inside the cells.
+ * of monospace cells with box-drawing borders. On the left are the projects
+ * and the threads; in the middle is the conversation of the open thread; on
+ * the right is the space of that thread, where its work is reviewed. Media
+ * get pixel panes inside the cells.
  */
 import { setToken, get, getToken } from "./api.js";
 import { h, clear, act } from "./dom.js";
-import { state, connect, refreshProjects, refreshThreads, onEvent, writeHash, readHash, currentThread, type Tab } from "./state.js";
+import { state, connect, refreshProjects, refreshThreads, onEvent, writeHash, readHash, currentThread, emitLocal, type Pane } from "./state.js";
 import { renderSidebar } from "./sidebar.js";
 import { renderThread } from "./thread.js";
-import { mountReview } from "./review.js";
-import { mountBoard } from "./board.js";
+import { mountSpace } from "./space.js";
 import { mountPreview } from "./preview.js";
 import { mountChanges, mountAssets, mountMerge, mountTeam, mountExport } from "./panels.js";
 
-const TABS: { id: Tab; label: string; key: string }[] = [
-  { id: "review", label: "review", key: "1" },
-  { id: "board", label: "board", key: "2" },
-  { id: "preview", label: "preview", key: "3" },
-  { id: "changes", label: "changes", key: "4" },
-  { id: "assets", label: "assets", key: "5" },
-  { id: "merge", label: "merge queue", key: "6" },
-  { id: "export", label: "export", key: "7" },
-  { id: "team", label: "team", key: "8" },
+export const PROJECT_PANES: { id: Pane; label: string }[] = [
+  { id: "main", label: "main" },
+  { id: "changes", label: "changes" },
+  { id: "merge", label: "merge queue" },
+  { id: "assets", label: "assets" },
+  { id: "export", label: "export" },
+  { id: "team", label: "team" },
 ];
 
-let sidebarEl: HTMLElement, threadEl: HTMLElement, mediaEl: HTMLElement, tabsEl: HTMLElement, statusEl: HTMLElement, paneEl: HTMLElement;
+let sidebarEl: HTMLElement, threadEl: HTMLElement, statusEl: HTMLElement, paneEl: HTMLElement, paneHead: HTMLElement;
 let unmountPane: (() => void) | null = null;
 let paneKey = "";
 
@@ -32,9 +31,9 @@ function layout() {
   const app = document.getElementById("app")!;
   sidebarEl = h("aside.col.sidebar");
   threadEl = h("main.col.thread");
-  tabsEl = h("nav.tabs");
+  paneHead = h("div.pane-head");
   paneEl = h("div.pane");
-  mediaEl = h("section.col.media", null, tabsEl, paneEl);
+  const mediaEl = h("section.col.media", null, paneHead, paneEl);
   statusEl = h("footer.status");
   const resizer = h("div.resizer", { title: "drag to resize" });
   let dragging = false;
@@ -56,6 +55,7 @@ export function selectProject(id: string | null) {
   state.renderId = null;
   state.boardId = null;
   state.threads = [];
+  state.pane = "main";
   refreshThreads();
   rerender();
 }
@@ -63,6 +63,7 @@ export function selectProject(id: string | null) {
 export async function selectThread(id: string | null) {
   state.threadId = id;
   state.items = [];
+  state.pane = id ? "space" : "main";
   rerender();
   if (id) {
     state.items = await get(`/api/threads/${id}/items`);
@@ -70,19 +71,30 @@ export async function selectThread(id: string | null) {
   }
 }
 
-export function selectTab(tab: Tab, item?: string | null) {
-  state.tab = tab;
-  if (tab === "review" && item !== undefined) state.renderId = item;
-  if (tab === "board" && item !== undefined) state.boardId = item;
+export function selectPane(pane: Pane) {
+  state.pane = pane;
   rerender();
 }
 
-function renderTabs() {
-  clear(tabsEl, TABS.map((t) => h(`button.tab${state.tab === t.id ? ".on" : ""}`, { onclick: () => selectTab(t.id), title: `alt+${t.key}` }, `${t.key} ${t.label}`)));
+/** Open a render of the open thread in its space. */
+export function openRender(renderId: string) {
+  state.renderId = renderId;
+  if (state.pane !== "space") selectPane("space");
+  emitLocal({ type: "focus-render", renderId });
+}
+
+function renderPaneHead() {
+  const t = currentThread();
+  const inSpace = state.pane === "space" && t;
+  paneHead.hidden = !!inSpace;
+  clear(paneHead,
+    inSpace ? h("span.dim", null, `space of "${t!.title}"`) : h("span.dim", null, `project · ${PROJECT_PANES.find((p) => p.id === state.pane)?.label ?? ""}`),
+    h("span.spacer"),
+    !inSpace && t ? h("button.small", { onclick: () => selectPane("space") }, `◀ back to the space of "${t.title}"`) : null);
 }
 
 function renderPane() {
-  const key = `${state.projectId}|${state.threadId}|${state.tab}|${state.tab === "review" ? state.renderId : state.tab === "board" ? state.boardId : ""}`;
+  const key = `${state.projectId}|${state.threadId}|${state.pane}`;
   if (key === paneKey) return;
   paneKey = key;
   unmountPane?.();
@@ -92,17 +104,18 @@ function renderPane() {
     paneEl.append(h("div.empty", null, "Pick a project on the left, or make one."));
     return;
   }
-  const m = { review: mountReview, board: mountBoard, preview: mountPreview, changes: mountChanges, assets: mountAssets, merge: mountMerge, team: mountTeam, export: mountExport }[state.tab];
+  if (state.pane === "space" && !state.threadId) state.pane = "main";
+  const m = { space: mountSpace, main: (el: HTMLElement) => mountPreview(el), changes: mountChanges, assets: mountAssets, merge: mountMerge, team: mountTeam, export: mountExport }[state.pane];
   unmountPane = m(paneEl) ?? null;
 }
 
 function renderStatus() {
   const t = currentThread();
   clear(statusEl,
-    h(`span.conn.${state.connected ? "ok" : "bad"}`, null, state.connected ? "● connected " : "○ offline "),
-    h("span", null, ` ${state.me?.name ?? ""} (${state.me?.role ?? ""})`),
-    t ? h("span.dim", null, ` │ ${t.branch} │ ${t.state} │ ${t.status}`) : null,
-    h("span.keys", null, "alt+1…8 tabs · space play · ←/→ step · shift+←/→ 10 frames · i/o loop · [ ] notes"),
+    h(`span.conn.${state.connected ? "ok" : "bad"}`, null, state.connected ? "● connected" : "○ offline"),
+    h("span", null, `${state.me?.name ?? ""} (${state.me?.role ?? ""})`),
+    t ? h("span.dim", null, `│ ${t.branch} │ ${t.state} │ ${t.status}`) : null,
+    h("span.keys", null, "space: drop files · double-click opens · esc back │ player: space play · ←/→ step · i/o loop · [ ] notes"),
   );
 }
 
@@ -110,8 +123,8 @@ export function rerender() {
   if (!state.me) return;
   renderSidebar(sidebarEl);
   renderThread(threadEl);
-  renderTabs();
   renderPane();
+  renderPaneHead();
   renderStatus();
   writeHash();
 }
@@ -156,6 +169,7 @@ async function start() {
   if (state.projectId && !state.projects.some((p) => p.id === state.projectId)) state.projectId = state.projects[0]?.id ?? null;
   if (state.projectId) state.threads = await get(`/api/projects/${state.projectId}/threads`);
   if (state.threadId) state.items = await act(() => get(`/api/threads/${state.threadId}/items`)) ?? [];
+  if (!state.threadId && state.pane === "space") state.pane = "main";
   connect();
   onEvent((e) => {
     if (["threads", "projects", "connection"].includes(e.type)) rerender();
@@ -163,12 +177,6 @@ async function start() {
     if (e.type === "thread" && e.threadId === state.threadId) renderStatus();
   });
   rerender();
-  document.addEventListener("keydown", (e) => {
-    if (e.altKey && /^[1-8]$/.test(e.key)) {
-      e.preventDefault();
-      selectTab(TABS[Number(e.key) - 1].id);
-    }
-  });
 }
 
 start();

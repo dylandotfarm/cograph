@@ -5,7 +5,7 @@
 import { h, clear, act, md, toast } from "./dom.js";
 import { post, fileToBase64, mediaUrl } from "./api.js";
 import { state, currentThread } from "./state.js";
-import { selectTab, selectThread } from "./main.js";
+import { openRender, selectThread } from "./main.js";
 
 let shownThread: string | null = null;
 let listEl: HTMLElement | null = null;
@@ -20,7 +20,7 @@ export function renderThread(el: HTMLElement, item?: any) {
     clear(el, h("div.empty", null,
       h("pre.logo", null, "┌──────────────────────────────┐\n│ cograph                      │\n│ many agents · many people    │\n└──────────────────────────────┘"),
       h("p", null, state.projectId ? "Pick a thread on the left, or start one. A thread is one agent on one branch, for one task." : "Pick or make a project."),
-      state.projectId ? h("p.dim", null, "Tip: open the board tab to see the board of the project, and the preview tab to play the source of main.") : null));
+      state.projectId ? h("p.dim", null, "Each thread has a space on the right. The agent puts its work there: renders, images, videos, a board, a live preview. You draw on it, write notes, drop in reference files, and send the feedback back. On the right now: the source of main, live.") : null));
     return;
   }
   if (item && shownThread === t.id && listEl) {
@@ -58,7 +58,7 @@ function header(t: any): HTMLElement {
     h("div.meta", null,
       h("span", null, t.branch), " · ", h(`span.state-${t.state}`, null, t.state), " · ",
       h(`span.st-${t.status}`, null, t.status === "running" ? "working…" : t.status),
-      t.target ? [" · ", h("a", { href: "#", onclick: (e: Event) => { e.preventDefault(); selectTab("review", null); } }, t.target)] : null),
+      t.target ? [" · ", h("span", null, t.target)] : null),
     h("div.btns", null,
       t.status === "running" ? h("button", { onclick: () => act(() => post(`/api/threads/${t.id}/interrupt`), "interrupted") }, "■ stop") : null,
       !closed && canWork ? h("button", { title: "merge main into this branch", onclick: () => act(async () => { const r = await post(`/api/threads/${t.id}/sync`); toast(r.output || "up to date"); }) }, "⇣ sync main") : null,
@@ -68,7 +68,7 @@ function header(t: any): HTMLElement {
 }
 
 function composer(t: any): HTMLElement {
-  if (state.me?.role === "reviewer") return h("div.composer.dim", null, "A reviewer writes notes in the review tab; only an artist or an owner writes to the agent.");
+  if (state.me?.role === "reviewer") return h("div.composer.dim", null, "A reviewer draws and writes notes in the space; only an artist or an owner writes to the agent.");
   if (t.state === "merged" || t.state === "archived") return h("div.composer.dim", null, `The thread is ${t.state}.`);
   const ta = h("textarea.input", { rows: 3, placeholder: `Write to the agent as ${state.me?.name}. Enter sends, shift+enter is a new line. Drop files here.` }) as HTMLTextAreaElement;
   ta.value = drafts.get(t.id) ?? "";
@@ -129,7 +129,7 @@ function itemView(it: any): HTMLElement {
     case "render": {
       const pct = Math.round((d.progress ?? 0) * 100);
       const bar = d.status === "rendering" ? h("span.bar", null, "█".repeat(Math.round(pct / 10)) + "░".repeat(10 - Math.round(pct / 10)), ` ${pct}%`) : null;
-      return h(`div.item.render.${d.status}`, { onclick: () => selectTab("review", d.renderId) },
+      return h(`div.item.render.${d.status}`, { onclick: () => openRender(d.renderId) },
         h("span.glyph", null, "▶"),
         h("b", null, d.draft ? "draft" : `v${d.version}`), ` ${d.target} · ${d.status}`, bar,
         d.checks ? h(`span.check.${d.checks}`, null, ` checks ${d.checks}`) : null,
@@ -138,7 +138,7 @@ function itemView(it: any): HTMLElement {
         d.error ? h("div.err", null, d.error) : null);
     }
     case "review":
-      return h(`div.item.review.${d.decision}`, { onclick: () => selectTab("review", d.renderId) },
+      return h(`div.item.review.${d.decision}`, { onclick: () => openRender(d.renderId) },
         h("div.who", null, h("span.name", null, "reviewer"), h("span.tag", null, "agent"), h("span.time", null, time(it.created))),
         h("div", null, h("b", null, d.decision === "approve" ? "✓ approves" : d.decision === "changes" ? "✎ asks for changes" : "? no clear verdict"), d.notes ? ` · ${d.notes} notes` : ""),
         md(d.summary ?? ""));
@@ -150,6 +150,6 @@ function itemView(it: any): HTMLElement {
     case "error":
       return h("div.item.error", null, "✕ ", d.text);
     default:
-      return h("div.item.event", { onclick: d.renderId ? () => selectTab("review", d.renderId) : undefined }, h("span.glyph", null, "•"), " ", d.text ?? it.kind, h("span.time", null, time(it.created)));
+      return h("div.item.event", { onclick: d.renderId ? () => openRender(d.renderId) : undefined }, h("span.glyph", null, "•"), " ", d.text ?? it.kind, h("span.time", null, time(it.created)));
   }
 }

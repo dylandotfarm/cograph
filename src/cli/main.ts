@@ -48,6 +48,11 @@ In a thread (agents):
                                    render for review (a full render needs a commit), or a quick draft
   cograph import <file> [--as assets/<path>] [--kind reference|working] [-m "<why>"]
                                    bring a binary file into the asset store and the manifest
+  cograph show <what> [--title T] [--note "<what to look at>"]
+                                   put something in the space of this thread, for a person to review:
+                                   a file (image, video, sound, any file), render:<id>, board:<id>,
+                                   preview:<target> (a live preview of the worktree), or --text "<words>"
+  cograph space                    what the space of this thread holds
   cograph notes [--all]            the open review notes of this thread
   cograph note reply <id> "<text>"
   cograph note resolve <id>
@@ -398,6 +403,51 @@ async function cmdImport(a: Args): Promise<number> {
   return 0;
 }
 
+async function cmdShow(a: Args): Promise<number> {
+  const tid = threadId();
+  const what = a._[1];
+  const title = str(a.flags.title);
+  // `--note` collects a list for `cograph change`; here it is one text.
+  const note = Array.isArray(a.flags.note) ? a.flags.note.join(" ") : str(a.flags.note);
+  const text = str(a.flags.text);
+  let item: any;
+  if (text) {
+    item = await api("POST", `/api/threads/${tid}/space`, { kind: "text", title: title ?? "note", meta: { text } });
+  } else if (!what) {
+    die('usage: cograph show <file | render:<id> | board:<id> | preview:<target>> [--title T], or cograph show --text "<words>"');
+  } else if (/^render:/.test(what)) {
+    const id = what.slice(7);
+    const renders = await api("GET", `/api/projects/${projectId()}/renders?drafts=1`);
+    const r = renders.find((x: any) => x.id.startsWith(id));
+    if (!r) die(`no render "${id}"`);
+    item = await api("POST", `/api/threads/${tid}/space`, { kind: "render", ref: r.id, title: title ?? `${r.draft ? "draft" : `v${r.version}`} ${r.target}` });
+  } else if (/^board:/.test(what)) {
+    item = await api("POST", `/api/threads/${tid}/space`, { kind: "board", ref: what.slice(6), title: title ?? `board ${what.slice(6)}` });
+  } else if (/^preview:/.test(what)) {
+    const t = parseTarget(what.slice(8));
+    if (!t) die(`"${what.slice(8)}" is not a target`);
+    item = await api("POST", `/api/threads/${tid}/space`, { kind: "preview", ref: what.slice(8), title: title ?? `preview ${what.slice(8)}` });
+  } else {
+    if (!existsSync(what) || statSync(what).isDirectory()) die(`no file "${what}"`);
+    const q = new URLSearchParams({ name: basename(what) });
+    if (title) q.set("title", title);
+    if (note) q.set("note", note);
+    item = await api("POST", `/api/threads/${tid}/space/file?${q}`, undefined, { data: readFileSync(what), type: "application/octet-stream" });
+  }
+  console.log(`put "${item.title}" in the space (${item.kind}, item ${item.id.slice(0, 8)}). A person reviews it there; feedback comes back as a message.`);
+  return 0;
+}
+
+async function cmdSpace(): Promise<number> {
+  const items = await api("GET", `/api/threads/${threadId()}/space`);
+  if (items.length === 0) console.log("the space is empty");
+  for (const it of items) {
+    const what = it.kind === "media" ? `${it.meta.class} ${it.meta.name}` : it.kind === "text" ? `text: ${it.meta.text}` : `${it.kind} ${it.ref}`;
+    console.log(`${it.id.slice(0, 8)} ${what}${it.title && it.kind !== "text" ? ` "${it.title}"` : ""} by ${it.created_by}${it.render ? ` [${it.render.status}]` : ""}`);
+  }
+  return 0;
+}
+
 async function cmdNotes(a: Args): Promise<number> {
   const pid = projectId(), tid = threadId();
   const all = await api("GET", `/api/projects/${pid}/notes?thread=${tid}${a.flags.all ? "" : "&open=1"}`);
@@ -567,6 +617,8 @@ export async function main(argv: string[]): Promise<number> {
     case "frame": return cmdFrame(a);
     case "import": return cmdImport(a);
     case "notes": return cmdNotes(a);
+    case "show": return cmdShow(a);
+    case "space": return cmdSpace();
     case "note": return cmdNote(a);
     case "changes": return cmdChanges(a);
     case "sync": return cmdSync();

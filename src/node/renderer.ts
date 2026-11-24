@@ -22,7 +22,7 @@ import { buildTarget } from "../format/timeline.js";
 import { renderTimelineFrame, type RenderEnv } from "../format/render.js";
 import { mixTimeline, peaksPerFrame, encodeWav, type Stereo } from "../format/audio.js";
 import { timecode, fps } from "../format/animate.js";
-import { FFMPEG, decodeAudio, loudness, probe } from "./media.js";
+import { FFMPEG, FFPROBE, decodeAudio, loudness, probe, run } from "./media.js";
 
 export const RENDERER_VERSION = "cograph-render 0.1.0";
 const GRID_W = 16, GRID_H = 9;
@@ -383,4 +383,69 @@ export async function renderStill(project: Project, target: RenderTarget, frame:
     image: (a) => images.get(a) ?? null,
   }, scale);
   writeFileSync(file, c.toBuffer("image/png"));
+}
+
+/**
+ * Make a review package from a video or a sound file that a person or an
+ * agent placed in a thread space, so the same player plays it frame by frame.
+ * The original file stays as it is; the package holds proxies of it.
+ */
+export async function ingestPackage(file: string, name: string, out: string, onProgress?: (p: number) => void): Promise<RenderResult> {
+  registerSystemFonts();
+  const t0 = Date.now();
+  mkdirSync(join(out, "frames"), { recursive: true });
+  const r = await run(FFPROBE, ["-v", "error", "-show_entries", "stream=codec_type,r_frame_rate,avg_frame_rate,width,height,nb_frames:format=duration", "-of", "json", file]);
+  if (r.code !== 0) throw new Error(`ffprobe cannot read ${name}: ${r.stderr.trim()}`);
+  const j = JSON.parse(r.stdout.toString());
+  const v = (j.streams ?? []).find((s: any) => s.codec_type === "video");
+  const hasAudio = (j.streams ?? []).some((s: any) => s.codec_type === "audio");
+  const duration = Number(j.format?.duration ?? 0);
+  let rate: Rate = [30, 1];
+  const rm = /^(\d+)\/(\d+)$/.exec(v?.avg_frame_rate && v.avg_frame_rate !== "0/0" ? v.avg_frame_rate : v?.r_frame_rate ?? "");
+  if (rm && Number(rm[2]) > 0 && Number(rm[1]) > 0) {
+    const g = gcd(Number(rm[1]), Number(rm[2]));
+    rate = [Number(rm[1]) / g, Number(rm[2]) / g];
+  }
+  let W = v?.width ?? 0, H = v?.height ?? 0;
+  const pw = v ? Math.min(PROXY_MAX_W, W - (W % 2)) : 0, ph = v ? Math.round((H * pw) / W / 2) * 2 : 0;
+  if (v) {
+    // One JPEG for each frame, at a constant rate, so frame N is always the same picture.
+    const a = await run(FFMPEG, ["-v", "error", "-y", "-i", file, "-vf", `fps=${rate[0]}/${rate[1]},scale=${pw}:${ph}`, "-q:v", "3", "-start_number", "0", join(out, "frames", "%05d.jpg")]);
+    if (a.code !== 0) throw new Error(`ffmpeg cannot read the frames of ${name}: ${a.stderr.trim().slice(-500)}`);
+    onProgress?.(0.6);
+    const b = await run(FFMPEG, ["-v", "error", "-y", "-i", file, "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", join(out, "video.mp4")]);
+    if (b.code !== 0) throw new Error(`ffmpeg cannot make an MP4 of ${name}: ${b.stderr.trim().slice(-500)}`);
+  }
+  const frames = v ? readdirSync(join(out, "frames")).filter((f) => f.endsWith(".jpg")).length : Math.max(1, Math.round((duration * rate[0]) / rate[1]));
+  let peaks: [number, number][] = [];
+  if (hasAudio) {
+    const s = await decodeAudio(file);
+    writeFileSync(join(out, "audio.wav"), encodeWav(s));
+    peaks = peaksPerFrame(s, frames, rate);
+  }
+  writeFileSync(join(out, "peaks.json"), JSON.stringify(peaks));
+  if (!v) {
+    // A sound file: a frame for each frame of time, with the waveform, so notes have frames too.
+    const c = createCanvas(PROXY_MAX_W, 540);
+    const x = c.getContext("2d");
+    for (let f = 0; f < frames; f++) {
+      x.fillStyle = "#121212"; x.fillRect(0, 0, c.width, c.height);
+      x.fillStyle = "#4a5a8a";
+      for (let i = 0; i < c.width; i++) {
+        const pk = peaks[Math.floor((i / c.width) * frames)] ?? [0, 0];
+        x.fillRect(i, 270 - pk[1] * 240, 1, Math.max(1, (pk[1] - pk[0]) * 240));
+      }
+      x.fillStyle = "#f5f5f5"; x.fillRect(Math.round((f / frames) * c.width), 0, 2, 540);
+      x.font = '20px "DejaVu Sans Mono"'; x.fillText(`${name}  ${timecode(f, rate)}`, 16, 30);
+      writeFileSync(join(out, "frames", `${String(f).padStart(5, "0")}.jpg`), c.toBuffer("image/jpeg", 80));
+    }
+    W = PROXY_MAX_W; H = 540;
+  }
+  await contactSheet(out, frames, rate, pw || PROXY_MAX_W, ph || 540);
+  const checks: Checks = { status: "info", checks: [{ id: "source", title: "Source", status: "info", detail: `${name}: ${v ? `${W}x${H}, ` : ""}${frames} frames at ${rate[0]}/${rate[1]}${hasAudio ? ", with sound" : ""}` }] };
+  writeFileSync(join(out, "checks.json"), JSON.stringify(checks, null, 2));
+  const seconds = (Date.now() - t0) / 1000;
+  const result = { frames, width: W, height: H, proxyWidth: pw || PROXY_MAX_W, proxyHeight: ph || 540, rate, hasAudio, checks, seconds };
+  writeFileSync(join(out, "manifest.json"), JSON.stringify({ tool: RENDERER_VERSION, source: name, ...result }, null, 2));
+  return result;
 }

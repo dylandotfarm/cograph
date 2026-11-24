@@ -145,6 +145,24 @@ CREATE TABLE IF NOT EXISTS merges (
   created TEXT NOT NULL,
   updated TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS space_items (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL,
+  thread_id TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  title TEXT NOT NULL,
+  ref TEXT,
+  x REAL NOT NULL DEFAULT 0,
+  y REAL NOT NULL DEFAULT 0,
+  w REAL NOT NULL DEFAULT 480,
+  meta TEXT NOT NULL DEFAULT '{}',
+  created_by TEXT NOT NULL,
+  author_kind TEXT NOT NULL DEFAULT 'agent',
+  sent INTEGER NOT NULL DEFAULT 0,
+  created TEXT NOT NULL,
+  removed INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS space_thread ON space_items (thread_id);
 CREATE TABLE IF NOT EXISTS workers (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
@@ -163,6 +181,11 @@ export class Db {
     this.raw = new DatabaseSync(path);
     this.raw.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;");
     this.raw.exec(SCHEMA);
+    // Columns that later versions added. An old database gets them here.
+    for (const [table, col, def] of [["notes", "item_id", "TEXT"], ["renders", "source", "TEXT"]] as const) {
+      const cols = this.raw.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
+      if (!cols.some((c) => c.name === col)) this.raw.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`);
+    }
   }
 
   all(sql: string, ...params: any[]): Row[] {

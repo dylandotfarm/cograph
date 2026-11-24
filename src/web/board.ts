@@ -15,7 +15,7 @@ import type { Board, BoardFrame, Project } from "../format/types.js";
 type Tool = "none" | "pen" | "arrow" | "box" | "ellipse";
 const COLORS = ["#ef4444", "#f59e0b", "#10b981", "#7c87ff", "#f5f5f5"];
 
-export function mountBoard(el: HTMLElement): () => void {
+export function mountBoard(el: HTMLElement, opts: { itemId?: string } = {}): () => void {
   let disposed = false;
   let project: Project | null = null;
   let board: Board | null = null;
@@ -369,10 +369,7 @@ export function mountBoard(el: HTMLElement): () => void {
         if (!confirm(`Approve board "${board!.name ?? board!.id}"${t ? ` of the thread "${t.title}"` : " on main"}?${t ? " The branch goes into the merge queue." : ""}`)) return;
         act(() => post(`/api/projects/${state.projectId}/boards/${encodeURIComponent(board!.id)}/approve`, { thread: t?.id ?? null }), "the board is approved");
       } }, "✓ approve board"),
-      t ? h("button.primary.wide", { disabled: allOpen.filter((n) => n.thread_id === t.id).length === 0, onclick: () => act(async () => {
-        const r = await post(`/api/projects/${state.projectId}/boards/${encodeURIComponent(board!.id)}/send-notes`, { thread: t.id });
-        toast(`sent ${r.sent} notes to the agent`); await loadNotes(); paintSide();
-      }) }, `✎ send ${allOpen.filter((n) => n.thread_id === t.id).length} open notes to the agent`) : h("div.dim", null, "Open the board thread to send notes to its agent."),
+      h("div.dim", null, `${allOpen.length} open note${allOpen.length === 1 ? "" : "s"}. Send them with "send feedback" at the top.`),
       h("button.wide", { title: "one shot thread for each frame of the approved board", onclick: () => {
         if (!confirm("Start one shot thread for each frame of this approved board? Each agent starts at once.")) return;
         act(async () => {
@@ -386,7 +383,7 @@ export function mountBoard(el: HTMLElement): () => void {
     const ta = h("textarea.input", { rows: 3, placeholder: `Note on ${fr.title ?? fr.id}${draft.length ? ` with ${draft.length} drawn shapes` : ""}` }) as HTMLTextAreaElement;
     const add = async () => {
       if (!ta.value.trim() && !draft.length) return;
-      const n = await act(() => post(`/api/projects/${state.projectId}/notes`, { board: board!.id, boardFrame: fr.id, threadId: t?.id ?? null, text: ta.value.trim(), shapes: draft }));
+      const n = await act(() => post(`/api/projects/${state.projectId}/notes`, { ...(opts.itemId ? { itemId: opts.itemId } : {}), board: board!.id, boardFrame: fr.id, threadId: t?.id ?? null, text: ta.value.trim(), shapes: draft }));
       if (n) { draft = []; await loadNotes(); paintSide(); }
     };
     ta.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); add(); } });
