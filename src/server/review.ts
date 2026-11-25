@@ -38,7 +38,7 @@ export interface NoteInput {
   threadId?: string;
   frameIn?: number | null;
   frameOut?: number | null;
-  text: string;
+  text?: string;
   shapes?: unknown[];
   parentId?: string;
 }

@@ -18,7 +18,7 @@ import { gitOk, isDirty } from "./git.js";
 import { loadProject } from "../node/load.js";
 import { validateProject } from "../format/validate.js";
 import { parseTarget, targetLabel, type RenderTarget } from "../format/types.js";
-import { renderPackage, ingestPackage, type FrameStats, type RenderResult } from "../node/renderer.js";
+import { renderPackage, ingestPackage, type FrameStats } from "../node/renderer.js";
 
 export function renderDir(app: App, id: string): string {
   return join(app.config.home, "renders", id);
@@ -40,7 +40,7 @@ export function publicRender(r: RenderRow): Render {
 }
 
 /** The info of a review package, without its checks. */
-export function infoOf(p: Omit<RenderResult, "checks">): RenderInfo {
+export function infoOf(p: RenderInfo): RenderInfo {
   return { frames: p.frames, width: p.width, height: p.height, proxyWidth: p.proxyWidth, proxyHeight: p.proxyHeight, rate: p.rate, hasAudio: p.hasAudio, seconds: p.seconds };
 }
 

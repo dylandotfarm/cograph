@@ -157,12 +157,13 @@ export class Space {
     return this.add(render.thread_id, { kind: "render", ref: render.id, title }, actor);
   }
 
-  move(id: string, fields: { x?: number; y?: number; w?: number; title?: string }, actor: Actor): SpaceItem {
+  /** Move a card, change its size or its title. A client sends the fields, so each one is checked here. */
+  move(id: string, fields: { x?: unknown; y?: unknown; w?: unknown; title?: unknown }, actor: Actor): SpaceItem {
     const it = this.item(id);
     const f: Fields = {};
-    if (Number.isFinite(fields.x)) f.x = fields.x;
-    if (Number.isFinite(fields.y)) f.y = fields.y;
-    if (Number.isFinite(fields.w)) f.w = Math.max(120, Math.min(4000, fields.w!));
+    if (typeof fields.x === "number" && Number.isFinite(fields.x)) f.x = fields.x;
+    if (typeof fields.y === "number" && Number.isFinite(fields.y)) f.y = fields.y;
+    if (typeof fields.w === "number" && Number.isFinite(fields.w)) f.w = Math.max(120, Math.min(4000, fields.w));
     if (typeof fields.title === "string" && fields.title.trim()) f.title = fields.title.trim().slice(0, 200);
     this.app.db.update("space_items", id, f);
     this.emit(it.thread_id, it.project_id, id);

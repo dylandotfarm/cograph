@@ -11,7 +11,7 @@ import { AssetStore, materialize } from "./store.js";
 import { git, gitOk, authorEnv, safeRef } from "./git.js";
 import { canonicalJson } from "../format/canonical.js";
 import { formatProject, loadProject } from "../node/load.js";
-import type { Actor, Chip, Client, HubEvent, Item, ItemData, ItemKind, Joined, ThreadKind } from "../api/types.js";
+import type { Actor, Chip, Client, HubEvent, Item, ItemData, ItemKind, Joined, Thread, ThreadKind } from "../api/types.js";
 import { errorMessage } from "./errors.js";
 
 export type { Actor, Chip, HubEvent, ThreadKind };
@@ -82,6 +82,12 @@ export function sha256(s: string): string {
 
 export function slug(s: string): string {
   return s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 32) || "x";
+}
+
+/** A thread as the API sends it: with its meta parsed, and without its token. */
+export function publicThread(t: ThreadRow): Thread {
+  const { token: _token, ...rest } = t;
+  return { ...rest, meta: JSON.parse(t.meta ?? "{}") };
 }
 
 export const THREAD_KINDS: ThreadKind[] = ["general", "script", "board", "shot", "sequence", "sound", "edit", "merge"];
