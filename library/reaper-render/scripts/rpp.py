@@ -13,8 +13,8 @@ from __future__ import annotations
 
 import base64
 import os
+import struct
 import uuid
-import wave
 from dataclasses import dataclass, field
 
 # The base64 RENDER_CFG of a WAV file at 24 bits: the FourCC "evaw" ("wave"
@@ -262,9 +262,37 @@ def describe_cfg(b64: str) -> str | None:
 
 
 def wav_length(path: str) -> float:
-    """Return the length of a WAV file in seconds."""
-    with wave.open(path, "rb") as w:
-        return w.getnframes() / w.getframerate()
+    """Return the length of a WAV file in seconds.
+
+    The function reads the RIFF chunks itself. Thus it reads each WAV format
+    (PCM, 32-bit float, WAVE_FORMAT_EXTENSIBLE), not only the PCM files that
+    the wave module can open.
+    """
+    with open(path, "rb") as f:
+        head = f.read(12)
+        if len(head) < 12 or head[:4] != b"RIFF" or head[8:12] != b"WAVE":
+            raise ValueError(f"{path}: this is not a RIFF WAVE file; give 'length'")
+        rate = align = size = None
+        while True:
+            chunk = f.read(8)
+            if len(chunk) < 8:
+                break
+            cid, csize = chunk[:4], struct.unpack("<I", chunk[4:])[0]
+            if cid == b"fmt ":
+                fmt = f.read(csize)
+                if len(fmt) < 14:
+                    break
+                rate = struct.unpack("<I", fmt[4:8])[0]
+                align = struct.unpack("<H", fmt[12:14])[0]
+                f.seek(csize % 2, 1)
+            elif cid == b"data":
+                size = csize
+                break
+            else:
+                f.seek(csize + csize % 2, 1)
+    if not rate or not align or size is None:
+        raise ValueError(f"{path}: the WAV file has no fmt or data chunk; give 'length'")
+    return size // align / rate
 
 
 def _guid() -> str:

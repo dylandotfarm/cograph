@@ -36,3 +36,34 @@ def workdir():
     write_wav(os.path.join(d, "media", "tone.wav"), 1.5, 440)
     write_wav(os.path.join(d, "media", "click.wav"), 0.1, 1000)
     return d
+
+
+def write_float_wav(path, seconds, rate=48000, channels=2):
+    """Write a 32-bit float WAV file (WAVE_FORMAT_IEEE_FLOAT, tag 3).
+
+    The wave module cannot open this format.
+    """
+    frames = int(seconds * rate)
+    align = 4 * channels
+    fmt = struct.pack("<HHIIHH", 3, channels, rate, rate * align, align, 32)
+    data = bytes(frames * align)
+    body = (b"WAVE" + b"fmt " + struct.pack("<I", len(fmt)) + fmt
+            + b"LIST" + struct.pack("<I", 3) + b"abc\0"
+            + b"data" + struct.pack("<I", len(data)) + data)
+    with open(path, "wb") as f:
+        f.write(b"RIFF" + struct.pack("<I", len(body)) + body)
+
+
+def fake_reaper(folder, body):
+    """Write a shell script that acts as REAPER, and return its path.
+
+    In body, $project is the .rpp file to render. The script copies that
+    file to seen.rpp in folder before it runs body.
+    """
+    path = os.path.join(folder, "fake-reaper")
+    seen = os.path.join(folder, "seen.rpp")
+    with open(path, "w") as f:
+        f.write('#!/bin/sh\nfor a; do project=$a; done\n'
+                f'cp "$project" "{seen}"\n{body}\n')
+    os.chmod(path, 0o755)
+    return path

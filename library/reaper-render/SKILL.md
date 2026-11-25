@@ -28,13 +28,13 @@ The docstring of `rpp_build.py` shows the full spec. In short:
 - `markers` (`position`, `name`) and `regions` (`start`, `end`, `name`).
 - `render`: `file`, `bits` (16, 24 or 32), `channels`, `sample_rate`, `bounds` (`project`, `custom`, `time_selection`, `all_regions`, `selected_items`, `selected_regions`), `start`, `end`, or `cfg` (a base64 format from a project that REAPER saved).
 
-Times are in seconds. A volume is a linear gain: 1.0 is 0 dB, 0.5 is about -6 dB. A pan goes from -1 (left) to 1 (right). The script reads the length of a WAV item when the spec has no `length`. Give `length` for MP3, FLAC and OGG items.
+Times are in seconds. A volume is a linear gain: 1.0 is 0 dB, 0.5 is about -6 dB. A pan goes from -1 (left) to 1 (right). The script reads the length of a WAV item when the spec has no `length`. It reads PCM and 32-bit float WAV files. Give `length` for MP3, FLAC and OGG items.
 
 Use a path relative to the `.rpp` file for each item. REAPER finds a relative `FILE` from the folder of the project.
 
 ## The render settings
 
-- `RENDER_FILE` is the output path. `RENDER_PATTERN` is empty, so REAPER uses `RENDER_FILE` as it is.
+- `RENDER_FILE` is the output path. `RENDER_PATTERN` is empty, so REAPER uses `RENDER_FILE` as it is. When `RENDER_PATTERN` is not empty, REAPER uses `RENDER_FILE` as a folder and the pattern as the file name.
 - `RENDER_FMT 0 <channels> <rate>`: 0 is the master mix. A rate of 0 means the project rate.
 - `RENDER_RANGE <bounds> <start> <end> 18 1000`: the first field is the bounds above (1 is the full project).
 - The `<RENDER_CFG` chunk holds the output format as base64. It is not in `RENDER_FMT`. The first four bytes are a FourCC in reverse order, `evaw` for WAV. For WAV, the next byte is the bit depth:
@@ -56,11 +56,13 @@ xvfb-run -a reaper -newinst -nosplash -ignoreerrors -cfgfile <ini> -renderprojec
 ```
 
 - REAPER renders with the settings in the project, then exits.
-- The script renders a copy next to the original, so relative media paths still work. `--out` sets `RENDER_FILE` in the copy only.
+- The script renders a copy next to the original, so relative media paths still work.
+- `--out` sets `RENDER_FILE` and an empty `RENDER_PATTERN` in the copy only. The script then makes sure that REAPER wrote a file at `--out`, not a folder.
+- With no `--out`, the script changes `$project` in `RENDER_PATTERN` to the name of the original project. Thus the render does not get the name of the copy (`.render-XXXX`).
 - Without `--cfgfile`, the script gives REAPER a new empty `reaper.ini` in a temporary folder. Thus the render does not read or change the configuration of the person. Give `--cfgfile` when a render needs plug-in paths or a license from a real `reaper.ini`.
 - `-ignoreerrors` stops the dialog for a missing file. REAPER then renders silence for that item. Run `rpp_info.py --check` before the render.
 - Install `xvfb` on a Linux machine with no display. Use `--no-xvfb` on a machine with a display.
-- An unlicensed REAPER can show a nag dialog at the start. The `--timeout` (600 seconds) stops a render that waits for a dialog.
+- An unlicensed REAPER can show a nag dialog at the start. The `--timeout` (600 seconds) stops a render that waits for a dialog. At the timeout, the script stops the full process group (`xvfb-run`, Xvfb and REAPER) and exits with code 1.
 
 ## What the format holds, and what a round trip loses
 
