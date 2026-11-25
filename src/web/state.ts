@@ -2,26 +2,34 @@
  * The client state, and the events from the server that change it.
  */
 import { get, getToken } from "./api.js";
+import type { Item, Me as ApiMe, ProjectInfo, Scope, ServerEvent, Thread } from "../api/types.js";
 
-export interface Me {
-  kind: "person";
-  name: string;
-  userId: string;
-  /** The host name that identifies this client in the fleet. */
-  host: string | null;
-  server: { agents: boolean; autoReview: boolean; version: string; host: string };
-}
+/** The client of this browser: GET /api/me for a person. */
+export type Me = ApiMe & { kind: "person"; userId: string };
+
+/** An event that the client makes for itself, not the server. */
+export type LocalEvent =
+  | (Scope & { type: "connection" })
+  | (Scope & { type: "projects" })
+  | (Scope & { type: "threads" })
+  /** Open a card of the space. */
+  | (Scope & { type: "focus-item"; itemId: string })
+  /** Open a render in the space. */
+  | (Scope & { type: "focus-render"; renderId: string });
+
+/** Each event that a listener of onEvent gets: from the server, or from the client itself. */
+export type ClientEvent = ServerEvent | LocalEvent;
 
 /** What the right column shows: the space of the open thread, or a view of the project. */
 export type Pane = "space" | "main" | "changes" | "assets" | "merge" | "fleet" | "artifacts";
 
 export interface State {
   me: Me | null;
-  projects: any[];
+  projects: ProjectInfo[];
   projectId: string | null;
-  threads: any[];
+  threads: Thread[];
   threadId: string | null;
-  items: any[];
+  items: Item[];
   pane: Pane;
   /** A render to open in the space when it shows. */
   renderId: string | null;
@@ -35,7 +43,7 @@ export const state: State = {
   pane: "space", renderId: null, boardId: null, connected: false,
 };
 
-type Listener = (e: any) => void;
+type Listener = (e: ClientEvent) => void;
 const listeners = new Set<Listener>();
 
 export function onEvent(f: Listener): () => void {
@@ -43,7 +51,7 @@ export function onEvent(f: Listener): () => void {
   return () => listeners.delete(f);
 }
 
-export function emitLocal(e: any) {
+export function emitLocal(e: ClientEvent) {
   for (const f of listeners) f(e);
 }
 
@@ -59,7 +67,7 @@ export function connect() {
     setTimeout(connect, 1500);
   };
   ws.onmessage = (m) => {
-    let e: any;
+    let e: ServerEvent;
     try { e = JSON.parse(m.data); } catch { return; }
     if (e.type === "item" && e.threadId === state.threadId) {
       const i = state.items.findIndex((x) => x.id === e.item.id);
@@ -73,19 +81,19 @@ export function connect() {
 }
 
 export async function refreshProjects() {
-  state.projects = await get("/api/projects");
+  state.projects = await get<ProjectInfo[]>("/api/projects");
   emitLocal({ type: "projects" });
 }
 
 /** The threads of each project that the sidebar shows. The open project keeps its list in state.threads too. */
-export const threadsByProject = new Map<string, any[]>();
+export const threadsByProject = new Map<string, Thread[]>();
 
 const threadsTimers = new Map<string, number>();
 export function refreshThreads(projectId: string | null = state.projectId) {
   if (!projectId || threadsTimers.has(projectId)) return;
   threadsTimers.set(projectId, window.setTimeout(async () => {
     threadsTimers.delete(projectId);
-    const threads = await get(`/api/projects/${projectId}/threads`).catch(() => null);
+    const threads = await get<Thread[]>(`/api/projects/${projectId}/threads`).catch(() => null);
     if (!threads) return;
     threadsByProject.set(projectId, threads);
     if (projectId === state.projectId) state.threads = threads;
@@ -93,11 +101,11 @@ export function refreshThreads(projectId: string | null = state.projectId) {
   }, 100));
 }
 
-export function currentThread(): any | null {
+export function currentThread(): Thread | null {
   return state.threads.find((t) => t.id === state.threadId) ?? null;
 }
 
-export function currentProject(): any | null {
+export function currentProject(): ProjectInfo | null {
   return state.projects.find((p) => p.id === state.projectId) ?? null;
 }
 

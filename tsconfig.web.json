@@ -10,5 +10,5 @@
     "skipLibCheck": true,
     "allowImportingTsExtensions": false
   },
-  "include": ["src/web/**/*.ts", "src/format/**/*.ts"]
+  "include": ["src/web/**/*.ts", "src/format/**/*.ts", "src/api/**/*.ts"]
 }

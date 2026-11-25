@@ -1,9 +1,6 @@
 {
   "limit": 80,
   "ceilings": {
-    "src/server/http.ts#startHttp": 980,
-    "src/server/main.ts#serve": 84,
-    "src/server/review.ts#runReviewer": 101,
     "src/web/board.ts#mountBoard": 387,
     "src/web/board.ts#mountBoard.draw": 97,
     "src/web/fleet.ts#mountFleet": 119,

@@ -10,7 +10,9 @@
 import { randomUUID } from "node:crypto";
 import type { App, Actor } from "./app.js";
 import { HttpError } from "./app.js";
-import { now, type Row } from "./db.js";
+import { now, type Fields, type MergeRow, type RenderRow, type ThreadRow } from "./db.js";
+import type { ThreadMeta } from "../api/types.js";
+import { errorMessage } from "./errors.js";
 import { git, gitOk, authorEnv, isDirty } from "./git.js";
 import { changesForRange } from "./changes.js";
 
@@ -24,19 +26,19 @@ export class Merges {
     });
   }
 
-  list(projectId: string): Row[] {
-    return this.app.db.all("SELECT * FROM merges WHERE project_id = ? ORDER BY created DESC LIMIT 100", projectId);
+  list(projectId: string): MergeRow[] {
+    return this.app.db.all<MergeRow>("SELECT * FROM merges WHERE project_id = ? ORDER BY created DESC LIMIT 100", projectId);
   }
 
-  async enqueue(t: Row, render: Row | null, actor: Actor): Promise<Row> {
+  async enqueue(t: ThreadRow, render: RenderRow | null, actor: Actor): Promise<MergeRow> {
     const app = this.app;
     const p = app.project(t.project_id);
     const ahead = (await gitOk(p.repo, ["rev-list", "--count", `main..${t.branch}`])).trim();
     const id = randomUUID();
-    const existing = app.db.get("SELECT id FROM merges WHERE thread_id = ? AND status IN ('queued', 'merging', 'conflict')", t.id);
+    const existing = app.db.get<{ id: string }>("SELECT id FROM merges WHERE thread_id = ? AND status IN ('queued', 'merging', 'conflict')", t.id);
     if (existing) {
       // A new approval of the same thread: the queue merges the branch as it is then.
-      return app.db.get("SELECT * FROM merges WHERE id = ?", existing.id)!;
+      return app.db.get<MergeRow>("SELECT * FROM merges WHERE id = ?", existing.id)!;
     }
     app.db.insert("merges", {
       id, project_id: t.project_id, thread_id: t.id, render_id: render?.id ?? null,
@@ -46,17 +48,17 @@ export class Merges {
     this.emit(t.project_id, id);
     if (ahead === "0") app.updateThread(t.id, { state: "merged" });
     setImmediate(() => this.process(t.project_id).catch((e) => console.error("merge queue:", e)));
-    return app.db.get("SELECT * FROM merges WHERE id = ?", id)!;
+    return app.db.get<MergeRow>("SELECT * FROM merges WHERE id = ?", id)!;
   }
 
   private emit(projectId: string, id: string) {
-    const m = this.app.db.get("SELECT * FROM merges WHERE id = ?", id);
+    const m = this.app.db.get<MergeRow>("SELECT * FROM merges WHERE id = ?", id);
     this.app.hub.emit({ type: "merge", projectId, threadId: m?.thread_id, merge: m });
   }
 
-  private set(id: string, fields: Row) {
+  private set(id: string, fields: Fields) {
     this.app.db.update("merges", id, { ...fields, updated: now() });
-    const m = this.app.db.get("SELECT project_id FROM merges WHERE id = ?", id);
+    const m = this.app.db.get<{ project_id: string }>("SELECT project_id FROM merges WHERE id = ?", id);
     if (m) this.emit(m.project_id, id);
   }
 
@@ -66,14 +68,14 @@ export class Merges {
     this.busy.add(projectId);
     try {
       for (;;) {
-        const m = this.app.db.get("SELECT * FROM merges WHERE project_id = ? AND status = 'queued' ORDER BY created LIMIT 1", projectId);
+        const m = this.app.db.get<MergeRow>("SELECT * FROM merges WHERE project_id = ? AND status = 'queued' ORDER BY created LIMIT 1", projectId);
         if (!m) return;
         try {
           await this.mergeOne(m);
-        } catch (e: any) {
+        } catch (e) {
           // A merge that fails half way must not stay "merging": retry() accepts "failed".
-          this.set(m.id, { status: "failed", message: String(e?.message ?? e) });
-          const p = this.app.db.get("SELECT repo FROM projects WHERE id = ?", m.project_id);
+          this.set(m.id, { status: "failed", message: errorMessage(e) });
+          const p = this.app.db.get<{ repo: string }>("SELECT repo FROM projects WHERE id = ?", m.project_id);
           if (p) await git(p.repo, ["merge", "--abort"]).catch(() => {});
         }
       }
@@ -82,7 +84,7 @@ export class Merges {
     }
   }
 
-  private async mergeOne(m: Row) {
+  private async mergeOne(m: MergeRow) {
     const app = this.app;
     const p = app.project(m.project_id);
     const t = app.thread(m.thread_id);
@@ -111,9 +113,9 @@ export class Merges {
       app.updateThread(t.id, { state: "merged" });
       app.addItem(t.id, "event", "cograph", { text: `the merge queue merged ${t.branch} into main (${sha.slice(0, 8)})`, event: "merged" });
       // A merge thread that merged also closes the merge it was made for.
-      const meta = JSON.parse(t.meta ?? "{}");
+      const meta: ThreadMeta = JSON.parse(t.meta ?? "{}");
       if (meta.mergeOf) {
-        const orig = app.db.get("SELECT * FROM merges WHERE id = ?", meta.mergeOf);
+        const orig = app.db.get<MergeRow>("SELECT * FROM merges WHERE id = ?", meta.mergeOf);
         if (orig) {
           this.set(orig.id, { status: "merged", commit_sha: sha, message: `merged by the merge thread ${t.id.slice(0, 8)}` });
           app.updateThread(orig.thread_id, { state: "merged" });
@@ -152,7 +154,7 @@ export class Merges {
 
   /** Try a failed or conflicting merge again, for example after a person fixed main. */
   async retry(id: string): Promise<void> {
-    const m = this.app.db.get("SELECT * FROM merges WHERE id = ?", id);
+    const m = this.app.db.get<MergeRow>("SELECT * FROM merges WHERE id = ?", id);
     if (!m) throw new HttpError(404, "no such merge");
     if (!["failed", "conflict"].includes(m.status)) throw new HttpError(409, `the merge is ${m.status}`);
     this.set(id, { status: "queued" });

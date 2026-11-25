@@ -12,44 +12,31 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { createCanvas, loadImage } from "@napi-rs/canvas";
+import { createCanvas, loadImage, type Canvas, type Image } from "@napi-rs/canvas";
 import type { App } from "./app.js";
 import { HttpError } from "./app.js";
-import type { Row } from "./db.js";
+import type { NoteRow, RenderRow, SpaceItemRow } from "./db.js";
+import type { Drawover, DrawoverShape, DrawoverSource, RenderInfo, SpaceItemMeta } from "../api/types.js";
 import type { Shape } from "../format/annotate.js";
 import { renderDir } from "./renders.js";
 import { FFMPEG, run } from "../node/media.js";
 import { loadProject } from "../node/load.js";
 import { renderShotFrame, sceneShot } from "../format/render.js";
+import { stillEnv } from "./canvas.js";
 
-export interface Source {
-  /** What the drawing is on. */
-  kind: "render" | "video" | "image" | "board-frame" | "contact-sheet";
-  renderId?: string;
-  target?: string;
-  version?: number | null;
-  frameIn?: number | null;
-  frameOut?: number | null;
-  itemId?: string | null;
-  itemTitle?: string | null;
-  board?: string | null;
-  boardFrame?: string | null;
-  /** The full size of the source, in pixels. */
-  width: number;
-  height: number;
-}
+export type Source = DrawoverSource;
 
-function sourceOf(app: App, n: Row): Source {
-  const item = n.item_id ? app.db.get("SELECT * FROM space_items WHERE id = ?", n.item_id) : null;
-  const itemMeta = item ? JSON.parse(item.meta ?? "{}") : {};
+function sourceOf(app: App, n: NoteRow): Source {
+  const item = n.item_id ? app.db.get<SpaceItemRow>("SELECT * FROM space_items WHERE id = ?", n.item_id) : null;
+  const itemMeta: SpaceItemMeta = item ? JSON.parse(item.meta ?? "{}") : {};
   if (n.render_id && n.surface === "contact") {
-    const r = app.db.get("SELECT * FROM renders WHERE id = ?", n.render_id);
+    const r = app.db.get<RenderRow>("SELECT * FROM renders WHERE id = ?", n.render_id);
     const isFile = String(r?.target ?? "").startsWith("file:");
     return { kind: "contact-sheet", renderId: n.render_id, target: isFile ? String(r?.target).slice(5) : r?.target, version: r?.version ?? null, itemId: n.item_id, width: 0, height: 0 };
   }
   if (n.render_id) {
-    const r = app.db.get("SELECT * FROM renders WHERE id = ?", n.render_id);
-    const info = r?.info ? JSON.parse(r.info) : {};
+    const r = app.db.get<RenderRow>("SELECT * FROM renders WHERE id = ?", n.render_id);
+    const info: Partial<RenderInfo> = r?.info ? JSON.parse(r.info) : {};
     const isFile = String(r?.target ?? "").startsWith("file:");
     return {
       kind: isFile ? "video" : "render", renderId: n.render_id, target: isFile ? String(r?.target).slice(5) : r?.target, version: r?.version ?? null,
@@ -61,16 +48,14 @@ function sourceOf(app: App, n: Row): Source {
     return { kind: "image", itemId: item.id, itemTitle: item.title, width: itemMeta.width ?? 0, height: itemMeta.height ?? 0 };
   }
   if (n.board && n.board_frame) {
-    const t = n.thread_id ? app.db.get("SELECT worktree FROM threads WHERE id = ?", n.thread_id) : null;
-    const root = t && existsSync(t.worktree) ? t.worktree : app.project(n.project_id).repo;
-    const { project } = loadProject(root);
+    const { project } = loadProject(noteRoot(app, n));
     return { kind: "board-frame", board: n.board, boardFrame: n.board_frame, itemId: n.item_id, width: project.project.width, height: project.project.height };
   }
   return { kind: "image", itemId: n.item_id, itemTitle: item?.title ?? null, width: 0, height: 0 };
 }
 
 /** The full-size picture under a drawover. */
-export async function sourcePicture(app: App, n: Row): Promise<{ img: any; width: number; height: number }> {
+export async function sourcePicture(app: App, n: NoteRow): Promise<{ img: Image | Canvas; width: number; height: number }> {
   const src = sourceOf(app, n);
   if (src.kind === "contact-sheet") {
     const f = join(renderDir(app, src.renderId!), "contact.png");
@@ -96,23 +81,27 @@ export async function sourcePicture(app: App, n: Row): Promise<{ img: any; width
     return { img, width: img.width, height: img.height };
   }
   if (src.kind === "image" && src.itemId) {
-    const it = app.db.get("SELECT * FROM space_items WHERE id = ?", src.itemId);
-    if (!it || !app.store.has(it.ref)) throw new HttpError(404, "the image is gone");
+    const it = app.db.get<SpaceItemRow>("SELECT * FROM space_items WHERE id = ?", src.itemId);
+    if (!it?.ref || !app.store.has(it.ref)) throw new HttpError(404, "the image is gone");
     const img = await loadImage(readFileSync(app.store.pathOf(it.ref)));
     return { img, width: img.width, height: img.height };
   }
-  if (src.kind === "board-frame") {
-    const t = n.thread_id ? app.db.get("SELECT worktree FROM threads WHERE id = ?", n.thread_id) : null;
-    const root = t && existsSync(t.worktree) ? t.worktree : app.project(n.project_id).repo;
-    const { project } = loadProject(root);
+  if (src.kind === "board-frame" && n.board && n.board_frame) {
+    const { project } = loadProject(noteRoot(app, n));
     const fr = project.boards[n.board]?.frameMap[n.board_frame];
     if (!fr?.scene) throw new HttpError(404, "the board frame has no scene");
     const pf = project.project;
     const c = createCanvas(pf.width, pf.height);
-    renderShotFrame(c.getContext("2d"), { project: pf, shot: sceneShot(fr), frame: fr.scene.frame ?? 0, scale: 1, env: { createCanvas: (w, h) => createCanvas(w, h) as any, image: () => null } });
+    renderShotFrame(c.getContext("2d"), { project: pf, shot: sceneShot(fr), frame: fr.scene.frame ?? 0, scale: 1, env: stillEnv });
     return { img: c, width: pf.width, height: pf.height };
   }
   throw new HttpError(404, "the drawover has nothing under it");
+}
+
+/** The source of the thread of a note, or main when the thread has no worktree. */
+function noteRoot(app: App, n: NoteRow): string {
+  const t = n.thread_id ? app.db.get<{ worktree: string }>("SELECT worktree FROM threads WHERE id = ?", n.thread_id) : null;
+  return t && existsSync(t.worktree) ? t.worktree : app.project(n.project_id).repo;
 }
 
 function bboxOf(s: Shape): { x: number; y: number; w: number; h: number } {
@@ -140,8 +129,8 @@ const r1 = (v: number) => Math.round(v * 10000) / 10000;
  * 28-pixel label under each.
  */
 function contactTiles(app: App, renderId: string, sw: number, sh: number): { frame: number; x: number; y: number; w: number; h: number }[] | null {
-  const r = app.db.get("SELECT info FROM renders WHERE id = ?", renderId);
-  const info = r?.info ? JSON.parse(r.info) : null;
+  const r = app.db.get<Pick<RenderRow, "info">>("SELECT info FROM renders WHERE id = ?", renderId);
+  const info: Partial<RenderInfo> | null = r?.info ? JSON.parse(r.info) : null;
   if (!info?.frames || !sw || !sh) return null;
   const total = info.frames, n = Math.min(12, total);
   const tw = 480, th = Math.round(((info.proxyHeight ?? 540) * tw) / (info.proxyWidth ?? 960)), bar = 28;
@@ -155,7 +144,7 @@ function contactTiles(app: App, renderId: string, sw: number, sh: number): { fra
 }
 
 /** The JSON that describes a drawover to an agent. */
-export async function describe(app: App, n: Row): Promise<Row> {
+export async function describe(app: App, n: NoteRow): Promise<Drawover> {
   const src = sourceOf(app, n);
   if (!src.width && (src.kind === "image" || src.kind === "contact-sheet")) {
     // The size of an image is in its file.
@@ -172,7 +161,7 @@ export async function describe(app: App, n: Row): Promise<Row> {
     coordinates: "x right, y down, from the top left; \"norm\" is 0..1 of the source, \"px\" is pixels of the full-size source",
     shapes: shapes.map((s, i) => {
       const b = bboxOf(s);
-      const out: Row = {
+      const out: DrawoverShape = {
         index: i + 1,
         type: s.type,
         color: s.color,
@@ -198,7 +187,7 @@ export async function describe(app: App, n: Row): Promise<Row> {
 }
 
 /** A full-size crop of the region of one shape (or of a rectangle, or of all), as a PNG. */
-export async function crop(app: App, n: Row, opts: { shape?: number; rect?: [number, number, number, number]; pad?: number }): Promise<Buffer> {
+export async function crop(app: App, n: NoteRow, opts: { shape?: number; rect?: [number, number, number, number]; pad?: number }): Promise<Buffer> {
   const { img, width, height } = await sourcePicture(app, n);
   const shapes: Shape[] = JSON.parse(n.shapes ?? "[]");
   let box = { x: 0, y: 0, w: 1, h: 1 };
@@ -215,6 +204,6 @@ export async function crop(app: App, n: Row, opts: { shape?: number; rect?: [num
   const x1 = Math.min(width, Math.ceil((box.x + box.w + padX) * width)), y1 = Math.min(height, Math.ceil((box.y + box.h + padY) * height));
   if (x1 - x0 < 1 || y1 - y0 < 1) throw new HttpError(400, "the region is empty");
   const c = createCanvas(x1 - x0, y1 - y0);
-  c.getContext("2d").drawImage(img as any, x0, y0, x1 - x0, y1 - y0, 0, 0, x1 - x0, y1 - y0);
+  c.getContext("2d").drawImage(img, x0, y0, x1 - x0, y1 - y0, 0, 0, x1 - x0, y1 - y0);
   return c.toBuffer("image/png");
 }

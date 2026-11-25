@@ -10,8 +10,9 @@ import { networkInterfaces, hostname } from "node:os";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import type { App } from "./app.js";
 import { HttpError } from "./app.js";
+import type { FleetInfo, ServeMode, Tailscale } from "../api/types.js";
 
-export type ServeMode = "localhost" | "lan" | "tailscale";
+export type { FleetInfo, ServeMode, Tailscale };
 export const SERVE_MODES: ServeMode[] = ["localhost", "lan", "tailscale"];
 
 /** The HTTP listeners of the server. http.ts makes it. */
@@ -19,13 +20,6 @@ export interface Listener {
   hosts: string[];
   listen(hosts: string[]): Promise<void>;
   close(): void;
-}
-
-export interface Tailscale {
-  running: boolean;
-  ip: string | null;
-  dnsName: string | null;
-  error?: string;
 }
 
 /** A join token gives access to the agents of the server, and they run commands on it. So the token must be hard to guess. */
@@ -140,18 +134,6 @@ export class Fleet {
   }
 }
 
-export interface FleetInfo {
-  mode: ServeMode | "custom";
-  url: string;
-  token: string;
-  listening: string[];
-  lan: string | null;
-  tailscale: Tailscale;
-  /** The address that the QR code holds. */
-  join: string;
-  commands: { web: string; worker: string; terminal: string };
-}
-
 function isLoopback(h: string): boolean {
   return h === "localhost" || h === "::1" || h.startsWith("127.");
 }
@@ -175,7 +157,7 @@ export function lanAddress(): string | null {
 export function tailscale(): Promise<Tailscale> {
   return new Promise((resolve) => {
     execFile("tailscale", ["status", "--json"], { timeout: 4000, maxBuffer: 16 * 1024 * 1024 }, (err, stdout) => {
-      if (err && !stdout) return resolve({ running: false, ip: null, dnsName: null, error: (err as any).code === "ENOENT" ? "tailscale is not installed" : String(err.message).split("\n")[0] });
+      if (err && !stdout) return resolve({ running: false, ip: null, dnsName: null, error: err.code === "ENOENT" ? "tailscale is not installed" : String(err.message).split("\n")[0] });
       try {
         const j = JSON.parse(stdout);
         const ips: string[] = j.Self?.TailscaleIPs ?? j.TailscaleIPs ?? [];
