@@ -1,0 +1,16 @@
+{
+  "tempo": 110,
+  "time_signature": [4, 4],
+  "sample_rate": 48000,
+  "render": {"file": "renders/mix.wav", "bits": 24, "channels": 2, "bounds": "project"},
+  "markers": [{"position": 0, "name": "Start"}, {"position": 0.75, "name": "Logo hit"}],
+  "regions": [{"start": 0.25, "end": 1.0, "name": "Tag line"}],
+  "tracks": [
+    {"name": "Music bed", "volume": 0.5, "pan": -0.25,
+     "items": [{"file": "media/tone.wav", "position": 0, "fade_out": 0.1}]},
+    {"name": "Hits", "items": [
+      {"file": "media/click.wav", "position": 0.75, "volume": 0.8},
+      {"file": "media/tone.wav", "position": 1.0, "offset": 0.5, "length": 0.25, "name": "tail"}
+    ]}
+  ]
+}

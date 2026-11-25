@@ -1,0 +1,7 @@
+{
+  "apps": ["com.cockos.reaper"],
+  "routes": ["file", "headless"],
+  "runsOn": "server",
+  "os": [],
+  "source": { "kind": "cograph" }
+}
