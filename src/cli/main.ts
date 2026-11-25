@@ -28,6 +28,7 @@ import { errorMessage } from "../node/errors.js";
 import { api, clientConfig, die, download, joinFleet } from "./api.js";
 import { InventoryFeed, cmdProbe, cmdTools } from "./tools.js";
 import { cmdSkills } from "./skills.js";
+import { cmdTranscribe } from "./transcribe.js";
 import { Artifact, Change, Drawover, FleetInfo, Materialized, Note, Ok, Render, RenderWait, SpaceCard, SpaceItem, Thread, Uploaded, WorkerJob } from "../api/types.js";
 
 const HELP = `cograph — motion-graphics work with many agents and many people
@@ -57,6 +58,8 @@ In a project directory (also for agents):
   cograph export lottie|otio|edl <target> [-o file]
                                    built-in converters; deliver the result with \`cograph artifact\` when a person asks for it
   cograph schema                   print the format reference
+  cograph transcribe <file> [-o out.txt] [--model <ggml model>]
+                                   the words of the sound of a video or a sound file, with times (whisper.cpp)
 
 In a thread (agents):
   cograph tools [--app ID] [--json]
@@ -91,8 +94,22 @@ Skills (agents): the skill library is on the server. When a request names an app
   cograph skills find "<request>" [--app <id>]
                                    at most five skills for the request: why each fits, its route, and where it runs
   cograph skills read <name>       print SKILL.md of a skill and the list of its files
-  cograph skills list [--app <id>] the catalog of the library
+  cograph skills list [--app <id>] the skills of the project (in skills/), then the library
                                    --app takes the ID of an app (com.adobe.PremierePro) or a part of it (premiere)
+  find, read and list see the skills of the project first. A project skill hides a library skill with the same name.
+
+Make a skill (agents): read "Make a skill" in the cograph skill first.
+  cograph skills new <name> --scope project|all [--description "<one line>"]
+                                   project: a folder in skills/ of the worktree; commit it with \`cograph change\`.
+                                   all: a folder on a new branch of the library
+  cograph skills submit <name> -m "<why>"
+                                   commit a skill for all projects, for a person to approve
+  cograph skills promote <name>    copy a project skill to a new branch of the library, and submit it
+  cograph skills changes           the changes to the library, and their state
+  cograph skills approve <name>    (people) merge a submitted skill into the library
+  cograph skills scout "<what the skill does>"
+                                   a subagent that reads the web and runs no code finds public skills and
+                                   scripts: the URL, the license and a note for each
 `;
 
 interface Args {
@@ -764,7 +781,8 @@ export async function main(argv: string[]): Promise<number> {
     case "note": return cmdNote(a);
     case "changes": return cmdChanges(a);
     case "sync": return cmdSync();
-    case "skills": return cmdSkills({ words: a._.slice(1), app: str(a.flags.app) });
+    case "skills": return cmdSkills({ words: a._.slice(1), app: str(a.flags.app), scope: str(a.flags.scope), description: str(a.flags.description), message: str(a.flags.m), project: str(a.flags.project) });
+    case "transcribe": return cmdTranscribe(a._[1], str(a.flags.o), str(a.flags.model));
     default: die(`unknown command "${cmd}". Run \`cograph help\`.`);
   }
 }
