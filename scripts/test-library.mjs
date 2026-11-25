@@ -3,7 +3,7 @@
 // A skill with requirements.txt is Python: the runner makes a venv in
 // library/<skill>/.venv (with uv when the machine has it), installs the requirements, and runs
 // `python -m unittest discover -s tests`. A skill with package.json is Node:
-// the runner runs `npm install` and `node --test tests/`. A skill can have
+// the runner runs `npm install` and `node --test "tests/**/*.test.mjs"`. A skill can have
 // both. A test that needs an app that the machine does not have (Nuke,
 // REAPER, the Rive CLI) skips itself and says why.
 //
@@ -42,7 +42,7 @@ function python(dir) {
 
 function node(dir) {
   if (!run("npm", ["install", "--silent", "--no-audit", "--no-fund"], dir)) return false;
-  return run(process.execPath, ["--test", "tests/"], dir);
+  return run(process.execPath, ["--test", "tests/**/*.test.mjs"], dir);
 }
 
 function skills(names) {

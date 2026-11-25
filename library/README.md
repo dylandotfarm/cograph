@@ -46,7 +46,7 @@ The `name` in the frontmatter of `SKILL.md` must be the name of the folder. Keep
 `npm run test:library` runs the tests of each skill. `npm run test:library -- <name>` runs the tests of one skill.
 
 - A skill with `requirements.txt` has Python tests: `tests/test_*.py`, with `unittest`. The runner makes a venv in `.venv` of the skill folder, installs the requirements, and runs `python -m unittest discover -s tests`.
-- A skill with `package.json` has Node tests: `tests/*.test.mjs`, with `node:test`. The runner runs `npm install` and `node --test tests/`.
+- A skill with `package.json` has Node tests: `tests/*.test.mjs`, with `node:test`. The runner runs `npm install` and `node --test "tests/**/*.test.mjs"`.
 
 A skill must have one of the two files. When a test needs an app that the machine does not have, the test skips and says which app. Do not make a test pass without the app. The tests that write and read files must run on each machine.
 
