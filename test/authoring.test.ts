@@ -6,7 +6,7 @@
  */
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, utimesSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFile, execFileSync } from "node:child_process";
@@ -14,7 +14,7 @@ import { serve } from "../src/server/main.ts";
 import { buildCatalog, PLACEHOLDER_DESCRIPTION } from "../src/node/catalog.ts";
 import { matchWords } from "../src/server/skills.ts";
 import { libraryRepo } from "../src/server/library.ts";
-import { readScoutAnswer, scoutCanUse, scoutPrompt, SCOUT_TOOLS } from "../src/server/scout.ts";
+import { readScoutAnswer, removeOldScratch, scoutCanUse, scoutPrompt, SCOUT_TOOLS } from "../src/server/scout.ts";
 import { contractProblem } from "./contract.ts";
 
 const FIXTURE = join(import.meta.dirname, "fixtures", "library");
@@ -159,6 +159,58 @@ test("promote copies a project skill to a branch of the library with its source,
   assert.equal(meta.source.thread, t.id);
   assert.equal(meta.source.from.kind, "thread");
   assert.equal(readFileSync(join(library, "warm-grade", "scripts", "grade.py"), "utf8"), "print('grade')\n");
+});
+
+test("drop closes a library change with no merge, deletes its branch, and frees the skill", async () => {
+  const t = await thread("the unwanted skill");
+  const other = await thread("another thread");
+  const out = await cli(t, ["skills", "new", "film-grain", "--scope", "all"]);
+  const dir = /in:\n {2}(.+)\n/.exec(out)![1];
+  const branch = /library branch (\S+)\./.exec(out)![1];
+  assert.match(gitIn(repo, "branch", "--list", branch), /film-grain/);
+  await assert.rejects(cli(other, ["skills", "drop", "film-grain"]), /belongs to another thread/);
+  assert.match(await cli(t, ["skills", "drop", "film-grain"]), /film-grain {2}dropped/);
+  assert.ok(!existsSync(dir), "the worktree goes away");
+  assert.equal(gitIn(repo, "branch", "--list", branch), "", "the branch goes away");
+  await assert.rejects(cli(t, ["skills", "drop", "film-grain"]), /no open library change/);
+  await assert.rejects(cli(t, ["skills", "submit", "film-grain", "-m", "x"]), /no open library change/);
+  // The skill is free for a new change, and a person can drop a submitted one.
+  const again = await cli(t, ["skills", "new", "film-grain", "--scope", "all", "--description", "Film grain that moves with the plate."]);
+  assert.match(again, /wrote the skill film-grain/);
+  await cli(t, ["skills", "submit", "film-grain", "-m", "the grain"]);
+  const dropped = await call("POST", "/api/library/changes/film-grain/drop", {});
+  assert.equal(dropped.status, "dropped");
+  assert.ok(!existsSync(join(library, "film-grain")), "a dropped change never reaches the library");
+  await assert.rejects(call("POST", `/api/library/changes/${dropped.id}/approve`, {}), (e: any) => e.status === 409);
+  assert.equal(gitIn(repo, "worktree", "list").split("\n").length, 1, "no worktree of a change stays");
+});
+
+test("a promote that cannot submit, and a new change with a bad name, leave no open change, no worktree and no branch", async () => {
+  const t = await thread("the second promote");
+  await cli(t, ["skills", "new", "cool-grade", "--scope", "project", "--description", "A cool grade for the night shots."]);
+  await cli(t, ["skills", "promote", "cool-grade"]);
+  await call("POST", "/api/library/changes/cool-grade/approve", {});
+  // The library has the same files now, so a second promote has no change to submit.
+  await assert.rejects(cli(t, ["skills", "promote", "cool-grade"]), /no change to submit/);
+  const [last] = await call("GET", "/api/library/changes");
+  assert.equal(last.skill, "cool-grade");
+  assert.equal(last.status, "dropped");
+  const before = (await call("GET", "/api/library/changes")).length;
+  await assert.rejects(call("POST", "/api/skills/new", { name: "Bad_Name", scope: "all" }), (e: any) => e.status === 400);
+  assert.equal((await call("GET", "/api/library/changes")).length, before);
+  assert.equal(gitIn(repo, "worktree", "list").split("\n").length, 1);
+  assert.doesNotMatch(gitIn(repo, "branch", "--list"), /skill\//);
+});
+
+test("the scout removes the scratch folders that are older than a week", () => {
+  const root = mkdtempSync(join(tmpdir(), "cograph-scratch-"));
+  mkdirSync(join(root, "old"));
+  mkdirSync(join(root, "new"));
+  const old = new Date(Date.now() - 8 * 86_400_000);
+  utimesSync(join(root, "old"), old, old);
+  removeOldScratch(root);
+  assert.ok(!existsSync(join(root, "old")));
+  assert.ok(existsSync(join(root, "new")));
 });
 
 test("a library that is not in a git repository cannot take a skill for all projects", async () => {

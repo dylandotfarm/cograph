@@ -107,6 +107,8 @@ Make a skill (agents): read "Make a skill" in the cograph skill first.
   cograph skills promote <name>    copy a project skill to a new branch of the library, and submit it
   cograph skills changes           the changes to the library, and their state
   cograph skills approve <name>    (people) merge a submitted skill into the library
+  cograph skills drop <name>       close a library change with no merge: a draft that nobody finishes,
+                                   a change that a person does not want, or a merge that failed
   cograph skills scout "<what the skill does>"
                                    a subagent that reads the web and runs no code finds public skills and
                                    scripts: the URL, the license and a note for each

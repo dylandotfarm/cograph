@@ -10,7 +10,7 @@
  */
 import { query, type CanUseTool } from "@anthropic-ai/claude-agent-sdk";
 import { randomUUID } from "node:crypto";
-import { mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import * as z from "zod/mini";
 import type { App } from "./app.js";
@@ -25,6 +25,17 @@ const SCOUT_TURNS = 24;
 /** After this time the scout stops. The CLI waits for the answer, so stay below the five minutes of its fetch. */
 const SCOUT_MS = 240_000;
 const MAX_SOURCES = 10;
+/** A scratch folder older than this goes away when the next scout starts. The author reads the notes soon after the scout returns. */
+const SCRATCH_DAYS = 7;
+
+/** Remove the scratch folders of the scouts that are older than SCRATCH_DAYS. */
+export function removeOldScratch(root: string, nowMs = Date.now()): void {
+  if (!existsSync(root)) return;
+  for (const name of readdirSync(root)) {
+    const d = join(root, name);
+    if (nowMs - statSync(d).mtimeMs > SCRATCH_DAYS * 86_400_000) rmSync(d, { recursive: true, force: true });
+  }
+}
 
 /** Let the scout search and read the web, and write only in its scratch folder. Each other tool is refused. */
 export function scoutCanUse(scratch: string): CanUseTool {
@@ -82,6 +93,7 @@ export function readScoutAnswer(answer: unknown): ScoutSource[] | null {
 
 export async function scout(app: App, request: string): Promise<ScoutFound> {
   if (!app.config.agents) throw new HttpError(503, "the scout needs agents, and agents are off on this server");
+  removeOldScratch(join(app.config.home, "scout"));
   const scratch = join(app.config.home, "scout", randomUUID().slice(0, 8));
   mkdirSync(scratch, { recursive: true });
   const abortController = new AbortController();

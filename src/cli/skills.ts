@@ -21,6 +21,7 @@ const USAGE = `usage:
   cograph skills promote <name>                   copy a project skill to a new branch of the library
   cograph skills changes                          the changes to the library, and their state
   cograph skills approve <name>                   (a person) merge a submitted skill into the library
+  cograph skills drop <name>                      close a library change with no merge, and delete its branch
   cograph skills scout "<what the skill does>"    find public skills and scripts: URLs, licenses and notes
 --app takes the ID of an app (com.adobe.PremierePro) or a part of it (premiere).
 A person names a project with --project <id> for list, read, find and promote.`;
@@ -134,6 +135,13 @@ async function approve(a: SkillsArgs): Promise<number> {
   return 0;
 }
 
+async function drop(a: SkillsArgs): Promise<number> {
+  const key = a.words[1];
+  if (!key) die(USAGE);
+  printChange(await api("POST", `/api/library/changes/${encodeURIComponent(key)}/drop`, LibraryChange, {}));
+  return 0;
+}
+
 async function scout(a: SkillsArgs): Promise<number> {
   const request = a.words.slice(1).join(" ").trim();
   if (!request) die(USAGE);
@@ -154,6 +162,7 @@ export async function cmdSkills(a: SkillsArgs): Promise<number> {
     case "promote": return promote(a);
     case "changes": return changes();
     case "approve": return approve(a);
+    case "drop": return drop(a);
     case "scout": return scout(a);
     default: die(USAGE);
   }

@@ -16,7 +16,7 @@ import type { ThreadRow } from "./db.js";
 import { git } from "./git.js";
 import { PLACEHOLDER_DESCRIPTION, SkillMeta, isSkillName, readSkill, writeSkeleton } from "../node/catalog.js";
 import { checkAnswer } from "../api/check.js";
-import { openBranch, publicChange, submitChange, type Origin } from "./library.js";
+import { dropChange, openBranch, publicChange, submitChange, type Origin } from "./library.js";
 import type { NewSkill } from "../api/types.js";
 
 /** The folder of the project skills that a request sees: the worktree of the thread of an agent, or main of a project that a person names. */
@@ -81,6 +81,13 @@ export async function promoteSkill(app: App, actor: Actor, name: string, project
     cpSync(from, dir, { recursive: true });
     writeFileSync(join(dir, "skill.json"), JSON.stringify(meta, null, 2) + "\n");
   });
-  const submitted = await submitChange(app, actor, name, `promote the skill of the project ${o.projectId ?? "?"}`);
+  let submitted;
+  try {
+    submitted = await submitChange(app, actor, name, `promote the skill of the project ${o.projectId ?? "?"}`);
+  } catch (e) {
+    // A failed submit must not leave a draft that holds the skill.
+    await dropChange(app, actor, row.id);
+    throw e;
+  }
   return { name, scope: "library", dir: row.dir, existed, change: publicChange(submitted) };
 }

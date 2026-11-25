@@ -65,6 +65,7 @@ const ROUTES: [string, string, z.ZodMiniType][] = [
   ["POST", "/api/skills/:id/submit", T.LibraryChange],
   ["GET", "/api/library/changes", z.array(T.LibraryChange)],
   ["POST", "/api/library/changes/:id/approve", T.LibraryChange],
+  ["POST", "/api/library/changes/:id/drop", T.LibraryChange],
   ["GET", "/api/threads/:id", T.ThreadDetail],
   ["GET", "/api/threads/:id/items", z.array(T.Item)],
   ["GET", "/api/threads/:id/diff", T.ThreadDiff],

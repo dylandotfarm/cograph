@@ -51,7 +51,7 @@ An agent makes a new skill with `cograph skills new <name> --scope all`, or copi
 2. `cograph skills submit <name> -m "<why>"` checks the skill and commits it on the branch.
 3. A person runs `cograph skills approve <name>`. The server merges the branch into the branch that the library repository has checked out.
 
-`cograph skills changes` lists each change and its state: `draft`, `submitted` or `merged`. Only one change at a time can hold a skill.
+`cograph skills changes` lists each change and its state: `draft`, `submitted`, `merged` or `dropped`. Only one change at a time can hold a skill. `cograph skills drop <name>` closes a change with no merge: it removes the worktree, deletes the branch, and frees the skill. A person can drop each change, and an agent can drop the changes of its own thread.
 
 Before you approve a change, make sure that the library repository has the correct branch checked out, and that the library folder has no changes that nobody committed. The server refuses the merge if it does.
 

@@ -2,6 +2,7 @@
  * The routes of the skills: the catalog, one skill, the finder, the scout,
  * a new skill, and the changes to the library. A person and the agent of a
  * thread can call each one, but only a person approves a library change.
+ * An agent may drop only the library changes of its own thread.
  *
  * An agent sees the skills in `skills/` of its worktree first. A person sees
  * them in main of the project that `?project=` names.
@@ -9,7 +10,7 @@
 import { HttpError } from "../app.js";
 import { findSkills, listSkills, readSkillDoc } from "../skills.js";
 import { newSkill, projectSkillsDir, promoteSkill } from "../authoring.js";
-import { approveChange, libraryChanges, publicChange, submitChange } from "../library.js";
+import { approveChange, dropChange, libraryChanges, publicChange, submitChange } from "../library.js";
 import { scout } from "../scout.js";
 import type { LibraryChange, NewSkill, ScoutFound, SkillDoc, SkillList, SkillsFound } from "../../api/types.js";
 import { inProject, json, optText, type Ctx, type Route } from "./common.js";
@@ -70,5 +71,6 @@ export const skillRoutes: Route[] = [
   ["POST", "/api/skills/:name/promote", promote],
   ["POST", "/api/skills/:name/submit", submit],
   ["GET", "/api/library/changes", (c): LibraryChange[] => libraryChanges(c.s.app).map(publicChange)],
+  ["POST", "/api/library/changes/:id/drop", async (c): Promise<LibraryChange> => publicChange(await dropChange(c.s.app, c.actor, c.params[0]))],
   ["POST", "/api/library/changes/:id/approve", async (c): Promise<LibraryChange> => publicChange(await approveChange(c.s.app, c.actor, c.params[0]))],
 ];

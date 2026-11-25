@@ -441,7 +441,7 @@ export interface LibraryChangeRow {
   dir: string;
   /** The branch of the library repository that the change merges into. */
   target: string;
-  status: "draft" | "submitted" | "merged";
+  status: "draft" | "submitted" | "merged" | "dropped";
   thread_id: string | null;
   project_id: string | null;
   created_by: string;

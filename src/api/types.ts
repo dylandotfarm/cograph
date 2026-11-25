@@ -738,7 +738,7 @@ export const LibraryChange = z.object({
   branch: str,
   /** The folder of the skill in the worktree of the branch. */
   dir: str,
-  status: z.enum(["draft", "submitted", "merged"]),
+  status: z.enum(["draft", "submitted", "merged", "dropped"]),
   thread_id: z.nullable(str),
   project_id: z.nullable(str),
   created_by: str,

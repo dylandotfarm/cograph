@@ -131,7 +131,7 @@ The scout reads the web and runs no code. It returns the URL, the license and a 
 Show `SKILL.md` to the person with `cograph show <the folder>/SKILL.md`, and change it for each note. Run `cograph skills list` to check that the skill reads correctly. Then:
 
 - **This project**: `cograph change -m "<why>"`.
-- **All projects**: `cograph skills submit <name> -m "<why>"`. A person approves it with `cograph skills approve <name>`. To answer a note after the submit, change the files and submit again.
+- **All projects**: `cograph skills submit <name> -m "<why>"`. A person approves it with `cograph skills approve <name>`. To answer a note after the submit, change the files and submit again. When a person does not want the skill, or the merge fails, close the change with `cograph skills drop <name>`; then the skill is free for a new change.
 
 `cograph skills promote <name>` copies a skill of this project to a new branch of the library, and submits it. Use it when a person asks for a project skill in all projects.
 
