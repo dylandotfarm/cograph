@@ -305,19 +305,47 @@ uses `egui::Scene`. Do not use tldraw: it needs a paid license for commercial us
 
 ## 7. Skills and tools
 
-Each tool comes to the agents as a Claude Code skill. The research puts each tool in a tier:
+[creative-tool-control.md](research/creative-tool-control.md) has the research and the plan
+for this section. [headless-tools-and-skills.md](research/headless-tools-and-skills.md) has the
+facts about each headless tool.
+
+There are two kinds of skill:
+
+- **The loop skills** are Claude Code skills. `createProject` copies them from
+  `templates/skills/` into `.claude/skills/` of each project: `cograph`, `cograph-format`,
+  `boards`, `frame-check`, `sound-design` and `nle-interchange`. They teach the cograph loop,
+  the project format and the built-in exports.
+- **The tool skills** are a library that agents reach through the `cograph` command, not
+  through the skill list of the harness. When a request names an app, the agent runs
+  `cograph skills find`. A small subagent reads the catalog and the software of the fleet, and
+  returns only the relevant skills. The agent reads each one with `cograph skills read`. The
+  library is `library/` in this repository. A skill for one project is in `skills/` of that
+  project. cograph writes its own skills; a public skill is only a starting point.
+
+An agent controls a tool by the first route that can do the work:
+
+1. **File.** Write a project file or an interchange file on the server: OTIO, FCP7 XML,
+   FCPXML, AAF, PSD, SVG, USD, `.nk`, `.rpp`, Lottie.
+2. **Headless.** Run the command-line form of the tool: `blender -b`, `aerender`, `hython`,
+   `nuke -x`, `reaper -renderproject`.
+3. **Script in an app instance.** A macOS or Windows worker runs the script in an instance of
+   the app (`cograph run`). The worker starts instances on demand (`open -na`, `AfterFX -m`)
+   for parallel work. This route covers the work that no file format holds, for example most
+   of an After Effects project.
+4. **Computer use.** The accessibility tree, then screenshots and clicks. Only when no other
+   route can do the work.
+
+cograph does not depend on MCP servers. It uses an MCP only where an app has no other surface.
+
+Licenses and platforms still put each tool in a tier:
 
 - **Tier A:** headless on Linux. Blender, REAPER, Natron, ffmpeg, SoX, Remotion, Revideo,
   Manim, Lottie renderers, USD tools.
 - **Tier B:** headless, but only on Windows or macOS, or limited by licenses. After Effects
   (`aerender`), Cinema 4D, Maya, Nuke, Houdini, Redshift, Unreal.
-- **Tier C:** needs a GUI and a person. Premiere, Avid, Final Cut, Ableton, Pro Tools,
-  Audacity. For these, the agent writes an interchange file and a person opens it.
-
-The default skills include `review-package`, `media-probe`, `ffmpeg-ops`, `frame-check`,
-`render-queue`, `license-lease`, `blender-headless`, `usd-edit`, `remotion-render`,
-`lottie-render`, `reaper-render`, `audio-master` and `nle-interchange`. The full list of 30
-skills is in [headless-tools-and-skills.md](research/headless-tools-and-skills.md) section 4.
+- **Tier C:** needs a GUI. Premiere, Photoshop, Illustrator, Avid, Final Cut, Ableton, Pro
+  Tools. The agent writes an interchange file (route 1), or runs a script in an instance on a
+  worker (route 3) with the approval of the person who owns the worker.
 
 Each render skill obeys one contract:
 
@@ -326,10 +354,8 @@ Each render skill obeys one contract:
 3. Write a `manifest.json` with the tool, the version, the command, the frames and the log.
 4. Make a review package.
 
-To add a skill to one project, commit a folder to `.claude/skills/<name>/` in the project
-repository. Each worktree then has the skill, and each agent sees the same version. Data that
-only cograph reads (the tier, the binaries, the license pool) goes in a `cograph.toml` file in
-the skill folder. The default skills ship as a Claude Code plugin, as covey ships `/covey`.
+Data that only cograph reads (the apps, the routes, the OS, the source of the skill) goes in a
+`skill.json` file in the skill folder.
 
 ### Parallel agents and licenses
 

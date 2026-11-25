@@ -2,6 +2,10 @@
 
 Status: research note, 2026-11-23.
 
+The facts about each tool are still current. The skill model of sections 4 and 5 (`cograph.toml`,
+a Claude Code plugin) is not. [creative-tool-control.md](creative-tool-control.md) section 4
+replaces it.
+
 Scope: cograph runs many Claude agents in parallel. Each agent works in its own git worktree on a
 motion-graphics project and renders output without a GUI for human review. This note answers
 four questions for each tool:
