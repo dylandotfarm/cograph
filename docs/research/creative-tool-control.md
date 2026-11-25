@@ -41,7 +41,8 @@ a decision depends on it.
   `cograph skills find`. A small subagent reads the catalog and returns only the relevant
   skills (section 4).
 - **cograph writes its own skills.** Skills live in the cograph repository, or in a second
-  repository for skills. A restricted subagent can find public skills as a starting point; a
+  repository for skills. A person can also ask an agent to make a skill in a conversation,
+  from the work of the thread or from a video, for one project or for all projects. A restricted subagent can find public skills as a starting point; a
   person or an agent then reads them and writes a cograph skill from them. Public skills are a
   risk: the Snyk ToxicSkills audit (February 2026) found flaws or prompt injection in about 37%
   of 3,984 public skills, and 76 malicious payloads.
@@ -276,9 +277,11 @@ Then the instance-route skills (section 6): `aftereffects-jsx` first, then `phot
 
 ### 4.5 How a skill is made
 
-cograph writes its own skills. There are two ways:
+cograph writes its own skills. There are three ways:
 
 - **From nothing.** An agent or a person writes the skill, its scripts and its tests.
+- **From a conversation.** A person asks the agent of a thread to make a skill from the work
+  that it did, or from a video. Section 4.6 tells how.
 - **From a public skill.** A scout subagent finds public skills and scripts that do the same
   work (section 3 names many). The scout has restricted tools: web search and web fetch, and
   write access only to a scratch folder. It does not run any code that it finds. It returns the
@@ -287,6 +290,62 @@ cograph writes its own skills. There are two ways:
 
 A new skill or a change to a skill is a branch of the library repository. It goes through the
 same review and merge queue as other work. A skill thread kind can hold this work.
+
+### 4.6 Skills from a conversation
+
+People will ask for a skill in the middle of a conversation. Two examples:
+
+- "That was a great effect. Log the thought process behind it as a skill."
+- "Here is a video of how I set up my files. Watch it and make a skill for it."
+
+**The scope.** A skill is for one project or for all projects:
+
+| Scope | Where it goes | How it lands |
+| --- | --- | --- |
+| This project | `skills/<name>/` in the project repository, next to `docs/` | `cograph change` commits it on the branch of the thread. The project merge queue merges it, as other work. |
+| All projects | `library/<name>/` (section 4.2) | A branch of the library repository. A person approves it before it merges. |
+
+The agent asks the person for the scope when the request does not say it. A house style, a
+client rule or a file layout of one job is usually "this project". A technique that does not
+depend on the project is usually "all projects". `cograph skills promote <name>` copies a
+project skill to the library later, as a new branch of the library.
+
+`cograph skills find` and `cograph skills read` read both places. A project skill comes first
+when two skills match.
+
+**A skill from the work of a thread.** The agent has what it needs in the thread:
+
+- the messages of the person, with the notes and drawovers;
+- the change log (`cograph changes`): why each change happened, and which note it answered;
+- the scripts that it wrote and ran, and the files that it changed;
+- the renders and the approval.
+
+The agent writes a skill that keeps the reasons, not only the steps. For example: "The glow
+reads as a light, not a blur, because the core stays sharp and only the outer pass is blurred.
+The person asked for less bloom on frame 40, so the outer radius is 0.6 of the first try." The
+skill also keeps the scripts and parameters as files, and names the approved render as an
+example. `cograph skills new` makes the folder and the `skill.json`, with `source` set to the
+thread and its commits.
+
+**A skill from a video.** A person drops a video in the space, or attaches it to a message. The
+video already gets a review package: a JPEG for each frame and a contact sheet. The agent:
+
+1. Reads the contact sheet, then the frames where the picture changes (a scene detect with
+   ffmpeg finds them).
+2. Reads a transcript of the sound. This needs a speech-to-text tool on the server (for example
+   `whisper.cpp`). cograph has none yet.
+3. Writes the steps, with a frame number for each step, and asks the person about each step
+   that the video does not make clear.
+4. Writes the skill, and keeps the video as a reference in the asset store.
+
+A skill from a video that sets up files (folder names, file names, project templates) can often
+include a script that does the setup. The agent writes that script and runs it once in a scratch
+folder to check it.
+
+**Review.** The person who asked reads the skill before it lands. The agent shows `SKILL.md` in
+the space of the thread with `cograph show`. The person writes notes on it, as on any other
+card. A skill for all projects also needs the approval of a person who can approve library
+changes.
 
 ## 5. Software discovery
 
@@ -455,8 +514,15 @@ worker.
    `open -na` or `-m`, the slot lock files, the inbox and outbox, the memory check, the
    watchdog. Add the host scripts in `library/hosts/` (After Effects first) and an installer
    (`cograph worker --install-hosts`). Then write `aftereffects-jsx`, with a test project.
-6. **Skill authoring.** A `skill` thread kind that works in the library repository, and the scout
-   subagent of section 4.5.
+6. **Skill authoring.**
+   - `cograph skills new <name> --scope project|all`, which makes the folder and `skill.json`.
+     Project skills go in `skills/` of the project and land with `cograph change`.
+   - `cograph skills promote <name>`, which copies a project skill to a branch of the library.
+   - Make `cograph skills find` and `read` read the project skills too.
+   - A text in the `cograph` skill on how to write a skill from a thread and from a video
+     (section 4.6), and a speech-to-text tool on the server for the sound of a video.
+   - A `skill` thread kind that works in the library repository, and the scout subagent of
+     section 4.5.
 7. **Cloud apps.** Tokens for each person on the server. Frame.io first (REST), then Figma.
 8. **Computer use.** Accessibility scripts on the worker, then screenshots and clicks, with the
    same approval as tool jobs. Put each screenshot of an action in the space of the thread, so a
@@ -474,6 +540,8 @@ worker.
 
 ## 8. Open questions
 
+- **Who approves a skill for all projects?** Any person of the fleet, or only some? The MVP
+  has no roles, so at first any person can approve it.
 - **One repository or two?** Start with `library/` in cograph. Move it to a second repository
   when skills change on a different schedule from the code.
 - **The queue for one app.** Many threads can ask for the After Effects of one worker. One queue
