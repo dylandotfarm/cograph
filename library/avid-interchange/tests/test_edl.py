@@ -104,5 +104,54 @@ class EdlWriteTest(unittest.TestCase):
             self.assertEqual(timecode.to_frames(data["events"][1]["record_out"], 25), 90100)
 
 
+DROP_EDL = """TITLE: DF CUT
+FCM: DROP FRAME
+
+001  A001     V     C        00:00:59;28 00:01:00;04 01:00:00;00 01:00:00;04
+"""
+
+
+class EdlRateTest(unittest.TestCase):
+    def test_read_gives_the_rate(self):
+        self.assertEqual(read_fixture()["fps"], 25)
+
+    def test_30_fps_round_trip_on_the_cli(self):
+        spec = {"fps": 30, "events": [{"reel": "A001", "source_in": "01:00:00:29", "duration": 31}]}
+        with tempfile.TemporaryDirectory() as tmp:
+            first, src, again = (os.path.join(tmp, n) for n in ("a.edl", "a.json", "b.edl"))
+            with open(first, "w") as f:
+                f.write(edl.format_edl(spec, warn=lambda m: None))
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                self.assertEqual(edl.main(["read", first, "--fps", "30"]), 0)
+            data = json.loads(buf.getvalue())
+            self.assertEqual((data["fps"], data["drop"]), (30, False))
+            with open(src, "w") as f:
+                json.dump(data, f)
+            with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                self.assertEqual(edl.main(["write", src, "-o", again]), 0)
+            with open(first) as a, open(again) as b:
+                self.assertEqual(a.read(), b.read())
+
+    def test_drop_frame_read_without_fps(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "df.edl")
+            with open(path, "w") as f:
+                f.write(DROP_EDL)
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                self.assertEqual(edl.main(["read", path]), 0)
+            data = json.loads(buf.getvalue())
+            self.assertEqual((data["fps"], data["drop"]), (30, True))
+            self.assertEqual(data["events"][0]["duration"], 4)
+            err = io.StringIO()
+            with redirect_stdout(io.StringIO()), redirect_stderr(err):
+                self.assertEqual(edl.main(["read", path, "--fps", "25"]), 1)
+            self.assertIn("--fps 29.97", err.getvalue())
+            self.assertEqual(edl.format_edl(data, warn=lambda m: None), edl.format_edl(
+                edl.parse(DROP_EDL), warn=lambda m: None))
+            self.assertIn("01:00:00;00 01:00:00;04", edl.format_edl(data, warn=lambda m: None))
+
+
 if __name__ == "__main__":
     unittest.main()

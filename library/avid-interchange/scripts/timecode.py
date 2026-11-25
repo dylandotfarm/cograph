@@ -45,6 +45,9 @@ def to_frames(tc, fps, drop=False):
     total = ((h * 60 + mi) * 60 + s) * fps + f
     if drop:
         dropped = _drop_count(fps)
+        if s == 0 and mi % 10 != 0 and f < dropped:
+            raise ValueError(f"drop-frame timecode {tc!r} does not exist: "
+                             f"each minute that is not a tenth minute starts at frame {dropped:02d}")
         minutes = h * 60 + mi
         total -= dropped * (minutes - minutes // 10)
     return total

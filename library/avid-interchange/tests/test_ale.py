@@ -28,6 +28,17 @@ class AleTest(unittest.TestCase):
         self.assertEqual(again["rows"][0]["Comments"], "tab here")
         self.assertEqual(again["rows"][1:], data["rows"][1:])
 
+    def test_empty_column_name_keeps_the_positions(self):
+        text = ("Heading\nFPS\t25\n\nColumn\nName\t\tTracks\tStart\tEnd\t\n\n"
+                "Data\nA001\tjunk\tV\t01:00:00:00\t01:00:01:00\t\n")
+        data = ale.parse(text)
+        self.assertEqual(data["columns"], ["Name", "", "Tracks", "Start", "End"])
+        self.assertEqual(data["rows"][0], {"Name": "A001", "Tracks": "V",
+                                           "Start": "01:00:00:00", "End": "01:00:01:00"})
+        again = ale.parse(ale.format_ale(data))
+        self.assertEqual(again["columns"], data["columns"])
+        self.assertEqual(again["rows"], data["rows"])
+
     def test_validate_finds_problems(self):
         bad = {"heading": {"FPS": "25"}, "columns": ["Name", "Start"],
                "rows": [{"Name": "", "Start": "01:00:00:30"}]}

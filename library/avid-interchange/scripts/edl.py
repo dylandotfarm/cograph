@@ -3,6 +3,7 @@
 
 Usage:
   edl.py read  cut.edl --fps 25              print the events as JSON
+  edl.py read  cut.edl                        25 fps, or 29.97 for a drop-frame EDL
   edl.py write cut.json -o cut.edl            write a cuts-only EDL from JSON
 
 The JSON of "write" has the form:
@@ -12,7 +13,8 @@ The JSON of "write" has the form:
    "markers": [{"timecode": "01:00:01:00", "color": "RED", "comment": "fix"}]}
 An event can also give "duration" in place of "source_out", and "record_in".
 Without "record_in", the writer puts the event after the event before it.
-The output of "read" is also correct input for "write".
+The output of "read" is also correct input for "write". It gives "fps" as the
+timecode base (30 for 29.97) and "drop" as true for drop-frame timecode.
 """
 import argparse
 import json
@@ -31,9 +33,14 @@ _LOC = re.compile(r"^\*\s*LOC:\s*(\S+)\s+(\S+)\s*(.*)$")
 _COMMENT = re.compile(r"^\*\s*(FROM CLIP NAME|TO CLIP NAME|SOURCE FILE|ASC_SOP|ASC_SAT)\s*:\s*(.*)$")
 
 
-def parse(text, fps=25):
-    """Return {"title", "drop", "events", "markers"} from the text of an EDL."""
-    out = {"title": "", "drop": False, "events": [], "markers": []}
+def parse(text, fps=None):
+    """Return {"title", "fps", "drop", "events", "markers"} from the text of an EDL.
+
+    fps is the integer timecode base. Without fps, the base is 30 (29.97) for a
+    drop-frame EDL and 25 for all other EDLs.
+    """
+    fps = _base(text, fps)
+    out = {"title": "", "fps": fps, "drop": False, "events": [], "markers": []}
     event = None
     for raw in text.splitlines():
         line = raw.strip()
@@ -60,6 +67,29 @@ def parse(text, fps=25):
     return out
 
 
+def _is_drop_edl(text):
+    """Return True when an FCM line or an event timecode of the text uses drop frame."""
+    for raw in text.splitlines():
+        line = raw.strip()
+        if line.startswith("FCM:") and "NON" not in line.upper():
+            return True
+        m = _EVENT.match(line)
+        if m and any(timecode.is_drop(tc) for tc in m.groups()[5:]):
+            return True
+    return False
+
+
+def _base(text, fps):
+    """Return the timecode base for the EDL. Refuse a base that cannot do drop frame."""
+    drop = _is_drop_edl(text)
+    if fps is None:
+        return 30 if drop else 25
+    if drop and fps not in (30, 60):
+        raise ValueError(f"the EDL uses drop-frame timecode, and drop frame needs a 30 or 60 base, "
+                         f"not {fps}. Give --fps 29.97 (or --fps 59.94).")
+    return fps
+
+
 def _frames(tc, fps, drop=False):
     return timecode.to_frames(tc, fps, drop or timecode.is_drop(tc))
 
@@ -80,8 +110,8 @@ def format_edl(spec, warn=print):
     An event with "record_in" starts there. An event without it starts at the end of
     the event before it, or at "start".
     """
-    fps = timecode.tc_base(spec.get("fps", 25))
     drop = bool(spec.get("drop", False))
+    fps = timecode.tc_base(spec.get("fps", 30 if drop else 25))
     rec = timecode.to_frames(spec.get("start", "01:00:00:00"), fps, drop)
     lines = [f"TITLE: {spec.get('title', 'UNTITLED')[:70]}",
              f"FCM: {'DROP FRAME' if drop else 'NON-DROP FRAME'}", ""]
@@ -153,17 +183,26 @@ def main(argv=None):
     sub = p.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("read", help="print the events of an EDL as JSON")
     r.add_argument("edl")
-    r.add_argument("--fps", default="25", help="the frame rate of the timecode (default 25)")
+    r.add_argument("--fps", help="the frame rate of the timecode (default 25, or 29.97 for a drop-frame EDL)")
     w = sub.add_parser("write", help="write a cuts-only EDL from JSON")
     w.add_argument("json", help="the JSON file, or - for stdin")
     w.add_argument("-o", "--output", required=True)
     w.add_argument("--long-reels", action="store_true", help="keep reel names longer than 8 characters")
     w.add_argument("--force", action="store_true", help="replace the output file when it exists")
     args = p.parse_args(argv)
+    try:
+        return _run(args)
+    except ValueError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
 
+
+def _run(args):
     if args.cmd == "read":
+        fps = timecode.tc_base(args.fps) if args.fps else None
         with open(args.edl, encoding="utf-8", errors="replace") as f:
-            json.dump(parse(f.read(), timecode.tc_base(args.fps)), sys.stdout, indent=2)
+            data = parse(f.read(), fps)
+        json.dump(data, sys.stdout, indent=2)
         print()
         return 0
 

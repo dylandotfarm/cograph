@@ -37,7 +37,11 @@ def read_text(path):
 
 
 def parse(text):
-    """Return {"heading", "columns", "rows"} from the text of an ALE file."""
+    """Return {"heading", "columns", "rows"} from the text of an ALE file.
+
+    A column without a name keeps its position in "columns" as "". The rows do not
+    contain its values, so each value stays under the correct header.
+    """
     heading, columns, rows = {}, [], []
     section = None
     for raw in text.splitlines():
@@ -52,11 +56,13 @@ def parse(text):
         if section == "Heading":
             heading[cells[0].strip()] = cells[1].strip() if len(cells) > 1 else ""
         elif section == "Column":
-            columns = [c.strip() for c in cells if c.strip()]
+            columns = [c.strip() for c in cells]
+            while columns and not columns[-1]:
+                columns.pop()
         elif section == "Data":
             cells += [""] * (len(columns) - len(cells))
-            rows.append({name: cells[i].strip() for i, name in enumerate(columns)})
-    if not columns:
+            rows.append({name: cells[i].strip() for i, name in enumerate(columns) if name})
+    if not any(columns):
         raise ValueError("the file has no Column section")
     return {"heading": heading, "columns": columns, "rows": rows}
 

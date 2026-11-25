@@ -47,6 +47,7 @@ ale.py write rushes.json -o rushes.ale  write an ALE (add --crlf for CR LF line 
 - Media Composer needs the columns `Name`, `Tracks`, `Start` and `End`. `write` stops when one is missing, or when a timecode is not correct for the `FPS`.
 - `End` is the timecode after the last frame of the clip.
 - `Tracks` holds the tracks of the clip, for example `V`, `VA1A2` or `A1A2`.
+- A column without a name stays in `columns` as `""`, so each value stays under the correct header. The rows do not contain the values of that column.
 - A value cannot hold a tab or a line break. `write` changes each one to a space.
 - Use an ALE to add or change the column data of clips. In Media Composer, the person uses Import, or Merge Events, to add the data to a bin.
 
@@ -54,10 +55,13 @@ ale.py write rushes.json -o rushes.ale  write an ALE (add --crlf for CR LF line 
 
 ```
 edl.py read  cut.edl --fps 25           read the events, the clip names, the speeds and the markers
+edl.py read  cut.edl                    25 fps, or 29.97 when the EDL is drop frame
 edl.py write cut.json -o cut.edl        write a cuts-only CMX 3600 EDL
 ```
 
 - `read` gives each event: the reel, the track, the transition (`C`, `D`, `W001`), the four timecodes, the duration, `FROM CLIP NAME` and `TO CLIP NAME`, and the speed of an `M2` line. It gives `* LOC:` lines as markers.
+- `read` gives `fps` (the timecode base: 30 for 29.97) and `drop` in the JSON. `write` uses them.
+- Without `--fps`, `read` uses 25, or 29.97 (base 30) when the EDL has `FCM: DROP FRAME` or `;` in a timecode. Give `--fps` for all other rates. With `--fps 25` and a drop-frame EDL, `read` stops with an error.
 - A dissolve has two lines with the same event number. The first line is the outgoing clip.
 - `write` takes the JSON of `read`, or a short form: `{"title", "fps", "drop", "start", "events": [{"reel", "track", "source_in", "source_out" or "duration", "record_in", "clip_name"}], "markers": [{"timecode", "color", "comment"}]}`.
 - An event with `record_in` starts there. An event without it starts after the event before it, or at `start`.
