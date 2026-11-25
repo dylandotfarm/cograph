@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { execFile } from "node:child_process";
 import { serve } from "../src/server/main.ts";
 import { buildCatalog, frontmatter, writeCatalog } from "../src/node/catalog.ts";
-import { matchWords, readFinderAnswer } from "../src/server/skills.ts";
+import { inLibrary, matchWords, readFinderAnswer } from "../src/server/skills.ts";
 import { contractProblem } from "./contract.ts";
 
 const FIXTURE = join(import.meta.dirname, "fixtures", "library");
@@ -97,6 +97,17 @@ test("the answer of the finder keeps only the skills of the catalog, once each, 
   ] });
   assert.deepEqual(r, [{ name: "premiere-interchange", why: "it reads the XML", routes: ["file"], runsOn: "server", canRun: null }]);
   assert.equal(readFinderAnswer(skills, { wrong: true }), null);
+});
+
+test("the finder may read only the files of the library", () => {
+  assert.equal(inLibrary(FIXTURE, {}), true);
+  assert.equal(inLibrary(FIXTURE, { pattern: "**/SKILL.md" }), true);
+  assert.equal(inLibrary(FIXTURE, { file_path: join(FIXTURE, "premiere-interchange", "SKILL.md") }), true);
+  assert.equal(inLibrary(FIXTURE, { path: "premiere-interchange" }), true);
+  assert.equal(inLibrary(FIXTURE, { file_path: "/etc/passwd" }), false);
+  assert.equal(inLibrary(FIXTURE, { path: "../../package.json" }), false);
+  assert.equal(inLibrary(FIXTURE, { file_path: FIXTURE + "-other/x" }), false);
+  assert.equal(inLibrary(FIXTURE, { file_path: 3 }), false);
 });
 
 test("the skill routes list, filter by app, read one skill, and find skills", async () => {

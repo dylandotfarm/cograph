@@ -86,6 +86,7 @@ Skills (agents): the skill library is on the server. When a request names an app
                                    at most five skills for the request: why each fits, its route, and where it runs
   cograph skills read <name>       print SKILL.md of a skill and the list of its files
   cograph skills list [--app <id>] the catalog of the library
+                                   --app takes the ID of an app (com.adobe.PremierePro) or a part of it (premiere)
 `;
 
 interface Args {

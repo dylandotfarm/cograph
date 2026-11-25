@@ -11,7 +11,8 @@ import { api, die } from "./api.js";
 const USAGE = `usage:
   cograph skills find "<request>" [--app <id>]   at most five skills for the request
   cograph skills read <name>                      print SKILL.md and the list of its files
-  cograph skills list [--app <id>]                the catalog of the library`;
+  cograph skills list [--app <id>]                the catalog of the library
+--app takes the ID of an app (com.adobe.PremierePro) or a part of it (premiere).`;
 
 export interface SkillsArgs {
   /** The words after `skills`. */

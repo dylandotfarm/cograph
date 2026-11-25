@@ -7,9 +7,9 @@
  * skills. A server with agents off, or a model that fails, matches the words
  * of the request to the catalog instead.
  */
-import { query } from "@anthropic-ai/claude-agent-sdk";
+import { query, type CanUseTool } from "@anthropic-ai/claude-agent-sdk";
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { isAbsolute, join, relative, resolve } from "node:path";
 import * as z from "zod/mini";
 import type { App } from "./app.js";
 import { HttpError } from "./app.js";
@@ -22,11 +22,20 @@ export const MAX_FOUND = 5;
 /** The small model of the titles of threads (title.ts). */
 const FINDER_MODEL = "claude-haiku-4-5-20251001";
 const FINDER_TURNS = 6;
+/** After this time the finder stops, and the word match answers. */
+const FINDER_MS = 30_000;
+
+/** The problems of the library that the server log has. The log gets each problem once, not on each request. */
+const logged = new Set<string>();
 
 /** The catalog of the library. A skill folder that is not correct is left out, and the server log says why. */
 export function catalog(app: App): CatalogSkill[] {
   const c = buildCatalog(app.config.library);
-  for (const p of c.problems) console.error(`skill library: ${p}`);
+  for (const p of c.problems) {
+    if (logged.has(p)) continue;
+    logged.add(p);
+    console.error(`skill library: ${p}`);
+  }
   return c.skills;
 }
 
@@ -111,14 +120,34 @@ function finderPrompt(skills: CatalogSkill[], request: string): string {
   ].join("\n");
 }
 
-/** Ask the finder subagent. Null when it fails or answers in the wrong form. */
+/** True when each path in the input of a tool call is inside the library. A call with no path searches the working directory, which is the library. */
+export function inLibrary(library: string, input: Record<string, unknown>): boolean {
+  return ["file_path", "path"].every((key) => {
+    const p = input[key];
+    if (p === undefined) return true;
+    if (typeof p !== "string") return false;
+    const rel = relative(library, resolve(library, p));
+    return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
+  });
+}
+
+/** Let the finder read the library and nothing else. */
+function libraryOnly(library: string): CanUseTool {
+  return async (_name, input) => inLibrary(library, input)
+    ? { behavior: "allow", updatedInput: input }
+    : { behavior: "deny", message: "read only the files of the skill library" };
+}
+
+/** Ask the finder subagent. Null when it fails, takes too long, or answers in the wrong form. */
 async function askFinder(app: App, skills: CatalogSkill[], request: string): Promise<FoundSkill[] | null> {
+  const abortController = new AbortController();
+  const timer = setTimeout(() => abortController.abort(), FINDER_MS);
   try {
     const q = query({
       prompt: finderPrompt(skills, request),
       options: {
-        model: FINDER_MODEL, maxTurns: FINDER_TURNS, cwd: app.config.library,
-        tools: ["Read", "Glob", "Grep"], allowedTools: ["Read", "Glob", "Grep"], settingSources: [],
+        model: FINDER_MODEL, maxTurns: FINDER_TURNS, cwd: app.config.library, abortController,
+        tools: ["Read", "Glob", "Grep"], canUseTool: libraryOnly(app.config.library), settingSources: [],
         outputFormat: { type: "json_schema", schema: FINDER_SCHEMA },
         pathToClaudeCodeExecutable: findClaude(app),
       },
@@ -129,8 +158,10 @@ async function askFinder(app: App, skills: CatalogSkill[], request: string): Pro
     }
     return out;
   } catch (e) {
-    console.error("skill finder:", e);
+    if (!abortController.signal.aborted) console.error("skill finder:", e);
     return null;
+  } finally {
+    clearTimeout(timer);
   }
 }
 
