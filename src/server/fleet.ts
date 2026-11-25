@@ -28,7 +28,8 @@ export interface Tailscale {
   error?: string;
 }
 
-const TOKEN_RE = /^[A-Za-z0-9_.~-]{8,128}$/;
+/** A join token gives access to the agents of the server, and they run commands on it. So the token must be hard to guess. */
+const TOKEN_RE = /^[A-Za-z0-9_.~-]{16,128}$/;
 
 export class Fleet {
   listener: Listener | null = null;
@@ -53,7 +54,7 @@ export class Fleet {
   /** Set the join token, or make a random one. Clients that joined before keep their logins. */
   setToken(token?: string | null): string {
     const t = token?.trim() || `cgf_${randomBytes(16).toString("hex")}`;
-    if (!TOKEN_RE.test(t)) throw new HttpError(400, "a join token has 8 to 128 letters, digits, '.', '-', '_' or '~'");
+    if (!TOKEN_RE.test(t)) throw new HttpError(400, "a join token has 16 to 128 letters, digits, '.', '-', '_' or '~'");
     if (t.startsWith("cgu_") || t.startsWith("cgt_")) throw new HttpError(400, "a join token cannot start with cgu_ or cgt_; those are login tokens");
     this.app.db.setSetting("fleet_token", t);
     this.app.hub.emit({ type: "fleet" });
@@ -109,15 +110,18 @@ export class Fleet {
     return this.info();
   }
 
-  async url(): Promise<string> {
+  async url(ts?: Tailscale): Promise<string> {
     const mode = this.mode();
-    const { publicHost } = await this.plan(mode).catch(() => ({ publicHost: "127.0.0.1" }));
+    const publicHost = mode === "tailscale" && ts
+      ? (ts.running && ts.ip ? ts.dnsName ?? ts.ip : "127.0.0.1")
+      : (await this.plan(mode).catch(() => ({ publicHost: "127.0.0.1" }))).publicHost;
     return `http://${publicHost.includes(":") ? `[${publicHost}]` : publicHost}:${this.app.config.port}`;
   }
 
   /** What the fleet panel shows. */
   async info(): Promise<FleetInfo> {
-    const [url, ts] = await Promise.all([this.url(), tailscale()]);
+    const ts = await tailscale();
+    const url = await this.url(ts);
     const token = this.token();
     return {
       mode: this.mode(),

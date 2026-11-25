@@ -214,7 +214,7 @@ test("a new name shows on the past work of a client; a name in use or a name of 
 test("a new join token stops new joins with the old one; the clients that joined keep their logins", async () => {
   const old = (await call("GET", "/api/fleet")).token;
   const { token } = await call("POST", "/api/join", { host: "pat-box" }, old);
-  await assert.rejects(call("POST", "/api/fleet/token", { token: "short" }), (e: any) => e.status === 400);
+  await assert.rejects(call("POST", "/api/fleet/token", { token: "only-15-letters" }), (e: any) => e.status === 400);
   await assert.rejects(call("POST", "/api/fleet/token", { token: "cgu_aaaaaaaaaaaa" }), (e: any) => e.status === 400);
   const f = await call("POST", "/api/fleet/token", { token: "studio-fleet-2026" });
   assert.equal(f.token, "studio-fleet-2026");

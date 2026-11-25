@@ -586,7 +586,7 @@ async function cmdServe(a: Args, demo = false): Promise<number> {
 
 async function cmdWorker(a: Args): Promise<number> {
   const server = str(a.flags.server), token = str(a.flags.token);
-  if (!server || !token) die("usage: cograph worker --server URL --token T [--name N]");
+  if (!server || !token) die("usage: cograph worker --server URL --token T");
   const joined = await joinFleet(server, str(a.flags.token)!);
   process.env.COGRAPH_URL = joined.url;
   process.env.COGRAPH_TOKEN = joined.token;

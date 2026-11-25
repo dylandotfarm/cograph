@@ -172,6 +172,7 @@ export class App {
     this.db.raw.exec("BEGIN");
     try {
       this.db.run("UPDATE users SET name = ? WHERE id = ?", name, id);
+      this.db.run("UPDATE fleet_messages SET author = ? WHERE author = ? AND kind = 'user'", name, old);
       for (const [table, col] of AUTHOR_COLUMNS) this.db.run(`UPDATE ${table} SET ${col} = ? WHERE ${col} = ?`, name, old);
       // An event row says what a person did, in words that start with the name.
       for (const it of this.db.all("SELECT id, data FROM items WHERE kind = 'event' AND author = ?", name)) {
