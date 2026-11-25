@@ -1,17 +1,25 @@
 /**
- * The fleet view: how a machine joins the server, how the server is served,
- * the clients that joined, and a chat with the fleet agent, which changes the
+ * The fleet view: an invite for a new machine, the machines that joined, the
+ * network settings, and a chat with the fleet agent, which changes the
  * settings when a person asks in words.
  */
 import qrcode from "qrcode-generator";
 import { h, clear, act, toast, box, ago, md } from "./dom.js";
 import { get, post } from "./api.js";
 import { state, onEvent } from "./state.js";
+import { rename } from "./main.js";
 
 const MODES: { id: string; label: string; help: string }[] = [
-  { id: "localhost", label: "localhost", help: "only this machine can connect" },
-  { id: "lan", label: "lan", help: "each machine on the local network can connect" },
-  { id: "tailscale", label: "tailscale", help: "each machine on the tailnet of this machine can connect" },
+  { id: "localhost", label: "localhost", help: "Only this machine can connect." },
+  { id: "lan", label: "lan", help: "Each machine on the local network can connect." },
+  { id: "tailscale", label: "tailscale", help: "Each machine on the tailnet of this machine can connect." },
+];
+
+/** The ways to join. The invite box shows one at a time. */
+const WAYS: { id: "web" | "terminal" | "worker"; label: string; help: string }[] = [
+  { id: "web", label: "browser", help: "Open this link on the other machine, or scan the code with a phone camera." },
+  { id: "terminal", label: "terminal", help: "Run this on the other machine to use the cograph command there." },
+  { id: "worker", label: "render worker", help: "Run this on the other machine to render the jobs of this server." },
 ];
 
 /** Copy text. A page on plain http has no clipboard API, so select the text and copy it the old way. */
@@ -37,10 +45,8 @@ function qr(text: string): HTMLElement {
   return el;
 }
 
-function command(label: string, help: string, text: string): HTMLElement {
-  return h("div.cmd", null,
-    h("div.cmd-label", null, h("b", null, label), " ", h("span.dim", null, help)),
-    h("div.cmd-line", null, h("code", null, text), h("button.small", { onclick: () => copy(text) }, "copy")));
+function cmdLine(text: string): HTMLElement {
+  return h("div.cmd-line", null, h("code", null, text), h("button.small", { onclick: () => copy(text) }, "copy"));
 }
 
 export function mountFleet(el: HTMLElement): () => void {
@@ -51,6 +57,8 @@ export function mountFleet(el: HTMLElement): () => void {
   let busy = false;
   /** The words in the composer. The view paints again on each event, and the words stay. */
   let draft = "";
+  /** The way to join that the invite box shows. */
+  let way: (typeof WAYS)[number]["id"] = "web";
 
   const paintChat = () => {
     clear(chatLog, messages.length ? messages.map((m) => {
@@ -59,14 +67,14 @@ export function mountFleet(el: HTMLElement): () => void {
       if (m.kind === "assistant") return h("div.fmsg", null, h("div.who", null, h("span.name", null, "fleet agent")), md(d.text));
       if (m.kind === "tool") return h("div.fmsg.tool.dim", null, `▸ ${d.name} `, h("code", null, d.summary));
       return h("div.fmsg.err", null, d.text);
-    }) : h("div.dim", null, "Ask the fleet agent to change the setup, for example: \"serve this on tailscale\" or \"give the fleet a new join token\"."),
+    }) : null,
     busy ? h("div.fmsg.dim", null, h("span.spin", null, "◐"), " working…") : null);
     chatLog.scrollTop = chatLog.scrollHeight;
   };
 
   const paintComposer = () => {
     if (!state.me?.server.agents) { clear(chatEl, h("div.dim", null, "Agents are off on this server, so the fleet agent cannot run.")); return; }
-    const ta = h("textarea.input", { rows: 2, placeholder: "Write to the fleet agent. Enter sends, shift+enter is a new line.", value: draft }) as HTMLTextAreaElement;
+    const ta = h("textarea.input", { rows: 2, placeholder: "For example: serve this on tailscale. Enter sends, shift+enter is a new line.", value: draft }) as HTMLTextAreaElement;
     ta.addEventListener("input", () => { draft = ta.value; });
     const send = async () => {
       const text = ta.value.trim();
@@ -90,41 +98,50 @@ export function mountFleet(el: HTMLElement): () => void {
       if (mode === "localhost" && !onLoopback && !confirm("In localhost mode only the server machine can connect. This browser is on another address, so it loses the connection. Change the mode?")) return;
       act(() => post("/api/fleet/mode", { mode }), `the fleet is served on ${mode} now`).then(() => load());
     };
+    const invite = h("div.invite-body");
+    const paintInvite = () => {
+      const w = WAYS.find((x) => x.id === way)!;
+      clear(invite,
+        h("div.btns.seg", null, WAYS.map((x) => h(`button.small${x.id === way ? ".on" : ""}`, { onclick: () => { way = x.id; paintInvite(); } }, x.label))),
+        cmdLine(f.commands[way]),
+        h("p.dim", null, w.help));
+    };
+    paintInvite();
+    const mode = MODES.find((m) => m.id === f.mode);
+    const me = state.me?.userId;
     clear(el, h("div.scroll.fleet", null,
-      box("join the fleet", h("div.join", null,
-        qr(f.join),
-        h("div.join-text", null,
-          h("p", null, "Scan to join from a phone. The cograph mobile app is not ready yet; a phone camera opens the web client with this code."),
-          h("p.dim", null, "Each machine that joins with the join token can work in every project. The server names a machine by its host name. Click your name at the bottom left to change it."),
-          h("p.dim", null, `This client: ${state.me?.name}${state.me?.host ? ` (host ${state.me.host})` : ""}.`)))),
-      box("commands", [
-        command("web client", "open in a browser", f.commands.web),
-        command("render worker", "render the jobs of this server on another machine", f.commands.worker),
-        command("terminal client", "use the cograph command on another machine", f.commands.terminal),
-      ]),
-      box("how the server is served", [
-        h("div.btns.modes", null, MODES.map((m) => {
-          const off = m.id === "tailscale" && !f.tailscale.running;
-          return h(`button${f.mode === m.id ? ".on" : ""}`, { title: off ? `tailscale is not ready: ${f.tailscale.error ?? "it is not running"}` : m.help, disabled: off, onclick: () => setMode(m.id) }, m.label);
-        })),
-        h("p.dim", null, MODES.find((m) => m.id === f.mode)?.help ?? `the server listens on ${f.listening.join(", ")}, from the --host flag`),
-        h("table.log", null,
-          h("tr", null, h("td.dim", null, "address"), h("td", null, h("code", null, f.url))),
-          h("tr", null, h("td.dim", null, "listens on"), h("td", null, f.listening.join(", "))),
-          h("tr", null, h("td.dim", null, "lan"), h("td", null, f.lan ?? h("span.dim", null, "no local network address"))),
-          h("tr", null, h("td.dim", null, "tailscale"), h("td", null, f.tailscale.running ? `${f.tailscale.dnsName ?? ""} ${f.tailscale.ip ?? ""}` : h("span.dim", null, f.tailscale.error ?? "not running")))),
-      ]),
-      box("join token", [
-        h("div.form.inline", null, tokenInput,
-          h("button.primary", { onclick: () => act(() => post("/api/fleet/token", { token: tokenInput.value.trim() }), "the join token is changed").then(() => load()) }, "save"),
-          h("button", { onclick: () => { if (confirm("Make a new random join token? The old token stops working for new machines.")) act(() => post("/api/fleet/token", {}), "the fleet has a new join token").then(() => load()); } }, "random")),
-        h("p.dim", null, "A machine joins with this token. When you change it, the old token stops working for new machines. The machines that joined before keep their logins."),
-      ]),
-      box("fleet agent", [chatLog, chatEl]),
-      box(`clients · ${clients.length}`, h("table.log", null,
-        h("tr", null, h("th", null, "name"), h("th", null, "host"), h("th", null, "joined")),
-        clients.map((c: any) => h("tr", null, h("td", null, c.name, c.id === state.me?.userId ? h("span.dim", null, " (you)") : null), h("td.dim", null, c.host ?? ""), h("td.dim", null, ago(c.created)))),
-        workers.map((w: any) => h("tr", null, h("td", null, w.name), h("td.dim", null, `${w.info?.cpus ?? "?"} CPUs · ${w.info?.platform ?? "?"}`), h("td.dim", null, `seen ${ago(w.last_seen)} ago`))))),
+      h("div.fleet-grid", null,
+        box("invite a machine", h("div.join", null, qr(f.join), invite)),
+        box(`machines · ${clients.length + workers.length}`, h("table.log", null,
+          clients.map((c: any) => h("tr", null,
+            h("td", null, c.id === me ? h("button.link", { title: "Change your name. Your past work shows the new name.", onclick: rename }, c.name) : c.name, c.id === me ? h("span.dim", null, " (you)") : null),
+            h("td.dim", null, c.host ?? ""),
+            h("td.dim.r", null, `joined ${ago(c.created)} ago`))),
+          workers.map((w: any) => h("tr", null,
+            h("td", null, w.name, h("span.dim", null, " (render worker)")),
+            h("td.dim", null, `${w.info?.cpus ?? "?"} CPUs · ${w.info?.platform ?? "?"}`),
+            h("td.dim.r", null, `seen ${ago(w.last_seen)} ago`))))),
+        box("network", [
+          h("div.mode-row", null,
+            h("div.btns.seg", null, MODES.map((m) => {
+              const off = m.id === "tailscale" && !f.tailscale.running;
+              return h(`button.small${f.mode === m.id ? ".on" : ""}`, { title: off ? `tailscale is not ready: ${f.tailscale.error ?? "it is not running"}` : m.help, disabled: off, onclick: () => setMode(m.id) }, m.label);
+            })),
+            h("code", null, f.url)),
+          h("p.dim", null, mode?.help ?? `The server listens on ${f.listening.join(", ")}, from the --host flag.`),
+          h("details", null,
+            h("summary", null, "addresses and join token"),
+            h("table.log", null,
+              h("tr", null, h("td.dim", null, "listens on"), h("td", null, f.listening.join(", "))),
+              h("tr", null, h("td.dim", null, "lan"), h("td", null, f.lan ?? h("span.dim", null, "no local network address"))),
+              h("tr", null, h("td.dim", null, "tailscale"), h("td", null, f.tailscale.running ? `${f.tailscale.dnsName ?? ""} ${f.tailscale.ip ?? ""}` : h("span.dim", null, f.tailscale.error ?? "not running")))),
+            h("div.form.inline", null, tokenInput,
+              h("button.small", { onclick: () => act(() => post("/api/fleet/token", { token: tokenInput.value.trim() }), "the join token is changed").then(() => load()) }, "save"),
+              h("button.small", { onclick: () => { if (confirm("Make a new random join token? The old token stops working for new machines.")) act(() => post("/api/fleet/token", {}), "the fleet has a new join token").then(() => load()); } }, "random")),
+            h("p.dim", null, "A new token stops new machines that use the old one. The machines that joined before stay in."))
+        ]),
+        box("fleet agent", [chatLog, chatEl], "", h("span.dim", null, "changes these settings when you ask")),
+      ),
     ));
     paintChat();
     paintComposer();
