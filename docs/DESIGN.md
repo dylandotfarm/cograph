@@ -318,6 +318,8 @@ The default skills include `review-package`, `media-probe`, `ffmpeg-ops`, `frame
 `render-queue`, `license-lease`, `blender-headless`, `usd-edit`, `remotion-render`,
 `lottie-render`, `reaper-render`, `audio-master` and `nle-interchange`. The full list of 30
 skills is in [headless-tools-and-skills.md](research/headless-tools-and-skills.md) section 4.
+[creative-tool-control.md](research/creative-tool-control.md) adds the GUI apps on a
+workstation, a skill library for each server, software discovery, and a plan for the code.
 
 Each render skill obeys one contract:
 
