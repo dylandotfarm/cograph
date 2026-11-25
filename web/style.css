@@ -321,3 +321,22 @@ details summary { cursor: pointer; color: var(--muted); }
 .pane-head button.link.dim:hover { color: var(--accent); }
 .note-form .add-chat { flex: 1; border-top: none; padding: 0; }
 .add-chat .review-actions { padding: 0; border-top: none; }
+
+/* ---- the fleet view ---- */
+.status button.link.me { color: var(--text); font-size: 12px; }
+.status button.link.me:hover { color: var(--accent); }
+.fleet .join { display: flex; gap: 16px; align-items: flex-start; }
+.fleet .qr { flex: none; width: 168px; height: 168px; background: var(--text); }
+.fleet .qr svg { display: block; width: 100%; height: 100%; }
+.fleet .join-text p { margin: 0 0 8px; }
+.fleet .cmd { margin-bottom: 8px; }
+.fleet .cmd-line { display: flex; gap: 6px; align-items: flex-start; background: #100e15; border: 1px solid var(--line); padding: 2px 6px; }
+.fleet .cmd-line code { flex: 1; word-break: break-all; }
+.fleet .form.inline .input { flex: 1; }
+.fleet-log { max-height: 320px; overflow-y: auto; margin-bottom: 6px; }
+.fmsg { padding: 4px 0; border-bottom: 1px solid var(--line); }
+.fmsg.user { background: var(--user-bg); padding: 4px 6px; }
+.fmsg .who { display: flex; gap: 8px; color: var(--muted); font-size: 12px; }
+.fmsg .who .name { color: var(--text); font-weight: bold; }
+.fmsg.err { color: #f8a8b0; }
+.fmsg .md p { margin: 2px 0; }

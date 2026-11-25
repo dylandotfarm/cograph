@@ -5,7 +5,7 @@
  * the right is the space of that thread, where its work is reviewed. Media
  * get pixel panes inside the cells.
  */
-import { setToken, get, getToken } from "./api.js";
+import { setToken, get, getToken, api, ApiError } from "./api.js";
 import { h, clear, act } from "./dom.js";
 import { post } from "./api.js";
 import { state, connect, refreshProjects, refreshThreads, threadsByProject, onEvent, writeHash, readHash, currentThread, currentProject, emitLocal, type Pane } from "./state.js";
@@ -13,7 +13,8 @@ import { renderSidebar, openProject } from "./sidebar.js";
 import { renderThread, resetThreadView } from "./thread.js";
 import { mountSpace } from "./space.js";
 import { mountPreview } from "./preview.js";
-import { mountChanges, mountAssets, mountMerge, mountTeam, mountExport } from "./panels.js";
+import { mountChanges, mountAssets, mountMerge, mountExport } from "./panels.js";
+import { mountFleet } from "./fleet.js";
 
 export const PROJECT_PANES: { id: Pane; label: string }[] = [
   { id: "main", label: "main" },
@@ -21,7 +22,7 @@ export const PROJECT_PANES: { id: Pane; label: string }[] = [
   { id: "merge", label: "merge queue" },
   { id: "assets", label: "assets" },
   { id: "export", label: "export" },
-  { id: "team", label: "team" },
+  { id: "fleet", label: "fleet" },
 ];
 
 let sidebarEl: HTMLElement, threadEl: HTMLElement, statusEl: HTMLElement, paneEl: HTMLElement, paneHead: HTMLElement;
@@ -96,10 +97,10 @@ function renderPaneHead() {
   clear(paneHead,
     h("div.pviews", null, currentThread() ? tab("space", "space") : null, PROJECT_PANES.map((v) => tab(v.id, v.label))),
     h("span.spacer"),
-    state.me?.role === "owner" ? h("button.link.dim", {
+    h("button.link.dim", {
       title: p.archived ? "show the project in the list again" : "move the project to the archived projects; it keeps its threads and its files",
       onclick: () => act(() => post(`/api/projects/${p.id}/archive`, { archived: !p.archived })),
-    }, p.archived ? "unarchive project" : "archive project") : null);
+    }, p.archived ? "unarchive project" : "archive project"));
 }
 
 function renderPane() {
@@ -114,14 +115,21 @@ function renderPane() {
     return;
   }
   if (state.pane === "space" && !state.threadId) state.pane = "main";
-  const m = { space: mountSpace, main: (el: HTMLElement) => mountPreview(el), changes: mountChanges, assets: mountAssets, merge: mountMerge, team: mountTeam, export: mountExport }[state.pane];
+  const m = { space: mountSpace, main: (el: HTMLElement) => mountPreview(el), changes: mountChanges, assets: mountAssets, merge: mountMerge, fleet: mountFleet, export: mountExport }[state.pane];
   unmountPane = m(paneEl) ?? null;
 }
 
 function renderStatus() {
   clear(statusEl,
     h(`span.conn.${state.connected ? "ok" : "bad"}`, null, state.connected ? "● connected" : "○ offline"),
-    h("span", null, `${state.me?.name ?? ""} (${state.me?.role ?? ""})`));
+    h("button.link.me", { title: `${state.me?.host ? `this client is the host ${state.me.host}. ` : ""}Click to change your name; your past work shows the new name.`, onclick: rename }, state.me?.name ?? ""));
+}
+
+async function rename() {
+  const name = prompt("Your name in the fleet:", state.me?.name ?? "")?.trim();
+  if (!name || name === state.me?.name) return;
+  const u = await act(() => post("/api/me/name", { name }), `you are ${name} now`);
+  if (u && state.me) { state.me.name = u.name; renderStatus(); }
 }
 
 export function rerender() {
@@ -136,36 +144,58 @@ export function rerender() {
 
 function login(message?: string) {
   const app = document.getElementById("app")!;
-  const input = h("input.input", { type: "password", placeholder: "cgu_…", autofocus: true }) as HTMLInputElement;
+  const input = h("input.input", { type: "password", placeholder: "join token", autofocus: true }) as HTMLInputElement;
   const go = async () => {
-    setToken(input.value.trim());
+    const t = input.value.trim();
+    if (!t) return;
+    if (!await useToken(t)) return;
     await start();
   };
   input.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
   clear(app, h("div.login", null,
     h("pre.logo", null, "┌─────────────┐\n│   cograph   │\n└─────────────┘"),
-    h("p", null, "Give your login token. The server prints the owner link when it starts; an owner makes other users with `cograph user add`."),
+    h("p", null, "Give the join token of the fleet, or a login token. The server prints its link when it starts, and the fleet view of a client that joined shows the join token."),
     message ? h("p.err", null, message) : null,
     input, h("button.primary", { onclick: go }, "log in")));
 }
 
-async function start() {
-  const params = new URLSearchParams(location.search);
-  const fromUrl = params.get("token");
-  if (fromUrl) {
-    setToken(fromUrl);
-    history.replaceState(null, "", location.pathname + location.hash);
-  } else if (!getToken()) {
-    const saved = localStorage.getItem("cograph_token");
-    if (saved) setToken(saved);
-  }
-  if (!getToken()) return login();
+/**
+ * Log in with a token. A login token (cgu_…) is used as it is. Any other token
+ * is the join token of the fleet: the server makes a client for this host and
+ * gives back a login token for it.
+ */
+async function useToken(t: string): Promise<boolean> {
+  if (t.startsWith("cgu_")) { setToken(t); return true; }
   try {
-    state.me = await get("/api/me");
+    const r = await api("POST", "/api/join", {}, t);
+    setToken(r.token);
+    return true;
   } catch (e: any) {
     setToken(null);
-    return login(e?.status === 401 ? "That token does not work on this server." : String(e?.message ?? e));
+    login(e?.status === 401 ? "That join token does not work on this server." : String(e?.message ?? e));
+    return false;
   }
+}
+
+async function start() {
+  const fromUrl = new URLSearchParams(location.search).get("token");
+  if (fromUrl) history.replaceState(null, "", location.pathname + location.hash);
+  const saved = getToken() ?? localStorage.getItem("cograph_token");
+  // A client that joined before keeps its login, so the join link does not make a second login.
+  if (fromUrl && (fromUrl.startsWith("cgu_") || !saved)) { if (!await useToken(fromUrl)) return; }
+  else if (saved) setToken(saved);
+  if (!getToken()) return login();
+  let me = await get("/api/me").catch((e) => e as ApiError);
+  if (me instanceof ApiError && me.status === 401 && fromUrl && !fromUrl.startsWith("cgu_") && saved) {
+    // The saved login is gone from the server: join again with the token of the link.
+    if (!await useToken(fromUrl)) return;
+    me = await get("/api/me").catch((e) => e as ApiError);
+  }
+  if (me instanceof Error) {
+    setToken(null);
+    return login((me as ApiError).status === 401 ? "That token does not work on this server." : me.message);
+  }
+  state.me = me;
   if ((state.me as any).kind !== "person") { setToken(null); return login("Use a person token, not a thread token."); }
   layout();
   Object.assign(state, readHash());
@@ -186,6 +216,14 @@ async function start() {
     if (["threads", "projects", "connection"].includes(e.type)) rerender();
     if (e.type === "item" && e.threadId === state.threadId) renderThread(threadEl, e.item);
     if (e.type === "thread" && e.threadId === state.threadId) renderStatus();
+    if (e.type === "rename") {
+      // The rows of past work now show the new name.
+      if (state.me && state.me.name === e.from) state.me.name = e.to;
+      paneKey = "";
+      refreshThreads();
+      if (state.threadId) get(`/api/threads/${state.threadId}/items`).then((items) => { state.items = items; renderThread(threadEl); }).catch(() => {});
+      rerender();
+    }
   });
   rerender();
 }

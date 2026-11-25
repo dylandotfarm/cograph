@@ -1,8 +1,9 @@
 /**
  * The server database: SQLite in WAL mode, through node:sqlite.
  *
- * The rows hold what is not in git: users, threads and their timelines,
- * renders, notes, approvals, the change log and the merge queue.
+ * The rows hold what is not in git: the clients of the fleet and their
+ * logins, threads and their timelines, renders, notes, approvals, the change
+ * log, the merge queue, the fleet settings and the fleet chat.
  */
 import { DatabaseSync } from "node:sqlite";
 import { mkdirSync } from "node:fs";
@@ -163,6 +164,22 @@ CREATE TABLE IF NOT EXISTS space_items (
   removed INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS space_thread ON space_items (thread_id);
+CREATE TABLE IF NOT EXISTS logins (
+  token_hash TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  created TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS fleet_messages (
+  seq INTEGER PRIMARY KEY AUTOINCREMENT,
+  kind TEXT NOT NULL,
+  author TEXT,
+  data TEXT NOT NULL,
+  created TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS workers (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
@@ -182,7 +199,7 @@ export class Db {
     this.raw.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;");
     this.raw.exec(SCHEMA);
     // Columns that later versions added. An old database gets them here.
-    for (const [table, col, def] of [["notes", "item_id", "TEXT"], ["renders", "source", "TEXT"], ["notes", "surface", "TEXT"], ["projects", "archived", "INTEGER NOT NULL DEFAULT 0"]] as const) {
+    for (const [table, col, def] of [["notes", "item_id", "TEXT"], ["renders", "source", "TEXT"], ["notes", "surface", "TEXT"], ["projects", "archived", "INTEGER NOT NULL DEFAULT 0"], ["users", "host", "TEXT"]] as const) {
       const cols = this.raw.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
       if (!cols.some((c) => c.name === col)) this.raw.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`);
     }
@@ -209,6 +226,14 @@ export class Db {
     const keys = Object.keys(fields);
     if (keys.length === 0) return;
     this.raw.prepare(`UPDATE ${table} SET ${keys.map((k) => `${k} = ?`).join(", ")} WHERE ${key} = ?`).run(...keys.map((k) => fields[k] ?? null), id);
+  }
+
+  setting(key: string): string | null {
+    return (this.get("SELECT value FROM settings WHERE key = ?", key)?.value as string | undefined) ?? null;
+  }
+
+  setSetting(key: string, value: string): void {
+    this.run("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", key, value);
   }
 
   close() {
