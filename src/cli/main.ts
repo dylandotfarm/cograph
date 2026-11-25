@@ -463,7 +463,7 @@ async function cmdSpace(): Promise<number> {
 }
 
 // The top-level names that the cograph format uses. A project can hold any other folder too.
-const FORMAT_FILES = new Set(["cograph.json", "assets.json", "edit.json", "brief.md", "script.md", "CLAUDE.md", ".gitignore", "shots", "sequences", "boards", "sound", "assets", "docs"]);
+const FORMAT_FILES = new Set(["cograph.json", "assets.json", "edit.json", "brief.md", "script.md", "CLAUDE.md", ".gitignore", ".claude", "shots", "sequences", "boards", "sound", "assets", "docs"]);
 
 async function cmdFiles(): Promise<number> {
   const root = projectRoot();

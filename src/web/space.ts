@@ -1,6 +1,6 @@
 /**
  * The space of a thread: a free canvas of cards. The agent puts there what a
- * person should review (renders, files, a board, a live preview, a text), and
+ * person should review (renders, draft renders, files, a board, a text), and
  * a person adds references by dropping files on it. Each card opens into a
  * focus view to play it, draw on it and write notes. One button sends all of
  * the feedback to the agent.
