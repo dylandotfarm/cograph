@@ -43,7 +43,7 @@ a decision depends on it.
 - **cograph writes its own skills.** Skills live in the cograph repository, or in a second
   repository for skills. A person can also ask an agent to make a skill in a conversation,
   from the work of the thread or from a video, for one project or for all projects (section
-  4.6). A restricted subagent can find public skills as a starting point; a person or an agent
+  4.7). A restricted subagent can find public skills as a starting point; a person or an agent
   then reads them and writes a cograph skill from them. Public skills are a risk: the Snyk ToxicSkills audit (February 2026) found flaws or prompt injection in about 37%
   of 3,984 public skills, and 76 malicious payloads.
 - **For reference: vendor MCP servers.** Cinema 4D 2026.4, Illustrator (Beta) 30.4, Maya 2027.3,
@@ -165,7 +165,7 @@ Houdini, Unreal, ZBrush, Substance, Nuke and Marvelous Designer. It is young, bu
 | [anthropics/skills](https://github.com/anthropics/skills) | Anthropic skills (documents, examples). | Examples of good skill structure. |
 | `claude-plugins-official` | The official Claude Code marketplace. It has the Epic, Unity, Figma and Adobe plugins. | A starting point from the vendor for a cograph skill. |
 | Vendor repos | Remotion (`remotion-dev/skills`), Figma, TouchDesigner, LottieFiles. | A starting point from the vendor for a cograph skill. |
-| [mcp.film](https://mcp.film/) | A curated list of 189 MCP servers for film, VFX and creative tools, with `/api/registry.json`. | A list for the scout of section 4.5. |
+| [mcp.film](https://mcp.film/) | A curated list of 189 MCP servers for film, VFX and creative tools, with `/api/registry.json`. | A list for the scout of section 4.6. |
 | [registry.modelcontextprotocol.io](https://registry.modelcontextprotocol.io) | The official MCP registry (preview). | A list for the scout. |
 | Docker MCP Catalog | Signed images with a sandbox (no network or file access by default). | Not needed while cograph does not run MCP servers. |
 | skills.sh, claude-plugins.dev, SkillsMP | Large indexes with little curation. | A list for the scout. Do not install from them. |
@@ -222,7 +222,7 @@ Code. `skill.json` is for cograph:
 - `runsOn` is `server` (routes 1 and 2 on Linux), `worker` (a headless tool on a worker) or
   `instance` (route 3: a script in an app instance on a worker).
 - `source` records where the skill came from. A skill made from a public skill names the URL,
-  the commit and the license (section 4.5).
+  the commit and the license (section 4.6).
 
 `npm run build` makes `library/catalog.json`: the name, the description, the apps and the
 routes of each skill. The catalog is small, so a subagent can read all of it.
@@ -242,8 +242,9 @@ cograph run --app <id> --script <file> ...      run a script in an app instance 
 1. The agent of a thread sees that a request names an app, or needs one ("make this in After
    Effects", "fix the Premiere XML").
 2. It runs `cograph skills find "<the request>"`.
-3. The server starts a small subagent, as `title.ts` does for the title of a thread: a small
-   model, a few turns, only `Read`, `Glob` and `Grep`, with its working directory in the library.
+3. The server starts a small subagent with the small model that `title.ts` uses for the title
+   of a thread. Unlike `title.ts` (one turn, no tools), the subagent has a few turns and the
+   tools `Read`, `Glob` and `Grep`, with its working directory in the library.
    Its prompt has the request, the catalog and the fleet inventory.
 4. The subagent returns at most five skills: the name, one line on why, the route, and whether
    the fleet can run it now (for example "needs a macOS or Windows worker with After Effects:
@@ -265,23 +266,40 @@ they answer the example of a request ("write Python to process a Premiere XML"):
 | `fcpxml` | Write FCPXML 1.15 directly. | file |
 | `psd-build` | Make a layered PSD with `ag-psd` (Node, the language of cograph) or `psd-tools`. | file |
 | `svg-vector` | SVG for Illustrator and Figma; Inkscape for PNG and PDF. | file, headless |
-| `usd-scene` | `.usda` with `usd-core`: cameras, transforms, animation, for Blender, C4D, Houdini, Maya and Unreal. | file |
-| `nuke-script` | Write `.nk` text. | file |
-| `reaper-session` | Write `.rpp`; render with REAPER under Xvfb. | file, headless |
+| `usd-edit` | `.usda` with `usd-core`: cameras, transforms, animation, for Blender, C4D, Houdini, Maya and Unreal. | file |
+| `nuke-comp` | Write `.nk` text; render with `nuke -x`. | file, headless |
+| `reaper-render` | Write `.rpp`; render with REAPER under Xvfb. | file, headless |
 | `rive-rml` | Write RML and build it with the Rive CLI. | file, headless |
 | `mogrt-params` | Read `definition.json` of a MOGRT; write nexrender jobs. | file |
 
 Then the instance-route skills (section 6): `aftereffects-jsx` first, then `photoshop-jsx`,
-`illustrator-jsx`, `premiere-uxp`, `c4d-python`, `blender-python`, `resolve-python`,
+`illustrator-jsx`, `premiere-uxp`, `c4d-python`, `blender-headless`, `resolve-python`,
 `protools-ptsl`, `cavalry-js`.
 
-### 4.5 How a skill is made
+### 4.5 The skills that exist, and the skills of the earlier design
+
+The library must not make a second copy of a skill. This table says where each skill goes:
+the six skills in `templates/skills/`, and the default skills that
+[headless-tools-and-skills.md](headless-tools-and-skills.md) section 4 proposed.
+
+| Skill | Now | Goes to |
+| --- | --- | --- |
+| `cograph`, `cograph-format`, `boards`, `frame-check`, `sound-design` | `templates/skills/` | Stay in `templates/skills/`. They teach the loop and the format, not a tool. `cograph` gets the `cograph skills` commands. |
+| `nle-interchange` | `templates/skills/` | Stays. It teaches the built-in exports (`cograph export lottie`, `otio`, `edl`), which turn cograph work into a file. `premiere-interchange`, `avid-interchange` and `fcpxml` do different work: they read and change files that come from an editor. Each of them points to `cograph export` for a new export, and `nle-interchange` points to them for a file from an editor. |
+| `review-package`, `media-probe` (proposed) | built into cograph | No skill. `cograph render` and the review package of a dropped video already do this work. The proposed `frame-check` is the `frame-check` loop skill above. |
+| `render-queue`, `license-lease` (proposed) | not built | No skill. They become part of tool jobs and the instance pool (steps 4 and 5 of section 7). |
+| `blender-headless`, `usd-edit`, `reaper-render`, `nuke-comp` (proposed) | not built | `library/`, with the same names. Section 4.4 uses these names. |
+| `ffmpeg-ops`, `audio-master`, `remotion-render`, `lottie-render`, `manim-render`, and the other code-native and audio skills (proposed) | not built | `library/`, when a request needs them. |
+| `aerender`, `c4d-commandline`, `maya-batch`, `houdini-pdg` (proposed) | not built | `library/`. `aerender` becomes part of `aftereffects-jsx`, and `c4d-commandline` part of `c4d-python`. |
+| `resolve-studio`, `ableton-handoff` (proposed) | not built | `library/` as `resolve-python` and an Ableton file skill. |
+
+### 4.6 How a skill is made
 
 cograph writes its own skills. There are three ways:
 
 - **From nothing.** An agent or a person writes the skill, its scripts and its tests.
 - **From a conversation.** A person asks the agent of a thread to make a skill from the work
-  that it did, or from a video. Section 4.6 tells how.
+  that it did, or from a video. Section 4.7 tells how.
 - **From a public skill.** A scout subagent finds public skills and scripts that do the same
   work (section 3 names many). The scout has restricted tools: web search and web fetch, and
   write access only to a scratch folder. It does not run any code that it finds. It returns the
@@ -291,7 +309,7 @@ cograph writes its own skills. There are three ways:
 A new skill or a change to a skill is a branch of the library repository. It goes through the
 same review and merge queue as other work. A skill thread kind can hold this work.
 
-### 4.6 Skills from a conversation
+### 4.7 Skills from a conversation
 
 People will ask for a skill in the middle of a conversation. Two examples:
 
@@ -353,8 +371,9 @@ changes.
 
 A new command, `cograph probe`, finds the creative software on one machine and prints an
 inventory as JSON. The server runs it on its own machine. Each worker runs it at the start and
-each hour, and sends the result with `/api/worker/claim` (the field `info.tools` exists
-already).
+each hour, and sends the result with `/api/worker/claim`. Today `info.tools` is a list of
+strings (`["cograph-render", "ffmpeg"]` in `cmdWorker`). Keep that list for the render jobs,
+and put the inventory, which is an object, in a new field `info.inventory`.
 
 | OS | Commands |
 | --- | --- |
@@ -495,21 +514,21 @@ worker.
    - Add `library/` with `skill.json` for each skill, and a build step that writes
      `catalog.json`.
    - Add `src/server/skills.ts`: read the catalog, and run the finder subagent (a small model,
-     `Read`, `Glob` and `Grep` only, as in `title.ts`).
+     `Read`, `Glob` and `Grep` only, with the small model of `title.ts`).
    - Add the routes in `src/server/routes/skills.ts`, and the commands `cograph skills find`,
      `read` and `list`.
    - Change `templates/skills/cograph/SKILL.md` and `preamble()` in `src/server/agent.ts`: when a
      request names an app, run `cograph skills find`.
 2. **File-route skills.** The skills of section 4.4, with tests and fixtures in each skill
    folder: a Premiere FCP7 XML and an OTIO export, an AAF, a PSD, a `.usda`. Start with
-   `premiere-interchange`.
+   `premiere-interchange`, and add the pointers between it and `nle-interchange` (section 4.5).
 3. **The probe.** Add `src/node/probe.ts` with one function for each OS, and the table of known
    apps in `src/node/apps.ts`. Add `cograph probe`. Send the result from `cmdWorker` in
-   `info.tools`, keep it in the `workers` table, and add `cograph tools`. Test the parsers with
+   `info.inventory`, keep it in the `workers` table, and add `cograph tools`. Test the parsers with
    saved output of `system_profiler` and of the registry.
 4. **Tool jobs.** Add a `tool_jobs` table and the routes `/api/tool/claim`, `/source`, `/result`
    and `/fail` next to the render routes. Add `cograph run`. In the worker, run command-line
-   tools as processes (`src/node/runners.ts`).
+   tools as processes (a new `src/node/runners.ts`).
 5. **App instances.** Add the instance pool to the worker (`src/node/instances.ts`): start with
    `open -na` or `-m`, the slot lock files, the inbox and outbox, the memory check, the
    watchdog. Add the host scripts in `library/hosts/` (After Effects first) and an installer
@@ -520,9 +539,9 @@ worker.
    - `cograph skills promote <name>`, which copies a project skill to a branch of the library.
    - Make `cograph skills find` and `read` read the project skills too.
    - A text in the `cograph` skill on how to write a skill from a thread and from a video
-     (section 4.6), and a speech-to-text tool on the server for the sound of a video.
+     (section 4.7), and a speech-to-text tool on the server for the sound of a video.
    - A `skill` thread kind that works in the library repository, and the scout subagent of
-     section 4.5.
+     section 4.6.
 7. **Cloud apps.** Tokens for each person on the server. Frame.io first (REST), then Figma.
 8. **Computer use.** Accessibility scripts on the worker, then screenshots and clicks, with the
    same approval as tool jobs. Put each screenshot of an action in the space of the thread, so a
@@ -530,13 +549,9 @@ worker.
 
 ### Changes to the design
 
-- [DESIGN.md](../DESIGN.md) section 7 says "Each tool comes to the agents as a Claude Code
-  skill" and "The default skills ship as a Claude Code plugin". With this note, the six loop
-  skills stay Claude Code skills in each project. The tool skills are a library that agents
-  reach through `cograph skills`.
-- Tier C in DESIGN.md says "the agent writes an interchange file and a person opens it". With
-  tool jobs and app instances, After Effects, Photoshop, Illustrator and Premiere become "a
-  script in an instance on a macOS or Windows worker". The file route stays the first choice.
+This pull request changes [DESIGN.md](../DESIGN.md) section 7 to this model: the loop skills
+stay Claude Code skills in each project, the tool skills are a library behind `cograph skills`,
+and tier C apps can run scripts in an instance on a worker.
 
 ## 8. Open questions
 
