@@ -20,46 +20,55 @@ a decision depends on it.
 
 ## 1. Summary
 
-- **Vendors ship MCP servers now, but most of them need the GUI app.** Cinema 4D 2026.4,
-  Illustrator (Beta) 30.4, Maya 2027.3 (tech preview), Unreal 5.8, TouchDesigner (TDMCP),
-  Rive, Sketch, Affinity and Resolve Studio 21.1 have a local MCP in the running app. These
-  servers are good for one agent that works live with a person. They do not scale to many
-  parallel agents.
-- **Hosted MCP servers need no local app.** Figma (`use_figma` writes to the canvas),
-  LottieFiles Creator, Frame.io, Spline, Canva, Jitter and Excalidraw run in the cloud. They
-  need OAuth tokens for each person, and some of them count credits or calls.
-- **Adobe has no local MCP yet.** The Claude connector "Adobe for creativity" works at the
-  level of Express and Firefly. Adobe announced a local MCP for Photoshop, Illustrator,
-  Premiere and After Effects at MAX on 2026-11-10, with a private beta in early 2027. Until
-  then, the most reliable route is an ExtendScript (JSX) file that an outside process sends
-  into the app.
-- **Many formats are files that an agent can write on the Linux server, with no app:** OTIO,
-  FCP7 XML, FCPXML, AAF, EDL, ALE, PSD (with limits), SVG, USD, `.nk`, `.ma`, `.rpp`,
-  DAWproject, Lottie, dotLottie, Rive RML, Sketch, Penpot, IDML, MOGRT parameters. This is the
-  cheapest and safest route, and cograph can use it now.
-- **Community skills are a security risk.** The Snyk ToxicSkills audit (February 2026) found
-  flaws or prompt injection in about 37% of 3,984 public skills, and 76 malicious payloads.
-  cograph runs agents with `bypassPermissions`. Thus cograph must not install a community
-  skill or MCP that a person did not review and pin.
-- **Too many skills hurt.** Claude Code gives the skill listing a budget. When the listing is
-  too long, it drops descriptions, and those skills do not trigger. Thus give each thread only
-  the skills for the software that the fleet has.
+- **Scripts and files are the main route, not MCP.** Each creative app has a script surface
+  that is stronger than any MCP server for it: ExtendScript (JSX) in Adobe apps, Python in
+  Blender, Cinema 4D, Maya, Houdini, Nuke and Resolve, ReaScript in REAPER, PTSL in Pro Tools.
+  An agent that writes a full script, or writes the project file directly, has the full API
+  and leaves a file that git can store. cograph uses MCP only where an app has no other surface
+  (section 6.4).
+- **A file is the cheapest route, but it does not cover everything.** Many formats are files
+  that an agent can write on the Linux server: OTIO, FCP7 XML, FCPXML, AAF, EDL, ALE, PSD (with
+  limits), SVG, USD, `.nk`, `.ma`, `.rpp`, DAWproject, Lottie, Rive RML, IDML, MOGRT
+  parameters. Other work is not in any file format. After Effects `.aepx` is XML, but much of
+  its data is opaque binary. Thus some work must go through the app, and the fleet must have a
+  macOS or Windows worker with the app.
+- **Parallel work uses many instances of one app.** On macOS, `open -na "<app>"` starts a new
+  instance. On Windows, `AfterFX.exe -m` does the same for After Effects. A worker starts
+  instances on demand, up to the limit of its memory, and gives each instance its own job
+  folder (section 6).
+- **Skills are cograph commands.** cograph is one layer above the harness. An agent does not get
+  a long list of tool skills in its context. When a request names an app, the agent runs
+  `cograph skills find`. A small subagent reads the catalog and returns only the relevant
+  skills (section 4).
+- **cograph writes its own skills.** Skills live in the cograph repository, or in a second
+  repository for skills. A restricted subagent can find public skills as a starting point; a
+  person or an agent then reads them and writes a cograph skill from them. Public skills are a
+  risk: the Snyk ToxicSkills audit (February 2026) found flaws or prompt injection in about 37%
+  of 3,984 public skills, and 76 malicious payloads.
+- **For reference: vendor MCP servers.** Cinema 4D 2026.4, Illustrator (Beta) 30.4, Maya 2027.3,
+  Unreal 5.8, TouchDesigner, Rive, Sketch and Resolve Studio 21.1 have an MCP server in the
+  running app. Figma, LottieFiles, Frame.io, Spline and Canva have hosted servers. Adobe
+  announced a local MCP for its apps, with a private beta in early 2027. Section 3 lists them
+  next to the script surface of each app.
 
-## 2. Five routes to control a tool
+## 2. Four routes to control a tool
 
-An agent uses the first route that works, in this order:
+An agent uses the first route that can do the work, in this order:
 
 | Route | What the agent does | Where it runs | Example |
 | --- | --- | --- | --- |
-| 1. File | Write or change a project file or an interchange file. A person or a tool opens it. | The server (Linux) | Python with `opentimelineio` changes a Premiere OTIO export and adds markers. |
+| 1. File | Write or change a project file or an interchange file. | The server (Linux) | Python with `opentimelineio` reads a Premiere export, adds markers, and writes an XML for Premiere to import. |
 | 2. Headless | Run the command-line form of the tool. | Server or worker | `blender -b -P build.py`, `aerender`, `hython`, `nuke -x`, `reaper -renderproject`. |
-| 3. Script into the app | Send a script into a running app and read a JSON result. | The workstation | `osascript -e 'tell application "Adobe After Effects 2026" to DoScriptFile "/x.jsx"'`, `AfterFX.exe -r x.jsx`, COM `Photoshop.Application.DoJavaScriptFile`. |
-| 4. MCP | Call the tools of an MCP server in the app or in the cloud. | Workstation or cloud | C4D MCP on port 5556, `https://mcp.figma.com/mcp`, TDMCP on port 13316. |
-| 5. Computer use | Read the accessibility tree, then take screenshots and click. | The workstation | Windows-MCP (UI Automation), MacOS-MCP (AX API), the Claude computer-use tool. |
+| 3. Script in an app instance | Start an instance of the app, run a script in it, and read a JSON result. | A macOS or Windows worker | A JSX script swaps the text layers of an After Effects project, saves a copy, and renders a frame. |
+| 4. Computer use | Read the accessibility tree, then take screenshots and click. | A worker | A dialog that no script can reach. |
 
-Routes 1 and 2 give a result that git can store and a reviewer can read. Prefer them. Routes 3
-to 5 change state in an app on the machine of a person, so they need a working copy of the
-project and the approval of that person (section 6).
+Routes 1 and 2 give a result that git can store and a reviewer can read. Route 3 also leaves a
+script in git, so a person can read it and run it again. Route 4 leaves only screenshots, so it
+is the last route.
+
+A task often uses more than one route. For example: an agent writes the data and the layout
+as files (route 1), a JSX script builds the After Effects comp from them (route 3), and
+`aerender` renders it (route 2).
 
 ## 3. The tools
 
@@ -152,95 +161,132 @@ Houdini, Unreal, ZBrush, Substance, Nuke and Marvelous Designer. It is young, bu
 
 | Source | What it is | Use for cograph |
 | --- | --- | --- |
-| [anthropics/skills](https://github.com/anthropics/skills) | Anthropic skills (documents, examples). | Trusted. |
-| `claude-plugins-official` | The official Claude Code marketplace. It has the Epic, Unity, Figma and Adobe plugins. | Trusted vendor plugins. |
-| Vendor repos | Remotion (`remotion-dev/skills`), Figma, TouchDesigner, LottieFiles. | Trusted after a review. |
-| [mcp.film](https://mcp.film/) | A curated list of 189 MCP servers for film, VFX and creative tools, with `/api/registry.json`. | A data source for the catalog in section 4. |
-| [registry.modelcontextprotocol.io](https://registry.modelcontextprotocol.io) | The official MCP registry (preview). | Namespace check for a server. |
-| Docker MCP Catalog | Signed images with a sandbox (no network or file access by default). | The safest way to run a community MCP on the server. |
-| skills.sh, claude-plugins.dev, SkillsMP | Large indexes with little curation. | Discovery only. Do not install from them without a review. |
+| [anthropics/skills](https://github.com/anthropics/skills) | Anthropic skills (documents, examples). | Examples of good skill structure. |
+| `claude-plugins-official` | The official Claude Code marketplace. It has the Epic, Unity, Figma and Adobe plugins. | A starting point from the vendor for a cograph skill. |
+| Vendor repos | Remotion (`remotion-dev/skills`), Figma, TouchDesigner, LottieFiles. | A starting point from the vendor for a cograph skill. |
+| [mcp.film](https://mcp.film/) | A curated list of 189 MCP servers for film, VFX and creative tools, with `/api/registry.json`. | A list for the scout of section 4.5. |
+| [registry.modelcontextprotocol.io](https://registry.modelcontextprotocol.io) | The official MCP registry (preview). | A list for the scout. |
+| Docker MCP Catalog | Signed images with a sandbox (no network or file access by default). | Not needed while cograph does not run MCP servers. |
+| skills.sh, claude-plugins.dev, SkillsMP | Large indexes with little curation. | A list for the scout. Do not install from them. |
 
-## 4. The skill library
+## 4. Skills as cograph commands
 
-### 4.1 One library for each server, not one copy for each project
+### 4.1 Why the library is not in the skill list of the harness
 
-Today, `createProject` copies `templates/skills/` into each project at `.claude/skills/`. That
-is correct for the skills of the cograph loop. It is not correct for a library of a hundred
-tool skills:
+cograph is one layer above the harness. An agent of a thread knows cograph through the
+`cograph` skill and the `cograph` command. The tool skills come to it through the same command,
+not through the skill list of Claude Code:
 
-- The listing budget drops descriptions when there are too many skills.
-- A copy in each project gets old.
-- A person must review each skill once, not once for each project.
+- Claude Code gives the skill listing a budget. When the list is too long, it drops
+  descriptions, and those skills do not trigger. A library for each creative app is too long.
+- The agent needs only the skills for the apps of one request, and only the apps that the fleet
+  has.
+- A cograph command can read the fleet inventory (section 5), the server and the change log. A
+  harness skill list cannot.
 
-Put the tool skills in one library on the server, at `~/.cograph/library/`, in the Claude Code
-marketplace format:
+Today `createProject` copies `templates/skills/` into each project. Keep that for the six loop
+skills. Do not copy the tool library into projects.
+
+### 4.2 Where the library lives
+
+The library is a folder of skills in git. Start with `library/` in the cograph repository. When
+it grows, move it to a second repository (for example `cograph-skills`). The server config then
+names the repository and a commit, so each server uses a known version.
 
 ```
-~/.cograph/library/
-  .claude-plugin/marketplace.json      the catalog: one entry for each plugin, pinned by sha
-  plugins/
-    aftereffects/                       a plugin: skills/, scripts/, .mcp.json, cograph.json
-      .claude-plugin/plugin.json
-      skills/ae-jsx/SKILL.md
-      skills/ae-render/SKILL.md
-      cograph.json
-    premiere-interchange/
-    figma/
-    ...
+library/
+  premiere-interchange/
+    SKILL.md            the instructions, with standard frontmatter (name, description)
+    skill.json          what cograph reads: apps, OS, routes, version range, source
+    scripts/            tested scripts: Python, Node, JSX
+    tests/              fixtures and tests for the scripts
+  aftereffects-jsx/
+  ...
 ```
 
-The marketplace format already has pins (`sha`, `sha256`), a validator
-(`claude plugin validate`) and a person can open it in plain Claude Code. The Agent SDK takes
-a local plugin with `plugins: [{ type: "local", path }]`, and it adds a plugin to a running
-session with `q.reloadPlugins({ addPlugins: [...] })` (SDK 0.3.301 or later; cograph has
-`^0.3.331`).
-
-### 4.2 What cograph needs to know about each plugin
-
-Claude Code does not read `cograph.json`. cograph reads it to match a plugin to the software
-of the fleet:
+`SKILL.md` keeps the standard frontmatter, so a person can also use the skill in plain Claude
+Code. `skill.json` is for cograph:
 
 ```json
 {
-  "apps": ["com.adobe.AfterEffects"],
-  "minVersion": "25.0",
-  "os": ["darwin", "win32"],
-  "routes": ["file", "headless", "script"],
-  "runsOn": "workstation",
-  "license": "seat",
-  "trust": "reviewed",
-  "source": { "repo": "aedev-tools/adobe-agent-skills", "sha": "<40 characters>" },
-  "reviewedBy": "dylan",
-  "reviewed": "2026-11-25"
+  "apps": ["com.adobe.PremierePro"],
+  "routes": ["file"],
+  "runsOn": "server",
+  "os": [],
+  "appVersions": ">=26.0",
+  "source": { "kind": "cograph" }
 }
 ```
 
-- `runsOn` is `server` (file and headless routes on Linux), `worker` (headless on a worker of
-  the right OS) or `workstation` (a running app on the machine of a person).
-- `trust` is `cograph` (written here), `vendor`, `reviewed` or `unreviewed`. cograph gives a
-  thread only `cograph`, `vendor` and `reviewed` plugins.
+- `runsOn` is `server` (routes 1 and 2 on Linux), `worker` (a headless tool on a worker) or
+  `instance` (route 3: a script in an app instance on a worker).
+- `source` records where the skill came from. A skill made from a public skill names the URL,
+  the commit and the license (section 4.5).
 
-### 4.3 The first plugins to write
+`npm run build` makes `library/catalog.json`: the name, the description, the apps and the
+routes of each skill. The catalog is small, so a subagent can read all of it.
 
-Write the file-route plugins first. They run on the Linux server now, they need no license,
-and they answer the example in the request ("write Python to process a Premiere XML"):
+### 4.3 The commands
 
-| Plugin | Skills | Route |
+```
+cograph skills find "<request>" [--app <id>]   a small subagent returns the relevant skills
+cograph skills read <name>                      print SKILL.md and the list of its files
+cograph skills list [--app <id>]                the catalog, with what the fleet can run
+cograph tools                                   the apps of the fleet (section 5)
+cograph run --app <id> --script <file> ...      run a script in an app instance (section 6)
+```
+
+`cograph skills find` works like this:
+
+1. The agent of a thread sees that a request names an app, or needs one ("make this in After
+   Effects", "fix the Premiere XML").
+2. It runs `cograph skills find "<the request>"`.
+3. The server starts a small subagent, as `title.ts` does for the title of a thread: a small
+   model, a few turns, only `Read`, `Glob` and `Grep`, with its working directory in the library.
+   Its prompt has the request, the catalog and the fleet inventory.
+4. The subagent returns at most five skills: the name, one line on why, the route, and whether
+   the fleet can run it now (for example "needs a macOS or Windows worker with After Effects:
+   none is in the fleet").
+5. The agent runs `cograph skills read <name>` for the skills that it needs, and follows them.
+
+The context of the agent gets only the skills of its task. The `cograph` skill and the preamble
+tell the agent to do steps 2 and 5.
+
+### 4.4 The first skills to write
+
+Write the file-route skills first. They run on the Linux server now, they need no license, and
+they answer the example of a request ("write Python to process a Premiere XML"):
+
+| Skill | What it does | Route |
 | --- | --- | --- |
 | `premiere-interchange` | Read and change OTIO and FCP7 XML from Premiere: reorder clips, add markers, conform media, change speed. Write an XML for Premiere to import. | file |
 | `avid-interchange` | AAF (`pyaaf2`), ALE, EDL; read AVB bins (`pyavb`). | file |
 | `fcpxml` | Write FCPXML 1.15 directly. | file |
-| `psd-build` | Make a layered PSD with `ag-psd` (Node, the same language as cograph) or `psd-tools`. | file |
+| `psd-build` | Make a layered PSD with `ag-psd` (Node, the language of cograph) or `psd-tools`. | file |
 | `svg-vector` | SVG for Illustrator and Figma; Inkscape for PNG and PDF. | file, headless |
 | `usd-scene` | `.usda` with `usd-core`: cameras, transforms, animation, for Blender, C4D, Houdini, Maya and Unreal. | file |
 | `nuke-script` | Write `.nk` text. | file |
 | `reaper-session` | Write `.rpp`; render with REAPER under Xvfb. | file, headless |
-| `rive-rml` | Write RML and build with the Rive CLI. | file, headless |
+| `rive-rml` | Write RML and build it with the Rive CLI. | file, headless |
 | `mogrt-params` | Read `definition.json` of a MOGRT; write nexrender jobs. | file |
 
-Then the script-route plugins (section 5): `aftereffects`, `photoshop`, `illustrator`,
-`premiere-bridge`, `c4d`, `blender-live`, `resolve`, `protools`, `cavalry`. Then the hosted
-MCP plugins: `figma`, `frameio`, `lottiefiles`, `spline`.
+Then the instance-route skills (section 6): `aftereffects-jsx` first, then `photoshop-jsx`,
+`illustrator-jsx`, `premiere-uxp`, `c4d-python`, `blender-python`, `resolve-python`,
+`protools-ptsl`, `cavalry-js`.
+
+### 4.5 How a skill is made
+
+cograph writes its own skills. There are two ways:
+
+- **From nothing.** An agent or a person writes the skill, its scripts and its tests.
+- **From a public skill.** A scout subagent finds public skills and scripts that do the same
+  work (section 3 names many). The scout has restricted tools: web search and web fetch, and
+  write access only to a scratch folder. It does not run any code that it finds. It returns the
+  URLs, the licenses and a short note on each. Then an author agent reads them, keeps what is
+  useful, and writes a cograph skill with tests. The author records the sources in `skill.json`.
+
+A new skill or a change to a skill is a branch of the library repository. It goes through the
+same review and merge queue as other work. A skill thread kind can hold this work.
 
 ## 5. Software discovery
 
@@ -259,43 +305,38 @@ already).
 
 The probe also reads:
 
-- The versions that matter for the API: Blender minor version, C4D 2026.4 or later (for its
-  MCP), Resolve Studio or free (Studio only has Python from 21.1), Illustrator Beta 30.4 or
-  later.
-- The plugins: Blender add-ons (ask Blender with `addon_utils.modules()`), After Effects
-  plug-in and `ScriptUI Panels` folders, C4D `plugins`, AAX plug-ins for Pro Tools.
+- The versions that matter for the API: the Blender minor version, Resolve Studio or free
+  (only Studio has Python from 21.1), the UXP version of Premiere.
+- The plugins and fonts: Blender add-ons (ask Blender with `addon_utils.modules()`), the After
+  Effects plug-in and `ScriptUI Panels` folders, C4D `plugins`, AAX plug-ins for Pro Tools, and
+  the installed font families. A script that uses an effect or a font fails on a worker that
+  does not have it.
 - The licenses where a command exists: `mx1 license list` for Maxon. Adobe has no license
   command.
-- The open MCP ports on 127.0.0.1 (5556 C4D, 9876 Blender, 13316 TouchDesigner, 9791 Rive,
-  31126 Sketch, 31416 PTSL, 8000 Unreal). An open port tells the agent that the live route is
-  ready now.
+- The capacity: the memory, the CPU and GPU, and the number of instances that the worker allows
+  for each app (section 6.3).
 
 A table of known apps maps each bundle ID, registry name and executable to one app ID, for
 example `com.adobe.AfterEffects`. Match by name when the bundle ID is not in the table.
 
-### 5.2 From the inventory to the skills of a thread
+### 5.2 How the agent uses the inventory
 
-1. The server keeps the last inventory of each machine.
-2. At the start of a session, the server matches the inventory against `cograph.json` of each
-   plugin in the library. A plugin with `runsOn: server` is always on. A plugin with
-   `runsOn: worker` or `workstation` is on when one machine of the fleet has the app.
-3. The server gives the matched plugins to `query()` with `plugins`.
-4. `cograph tools` lists the apps of the fleet, the machine of each app, its routes and its
-   plugin. The preamble tells the agent to run it when a task names a tool.
-5. `cograph skills add <plugin>` adds one plugin to the running session through
-   `reloadPlugins`. The agent uses it when a person names a tool that is not on.
+The server keeps the last inventory of each machine. `cograph tools` prints the apps of the
+fleet: the machine, the version, the routes, and the free instances. `cograph skills find` gives
+the inventory to its subagent, so it can say which skills the fleet can run now.
 
-## 6. Work on a workstation
+## 6. App instances on workers
 
 ### 6.1 The problem
 
-The agents run on the server. The GUI apps run on the machines of people, on macOS or Windows.
-`cograph worker` claims only render jobs today.
+The agents run on the server. Some work must run in an app: After Effects, Photoshop,
+Illustrator, Premiere, Cinema 4D. These apps run on macOS or Windows. `cograph worker` claims
+only render jobs today.
 
-### 6.2 Tool jobs (the first step)
+### 6.2 Tool jobs
 
-Extend the worker with a second kind of job: a tool job. A tool job runs one script with one
-app and returns the outputs.
+Extend the worker with a second kind of job: a tool job. A tool job runs one script in one app
+and returns the outputs.
 
 ```
 cograph run --app com.adobe.AfterEffects --script tools/swap-text.jsx \
@@ -303,135 +344,147 @@ cograph run --app com.adobe.AfterEffects --script tools/swap-text.jsx \
 ```
 
 1. The server puts the job in a queue with the app ID.
-2. A worker that has the app claims it. The worker downloads the script and the inputs from the
-   commit of the thread, as a render job does.
-3. The worker runs the script with the route of the app: `osascript` and `DoScriptFile` on
-   macOS, `AfterFX.exe -r` or COM on Windows, `blender -b`, `c4dpy`, and so on. A script writes
-   a `result.json` and its output files.
-4. The worker sends back the outputs, the log, the exit code and a screenshot of the app if the
-   job failed.
+2. A worker that has the app and a free instance claims it. The worker downloads the script and
+   the inputs from the commit of the thread, as a render job does.
+3. The worker gives the job to an instance of the app (section 6.3). The script writes a
+   `result.json` and its output files.
+4. The worker sends back the outputs, the log, the exit status and a screenshot of the instance
+   if the job failed.
 5. The outputs go into the worktree and the space of the thread.
 
-Each job is a file in git, so `cograph change` can record the script, the app and its version
-in the change log. A reviewer can read it, and a person can run it again.
+Each script is a file in git, so `cograph change` can record the script, the app and its
+version in the change log. A reviewer can read it, and a person can run it again.
 
-### 6.3 An MCP relay (the second step)
+For a tool with a command-line form (`blender -b`, `c4dpy`, `hython`, `mayapy`, `aerender`), the
+job is a process, and parallel jobs are parallel processes. Section 6.3 is for the apps that
+need a GUI instance.
 
-Some work needs many small live calls: a vendor MCP in C4D, Illustrator Beta, Unreal or
-TouchDesigner. For this work, the worker relays the MCP of the app to the server:
+### 6.3 Instances for parallel work
 
-- The worker opens an outbound WebSocket to the server. No port opens on the workstation.
-- The worker connects to the local MCP of the app (for example `127.0.0.1:5556`) with the
-  token of the app, which stays on the workstation.
-- On the server, an in-process SDK MCP server (`createSdkMcpServer`) gives the tools of the app
-  to the thread as `mcp__<machine>_<app>__*`, and sends each call through the WebSocket.
+A worker keeps a pool of instances for each app:
 
-This is safer than a public MCP port on the workstation. The MCP specification also requires a
-server to check `Origin` and to take the token only in the `Authorization` header.
+- **Start.** On macOS, `open -na "Adobe After Effects 2026"` starts a new instance (`-n` makes
+  a new instance even when one is open). On Windows, `AfterFX.exe -m` does the same for After
+  Effects. Forum reports say that macOS runs more than one instance of After Effects, Premiere
+  and Photoshop, and that Photoshop on Windows refuses a second instance (it holds a system
+  mutex). Test each app on each OS before a skill depends on it.
+- **Address one instance.** `osascript -e 'tell application "…"'` cannot choose between two
+  instances of one app. Thus each instance runs a small host script that cograph installs:
+  - After Effects, Photoshop and Illustrator run each script in their `Startup` scripts folder
+    when they start. The host script takes a free slot (a lock file), then checks the folder
+    `~/.cograph-worker/instances/<app>/<slot>/inbox/` for jobs on a timer (After Effects:
+    `app.scheduleTask`), runs each job, and writes the result to `outbox/`.
+  - Premiere has no startup scripts folder (unverified), so its host is a small UXP plugin
+    that does the same.
+  - The worker then knows which instance has which job, with no MCP and no open port.
+- **Capacity.** The worker allows a maximum number of instances for each app (in its config),
+  and it starts a new one only when the free memory is more than the measured need of one
+  instance. A new instance starts slowly, so the worker keeps warm instances and stops an
+  instance after an idle time.
+- **Isolation.** Each job opens a working copy of the project in its job folder and closes it
+  at the end. A job never saves over a file of a person.
+- **Failure.** Each script turns off dialogs (After Effects: `app.beginSuppressDialogs()`;
+  Photoshop: `app.displayDialogs = DialogModes.NO`). A watchdog stops an instance that does not
+  answer before the timeout, takes a screenshot, and starts a new instance for the next job.
+- **Settings.** The host installer turns on "Allow Scripts to Write Files and Access Network" in
+  After Effects. Without it, the host script cannot read the inbox.
 
-### 6.4 Hosted MCP servers
+### 6.4 Cloud apps
 
-Figma, Frame.io, LottieFiles, Spline and Canva run in the cloud. The Agent SDK does not run an
-OAuth flow, so cograph must:
-
-1. Let a person connect an account in the client (an OAuth flow on the server).
-2. Keep the token as a secret for that person, not in the project.
-3. Give the server to a thread in `mcpServers` with the token in `headers`, only when the person
-   who writes to the thread has connected that account.
+For a cloud app, use its REST API from a script first: Frame.io V4 (comments with a frame and a
+drawing), the Canva Connect API, the Figma REST API (read files, write comments and variables).
+The Figma REST API cannot make nodes. To write to a Figma canvas, use the Figma Plugin API in
+one of two ways: a cograph Figma plugin as a host (as in section 6.3), or the `use_figma` tool
+of the official Figma MCP, which runs Plugin API code. This is the one place where an MCP may be
+the simplest route. Keep the token of each person as a secret on the server, not in the project.
 
 ### 6.5 Computer use (the last route)
 
-Use computer use only when no file, headless, script or MCP route exists. Examples: a
-dialog in Media Encoder, an Avid bin operation, Logic Pro.
+Use computer use only when no file, headless or script route can do the work. Examples: a
+dialog that no script reaches, an Avid bin operation, Logic Pro.
 
-- Run an accessibility MCP on the worker first: [Windows-MCP](https://github.com/CursorTouch/Windows-MCP)
-  (UI Automation) or [MacOS-MCP](https://github.com/CursorTouch/MacOS-MCP) (AX API). The
-  accessibility tree costs fewer tokens than a screenshot and does not break when a window
-  moves.
-- Use screenshots and clicks after that. Relay them as in section 6.3. Return each screenshot
-  as MCP image content at 1280×800 or less, and zoom into a region.
+- Read the accessibility tree first, with a script on the worker: JXA and System Events on
+  macOS, UI Automation through `pywinauto` on Windows. The tree costs fewer tokens than a
+  screenshot and does not break when a window moves.
+- Use screenshots and clicks after that. Return each screenshot at 1280×800 or less, and zoom
+  into a region.
 - Read the state of an app through its script API when it has one (the layer list, the
   playhead). Use screenshots only to check a result.
-- Before each action, look for a modal dialog in the accessibility tree: a license prompt,
-  missing fonts or footage, crash recovery.
+- Before each action, look for a modal dialog: a license prompt, missing fonts or footage,
+  crash recovery.
 
 ### 6.6 Safety on the machine of a person
 
-A tool job or an MCP call changes a real app on a machine that a person uses. Thus:
+A tool job changes a real app on a machine that a person can use. Thus:
 
-- **Ask the person first.** The worker shows a prompt the first time a thread asks for live
-  control of an app. The person allows it for that thread, and can stop it.
-- **Work on a copy.** A script opens a working copy of the project in a folder of the job. It
-  never saves over the file of the person.
-- **One agent for each app instance.** The live routes run on the main thread of the app. Do
-  not send two calls at the same time to one instance.
-- **Keep it in a dedicated account if you can.** For computer use, a separate macOS or Windows
-  user account, or a virtual machine, keeps the files and the passwords of the person out of
-  reach.
-- **Do not trust community code.** Install a community skill or MCP only after a review, and pin
-  it by SHA. Turn off the telemetry of a server (ableton-mcp has it on by default). Run a
-  community MCP on the server in a Docker sandbox when it does not need a GUI.
+- **Ask the person first.** When a worker joins with apps, the person allows tool jobs for each
+  app, and can stop them.
+- **Work on a copy.** A job opens a working copy of the project in its job folder. It never
+  saves over the file of the person.
+- **Keep it in a dedicated account if you can.** A separate macOS or Windows user account, or a
+  render machine, keeps the files and the passwords of the person out of reach. It also keeps
+  the instances of cograph away from the windows of the person.
+- **Licenses.** A tool job uses the license of the person who owns the worker. Ask the person to
+  allow this once, when the worker joins.
 
 ## 7. The plan for code changes
 
-Each step ends with something that a person can use. Steps 1 and 2 need no workstation.
+Each step ends with something that a person can use. Steps 1 to 3 need no macOS or Windows
+worker.
 
-1. **File-route skills.** Add the plugins of section 4.3 to `templates/library/`. Each one has
-   tested Python or Node scripts and a `cograph.json`. Add `test/` fixtures: a Premiere FCP7
-   XML and an OTIO export, an AAF, a PSD, a `.usda`. Start with `premiere-interchange`, because
-   it answers the example in the request.
-2. **The library and skill selection.**
-   - Add `src/server/library.ts`: read `marketplace.json` and each `cograph.json`, check the
-     pins, and choose the plugins for a session.
-   - In `src/server/agent.ts`, give the chosen plugins to `query()` with `plugins`.
-   - Add the commands `cograph skills` (list) and `cograph skills add <plugin>`
-     (`reloadPlugins`), with a route in `src/server/routes/`.
-   - Add a line to `preamble()` that tells the agent to run `cograph tools` when a task names a
-     tool.
-   - Keep the six loop skills in `templates/skills/`, copied into each project as now.
-3. **The probe.** Add `src/node/probe.ts` with one function for each OS and a table of known
+1. **The library and the skill commands.**
+   - Add `library/` with `skill.json` for each skill, and a build step that writes
+     `catalog.json`.
+   - Add `src/server/skills.ts`: read the catalog, and run the finder subagent (a small model,
+     `Read`, `Glob` and `Grep` only, as in `title.ts`).
+   - Add the routes in `src/server/routes/skills.ts`, and the commands `cograph skills find`,
+     `read` and `list`.
+   - Change `templates/skills/cograph/SKILL.md` and `preamble()` in `src/server/agent.ts`: when a
+     request names an app, run `cograph skills find`.
+2. **File-route skills.** The skills of section 4.4, with tests and fixtures in each skill
+   folder: a Premiere FCP7 XML and an OTIO export, an AAF, a PSD, a `.usda`. Start with
+   `premiere-interchange`.
+3. **The probe.** Add `src/node/probe.ts` with one function for each OS, and the table of known
    apps in `src/node/apps.ts`. Add `cograph probe`. Send the result from `cmdWorker` in
-   `info.tools`, store it in the `workers` table, and add `cograph tools`. Test the parsers
-   with saved output of `system_profiler` and of the registry.
-4. **Tool jobs.** Add a `tool_jobs` table and the routes `/api/tool/claim`, `/source`,
-   `/result` and `/fail`, next to the render routes in `src/server/routes/workers.ts`. Add
-   `cograph run`. In the worker, add one runner for each route (`osascript`, `AfterFX -r`, COM,
-   `blender -b`, `c4dpy`) in a new module `src/node/runners.ts`. Then write the script-route
-   plugins of section 4.3 (After Effects first, then Photoshop, Illustrator and Blender).
-5. **Hosted MCP servers.** Store OAuth tokens for each person on the server. Give `mcpServers`
-   with the token to a thread. Start with Figma and Frame.io.
-6. **The MCP relay.** A WebSocket from the worker, and an SDK MCP server for each relayed app.
-   Start with the C4D MCP and the Blender Lab MCP. Add the approval prompt of section 6.6 in the
-   worker.
-7. **Computer use.** Relay Windows-MCP or MacOS-MCP through the same channel, with the same
-   approval. Put each screenshot of an action in the space of the thread, so a person can see
-   what the agent did.
+   `info.tools`, keep it in the `workers` table, and add `cograph tools`. Test the parsers with
+   saved output of `system_profiler` and of the registry.
+4. **Tool jobs.** Add a `tool_jobs` table and the routes `/api/tool/claim`, `/source`, `/result`
+   and `/fail` next to the render routes. Add `cograph run`. In the worker, run command-line
+   tools as processes (`src/node/runners.ts`).
+5. **App instances.** Add the instance pool to the worker (`src/node/instances.ts`): start with
+   `open -na` or `-m`, the slot lock files, the inbox and outbox, the memory check, the
+   watchdog. Add the host scripts in `library/hosts/` (After Effects first) and an installer
+   (`cograph worker --install-hosts`). Then write `aftereffects-jsx`, with a test project.
+6. **Skill authoring.** A `skill` thread kind that works in the library repository, and the scout
+   subagent of section 4.5.
+7. **Cloud apps.** Tokens for each person on the server. Frame.io first (REST), then Figma.
+8. **Computer use.** Accessibility scripts on the worker, then screenshots and clicks, with the
+   same approval as tool jobs. Put each screenshot of an action in the space of the thread, so a
+   person can see what the agent did.
 
 ### Changes to the design
 
-- [DESIGN.md](../DESIGN.md) section 7 says "The default skills ship as a Claude Code plugin".
-  This note keeps that idea and adds the library of section 4: a marketplace on the server, and
-  plugins chosen by the probe.
+- [DESIGN.md](../DESIGN.md) section 7 says "Each tool comes to the agents as a Claude Code
+  skill" and "The default skills ship as a Claude Code plugin". With this note, the six loop
+  skills stay Claude Code skills in each project. The tool skills are a library that agents
+  reach through `cograph skills`.
 - Tier C in DESIGN.md says "the agent writes an interchange file and a person opens it". With
-  tool jobs and the MCP relay, many tier C apps (Premiere, Photoshop, Illustrator, Pro Tools)
-  become "live on a workstation, with approval". The file route stays the default.
-- The MVP runs agents with `bypassPermissions`. This is acceptable for the six cograph skills.
-  It is not acceptable for community code. Step 2 gives only `cograph`, `vendor` and `reviewed`
-  plugins to a thread. Later, consider a `canUseTool` callback for the tools of a relayed MCP.
+  tool jobs and app instances, After Effects, Photoshop, Illustrator and Premiere become "a
+  script in an instance on a macOS or Windows worker". The file route stays the first choice.
 
 ## 8. Open questions
 
-- **Who reviews a skill?** One person for each server, or each project? A review is a pin move
-  in `marketplace.json`; it can go through the merge queue like other changes.
-- **Where do workstation jobs queue?** Many threads can ask for the one After Effects of one
-  person. One queue for each app instance, in the order of the requests, is the simple answer.
-- **Adobe local MCP.** The private beta starts in early 2027. When it ships, test it against the
-  JSX route of step 4, and keep the route that is more reliable.
-- **Licenses.** A tool job on the machine of a person uses the license of that person. Ask the
-  person to allow this once, when the worker joins.
+- **One repository or two?** Start with `library/` in cograph. Move it to a second repository
+  when skills change on a different schedule from the code.
+- **The queue for one app.** Many threads can ask for the After Effects of one worker. One queue
+  for each app, in the order of the requests, is the simple answer. Measure how many instances
+  a typical worker can run.
+- **Instance limits.** Test `open -na` and `-m` for each app on each OS, and test whether a
+  second instance needs a second license seat.
+- **Adobe local MCP.** The private beta starts in early 2027. When it ships, compare it with the
+  host scripts of step 5. Keep the host scripts if they do the same work.
 - **Check before use.** Many facts here have the mark "(unverified)", for example the Premiere
-  bridge, the Maya MCP approval, and the Illustrator MCP tools. Check each one when its step
-  starts.
+  host and the Illustrator MCP tools. Check each one when its step starts.
 
 ## 9. Sources
 
@@ -445,6 +498,9 @@ The tables link the main repositories. Other sources:
   [Photoshop API](https://developer.adobe.com/firefly-services/docs/photoshop/guides/edit-text/),
   [Media Encoder UXP](https://developer.adobe.com/media-encoder/uxp/media-encoder-api/render-queue/),
   [Substance Painter remote scripting](https://experienceleague.adobe.com/en/docs/substance-3d-painter/using/scripting-and-development/scripts-and-plugins/remote-control-with-scripting).
+- App instances: [multiple instances of After Effects](https://aejuice.com/blog/open-multiple-after-effects/),
+  [a second instance of Premiere Pro](https://ukjoncollins.com/filmmaking-blog/post/how-to-run-a-second-instance-of-premiere-pro/),
+  [two instances of Photoshop](https://community.adobe.com/t5/photoshop-ecosystem-discussions/how-to-run-two-instances-of-photoshop-simultaneously/m-p/9444892).
 - 3D: [Claude for Creative Work](https://www.anthropic.com/news/claude-for-creative-work),
   [Blender Lab MCP](https://www.blender.org/lab/mcp-server/),
   [C4D MCP](https://help.maxon.net/c4d/en-us/Content/html/What_is_an_MCP_Server.html),
