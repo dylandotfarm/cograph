@@ -45,18 +45,37 @@ export interface Probe {
   audio: boolean;
 }
 
+/** The part of the JSON of ffprobe that cograph reads. Each field is there only when ffprobe was asked for it. */
+export interface ProbeJson {
+  streams?: {
+    codec_type?: string;
+    nb_read_frames?: string;
+    nb_frames?: string;
+    r_frame_rate?: string;
+    avg_frame_rate?: string;
+    width?: number;
+    height?: number;
+  }[];
+  format?: { duration?: string };
+}
+
+/** The JSON output of ffprobe. ffprobe makes it, so the function does not check its shape. */
+export function parseProbe(stdout: Buffer): ProbeJson {
+  return JSON.parse(stdout.toString()) as ProbeJson;
+}
+
 export async function probe(path: string): Promise<Probe> {
   const r = await run(FFPROBE, ["-v", "error", "-count_frames", "-show_entries", "stream=codec_type,nb_read_frames,r_frame_rate,width,height:format=duration", "-of", "json", path]);
   if (r.code !== 0) throw new Error(`ffprobe failed on ${path}: ${r.stderr.trim()}`);
-  const j = JSON.parse(r.stdout.toString());
-  const v = (j.streams ?? []).find((s: any) => s.codec_type === "video");
+  const j = parseProbe(r.stdout);
+  const v = (j.streams ?? []).find((s) => s.codec_type === "video");
   return {
     frames: v?.nb_read_frames ? Number(v.nb_read_frames) : null,
     rate: v?.r_frame_rate ?? null,
     width: v?.width ?? null,
     height: v?.height ?? null,
     duration: j.format?.duration ? Number(j.format.duration) : null,
-    audio: (j.streams ?? []).some((s: any) => s.codec_type === "audio"),
+    audio: (j.streams ?? []).some((s) => s.codec_type === "audio"),
   };
 }
 

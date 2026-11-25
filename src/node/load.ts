@@ -3,16 +3,23 @@
  */
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
-import type { Project, Shot, Board, Layer, ProjectFile } from "../format/types.js";
+import type {
+  Project, Shot, ShotFile, Board, BoardFile, BoardFrame, BoardItem, Layer, ProjectFile, SoundCue, SequenceFile, EditFile, AssetManifest,
+} from "../format/types.js";
 import { canonicalJson } from "../format/canonical.js";
 import type { Problem } from "../format/validate.js";
+import { errorMessage } from "./errors.js";
 
-function readJson(root: string, rel: string, problems: Problem[]): any | undefined {
+/**
+ * Read a JSON file as a T. The loader does not check the shape of the data:
+ * validateProject does that after the load.
+ */
+function readJson<T>(root: string, rel: string, problems: Problem[]): T | undefined {
   const p = join(root, rel);
   try {
-    return JSON.parse(readFileSync(p, "utf8"));
-  } catch (e: any) {
-    problems.push({ file: rel, level: "error", message: e instanceof SyntaxError ? `not valid JSON: ${e.message}` : String(e.message ?? e) });
+    return JSON.parse(readFileSync(p, "utf8")) as T;
+  } catch (e) {
+    problems.push({ file: rel, level: "error", message: e instanceof SyntaxError ? `not valid JSON: ${e.message}` : errorMessage(e) });
     return undefined;
   }
 }
@@ -38,7 +45,7 @@ export function isProjectDir(root: string): boolean {
 /** Read a project. The loader never throws for a bad file: it reports a problem. */
 export function loadProject(root: string): { project: Project; problems: Problem[] } {
   const problems: Problem[] = [];
-  const pf: ProjectFile = readJson(root, "cograph.json", problems) ?? { format: 1, name: "untitled", width: 1920, height: 1080, rate: [30, 1] };
+  const pf: ProjectFile = readJson<ProjectFile>(root, "cograph.json", problems) ?? { format: 1, name: "untitled", width: 1920, height: 1080, rate: [30, 1] };
   const project: Project = {
     project: pf, shots: {}, sound: {}, sequences: {}, edit: null, boards: {}, assets: { assets: {} },
     brief: readText(join(root, "brief.md")), script: readText(join(root, "script.md")),
@@ -46,40 +53,40 @@ export function loadProject(root: string): { project: Project; problems: Problem
   for (const id of subdirs(join(root, "shots"))) {
     const rel = `shots/${id}/shot.json`;
     if (!existsSync(join(root, rel))) { problems.push({ file: `shots/${id}`, level: "error", message: `the directory has no shot.json` }); continue; }
-    const s = readJson(root, rel, problems);
+    const s = readJson<ShotFile>(root, rel, problems);
     if (!s) continue;
     const layerMap: Record<string, Layer> = {};
     for (const f of jsonFiles(join(root, "shots", id, "layers"))) {
-      const l = readJson(root, `shots/${id}/layers/${f}`, problems);
+      const l = readJson<Layer>(root, `shots/${id}/layers/${f}`, problems);
       if (l) layerMap[f.slice(0, -5)] = l;
     }
     const shot: Shot = { ...s, layers: Array.isArray(s.layers) ? s.layers : [], layerMap };
     project.shots[id] = shot;
   }
   for (const f of jsonFiles(join(root, "sound"))) {
-    const c = readJson(root, `sound/${f}`, problems);
+    const c = readJson<SoundCue>(root, `sound/${f}`, problems);
     if (c) project.sound[f.slice(0, -5)] = c;
   }
   for (const f of jsonFiles(join(root, "sequences"))) {
-    const c = readJson(root, `sequences/${f}`, problems);
+    const c = readJson<SequenceFile>(root, `sequences/${f}`, problems);
     if (c) project.sequences[f.slice(0, -5)] = c;
   }
-  if (existsSync(join(root, "edit.json"))) project.edit = readJson(root, "edit.json", problems) ?? null;
+  if (existsSync(join(root, "edit.json"))) project.edit = readJson<EditFile>(root, "edit.json", problems) ?? null;
   for (const id of subdirs(join(root, "boards"))) {
-    const b = readJson(root, `boards/${id}/board.json`, problems);
+    const b = readJson<BoardFile>(root, `boards/${id}/board.json`, problems);
     if (!b) continue;
     const board: Board = { ...b, frames: b.frames ?? [], items: b.items ?? [], frameMap: {}, itemMap: {} };
     for (const f of jsonFiles(join(root, "boards", id, "frames"))) {
-      const fr = readJson(root, `boards/${id}/frames/${f}`, problems);
+      const fr = readJson<BoardFrame>(root, `boards/${id}/frames/${f}`, problems);
       if (fr) board.frameMap[f.slice(0, -5)] = fr;
     }
     for (const f of jsonFiles(join(root, "boards", id, "items"))) {
-      const it = readJson(root, `boards/${id}/items/${f}`, problems);
+      const it = readJson<BoardItem>(root, `boards/${id}/items/${f}`, problems);
       if (it) board.itemMap[f.slice(0, -5)] = it;
     }
     project.boards[id] = board;
   }
-  if (existsSync(join(root, "assets.json"))) project.assets = readJson(root, "assets.json", problems) ?? { assets: {} };
+  if (existsSync(join(root, "assets.json"))) project.assets = readJson<AssetManifest>(root, "assets.json", problems) ?? { assets: {} };
   if (!project.assets.assets) project.assets = { assets: {} };
   return { project, problems };
 }
@@ -109,7 +116,7 @@ export function formatProject(root: string, check = false): { changed: string[];
     const p = join(root, rel);
     const text = readFileSync(p, "utf8");
     let v: unknown;
-    try { v = JSON.parse(text); } catch (e: any) { errors.push({ file: rel, level: "error", message: `not valid JSON: ${e.message}` }); continue; }
+    try { v = JSON.parse(text); } catch (e) { errors.push({ file: rel, level: "error", message: `not valid JSON: ${errorMessage(e)}` }); continue; }
     const out = canonicalJson(v);
     if (out !== text) {
       changed.push(rel);
