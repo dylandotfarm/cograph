@@ -325,13 +325,24 @@ details summary { cursor: pointer; color: var(--muted); }
 /* ---- the fleet view ---- */
 .status button.link.me { color: var(--text); font-size: 12px; }
 .status button.link.me:hover { color: var(--accent); }
-.fleet .join { display: flex; gap: 16px; align-items: flex-start; }
-.fleet .qr { flex: none; width: 168px; height: 168px; background: var(--text); }
+.fleet { display: flex; flex-direction: column; }
+.fleet .fleet-agent { margin-top: auto; }
+.fleet-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(440px, 100%), 1fr)); align-items: start; }
+.fleet .join { display: flex; gap: 12px; align-items: flex-start; }
+.fleet .qr { flex: none; width: 120px; height: 120px; background: var(--text); }
+.fleet .qr[hidden] { display: none; }
 .fleet .qr svg { display: block; width: 100%; height: 100%; }
-.fleet .join-text p { margin: 0 0 8px; }
-.fleet .cmd { margin-bottom: 8px; }
+.fleet .invite-body { flex: 1; min-width: 0; }
+.fleet .invite-body p, .fleet .box-body > p, .fleet details p { margin: 6px 0 0; }
+.fleet .btns.seg { display: flex; gap: 0; margin-bottom: 6px; }
+.fleet .btns.seg button + button { border-left: none; }
 .fleet .cmd-line { display: flex; gap: 6px; align-items: flex-start; background: #100e15; border: 1px solid var(--line); padding: 2px 6px; }
 .fleet .cmd-line code { flex: 1; word-break: break-all; }
+.fleet .mode-row { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }
+.fleet .mode-row .btns.seg { margin-bottom: 0; }
+.fleet td.r { text-align: right; white-space: nowrap; }
+.fleet details { margin-top: 6px; }
+.fleet details table { margin: 4px 0 6px; }
 .fleet .form.inline .input { flex: 1; }
 .fleet-log { max-height: 320px; overflow-y: auto; margin-bottom: 6px; }
 .fmsg { padding: 4px 0; border-bottom: 1px solid var(--line); }

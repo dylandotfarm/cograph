@@ -125,7 +125,7 @@ function renderStatus() {
     h("button.link.me", { title: `${state.me?.host ? `this client is the host ${state.me.host}. ` : ""}Click to change your name; your past work shows the new name.`, onclick: rename }, state.me?.name ?? ""));
 }
 
-async function rename() {
+export async function rename() {
   const name = prompt("Your name in the fleet:", state.me?.name ?? "")?.trim();
   if (!name || name === state.me?.name) return;
   const u = await act(() => post("/api/me/name", { name }), `you are ${name} now`);
