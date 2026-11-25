@@ -1,0 +1,38 @@
+{
+  "name": "Promo v3",
+  "event": "Spring campaign",
+  "fps": 29.97,
+  "width": 1920,
+  "height": 1080,
+  "tc_start": "01:00:00:00",
+  "clips": [
+    {"title": "Spring 2026", "duration": 60, "name": "Opener"},
+    {
+      "media": "/Volumes/Media/Day 1/A001_C003.mov",
+      "media_tc": "14:03:20:00",
+      "in": "14:03:22:10",
+      "out": "14:03:26:00",
+      "markers": [{"at": 15, "name": "Logo reveal", "note": "hold one beat"}]
+    },
+    {"gap": 15},
+    {
+      "media": "/Volumes/Media/Day 1/B002_C001.mov",
+      "name": "Wide",
+      "in": 48,
+      "out": 168,
+      "fps": "30000/1001",
+      "markers": [{"at": 0, "name": "Grade", "kind": "todo"}]
+    },
+    {
+      "media": "/Volumes/Media/Day 1/A001_C003.mov",
+      "media_tc": "14:03:20:00",
+      "in": 300,
+      "out": 390
+    }
+  ],
+  "markers": [
+    {"at": 0, "name": "Intro", "kind": "chapter"},
+    {"at": 200, "name": "Product", "kind": "chapter"},
+    {"at": 380, "name": "Music out", "kind": "done"}
+  ]
+}

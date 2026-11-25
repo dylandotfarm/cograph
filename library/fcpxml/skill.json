@@ -1,0 +1,8 @@
+{
+  "apps": ["com.apple.FinalCut"],
+  "routes": ["file"],
+  "runsOn": "server",
+  "os": [],
+  "appVersions": ">=11.0",
+  "source": { "kind": "cograph" }
+}
