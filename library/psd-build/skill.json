@@ -1,0 +1,10 @@
+{
+  "apps": ["com.adobe.Photoshop"],
+  "routes": ["file"],
+  "runsOn": "server",
+  "os": [],
+  "source": {
+    "kind": "cograph",
+    "notes": "Uses ag-psd (MIT, https://github.com/Agamnentzar/ag-psd) and pngjs (MIT)."
+  }
+}

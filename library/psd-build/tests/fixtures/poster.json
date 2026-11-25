@@ -1,0 +1,26 @@
+{
+  "width": 32,
+  "height": 24,
+  "layers": [
+    {
+      "type": "text", "name": "Title", "text": "LAUNCH", "font": "ArialMT", "size": 6,
+      "color": "#ffffff", "x": 6, "y": 2, "png": "title.png"
+    },
+    {
+      "type": "text", "name": "Credit", "text": "dir. A. Person", "size": 3, "color": "#cccccc",
+      "x": 2, "y": 18
+    },
+    {
+      "type": "group", "name": "Art", "opacity": 0.9,
+      "layers": [
+        { "type": "png", "name": "Logo", "png": "logo.png", "x": 12, "y": 10 },
+        { "type": "png", "name": "Glow", "png": "glow.png", "x": 10, "y": 7, "blend": "screen", "opacity": 0.5 },
+        {
+          "type": "group", "name": "Hidden ideas", "visible": false, "opened": false,
+          "layers": [ { "type": "fill", "name": "Red box", "color": "#ff0000", "x": 0, "y": 0, "width": 4, "height": 4 } ]
+        }
+      ]
+    },
+    { "type": "fill", "name": "Background", "color": "#102030" }
+  ]
+}
