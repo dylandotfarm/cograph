@@ -19,7 +19,7 @@ import type { App, Actor } from "./app.js";
 import { git, authorEnv } from "./git.js";
 import { readManifest, writeManifest, materialize } from "./store.js";
 import { recordChange } from "./changes.js";
-import type { Row } from "./db.js";
+import type { ThreadRow } from "./db.js";
 import { fileKind, ASSET_FOLDERS } from "../format/filekind.js";
 
 /** The folder under assets/ for a file name. */
@@ -39,7 +39,7 @@ export interface Imported {
  * Put a file of the asset store into the project of a thread, as a reference.
  * Returns null when the thread has no worktree.
  */
-export async function importIntoThread(app: App, t: Row, hash: string, name: string, actor: Actor): Promise<Imported | null> {
+export async function importIntoThread(app: App, t: ThreadRow, hash: string, name: string, actor: Actor): Promise<Imported | null> {
   if (!t.worktree || !existsSync(join(t.worktree, "cograph.json"))) return null;
   const m = readManifest(t.worktree);
   // The same file is in the project already: use its path.

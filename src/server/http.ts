@@ -31,8 +31,9 @@ import { exportLottie, exportOtio, exportEdl, exportNotesOtio } from "../format/
 import { canonicalJson } from "../format/canonical.js";
 import { validateProject } from "../format/validate.js";
 import { fps } from "../format/animate.js";
-import type { Row } from "./db.js";
-import { now } from "./db.js";
+import { now, type ArtifactRow, type ApprovalRow, type AssetRow, type NoteRow, type RenderRow, type SpaceItemRow, type ThreadRow, type WorkerRow } from "./db.js";
+import type { Approved, Artifact, StoreAsset, Thread, Worker } from "../api/types.js";
+import { errorMessage, errorStatus } from "./errors.js";
 
 const MIME: Record<string, string> = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
@@ -416,7 +417,7 @@ export async function startHttp(s: Services, hosts: string[]): Promise<Listener>
     }
     if (saved.length) text += "\n`cograph files` lists every asset of the project.";
     // Drawovers: an image of each drawing, and the JSON of its shapes.
-    const drawovers: Row[] = [];
+    const drawovers: NoteRow[] = [];
     for (const id of ((b.drawovers ?? []) as string[]).slice(0, 12)) {
       const n = review.findNote(t.project_id, String(id));
       if (n.thread_id !== t.id) throw new HttpError(400, "the drawover is not in this thread");
@@ -433,7 +434,7 @@ export async function startHttp(s: Services, hosts: string[]): Promise<Listener>
     const cardFiles = space.copyToWorktree(t.id, cards);
     if (cardFiles.length) {
       text += `\n\nFrom the space:\n${cardFiles.map((f) => `- ${f.item.title}${f.rel ? `: ${f.rel}` : ""}${f.item.kind === "text" ? `: ${f.item.meta.text}` : ""}`).join("\n")}`;
-      for (const f of cardFiles) if (f.isImage && images.length < 12) images.push({ path: f.path, mime: f.item.meta.mime });
+      for (const f of cardFiles) if (f.isImage && images.length < 12) images.push({ path: f.path, mime: f.item.meta.mime ?? "" });
       for (const f of cardFiles) display.chips.push({ kind: "item", id: f.item.id, label: f.item.title });
     }
     text = text.trim();
@@ -529,11 +530,11 @@ export async function startHttp(s: Services, hosts: string[]): Promise<Listener>
   // ------------------------------------------------------------ the space of a thread
 
   /** A person of the project, or the agent of this thread. */
-  const threadActor = (c: Ctx, t: Row) => {
+  const threadActor = (c: Ctx, t: ThreadRow) => {
     if (c.actor.kind === "agent" && c.actor.threadId !== t.id) throw new HttpError(403, "an agent may change only the space of its own thread");
   };
   /** An agent may move or remove only the cards that agents added: a card of a person is feedback. */
-  const cardActor = (c: Ctx, it: Row) => {
+  const cardActor = (c: Ctx, it: SpaceItemRow) => {
     threadActor(c, app.thread(it.thread_id));
     if (c.actor.kind === "agent" && it.author_kind !== "agent") throw new HttpError(403, "an agent may not move or remove a card that a person added");
   };
@@ -541,7 +542,7 @@ export async function startHttp(s: Services, hosts: string[]): Promise<Listener>
     const t = app.thread(c.params[0]);
     inProject(app, c.actor, t.project_id);
     return space.items(t.id).map((it) => {
-      if (it.kind === "render") return { ...it, render: (() => { try { return publicRender(renderRow(app, it.ref)); } catch { return null; } })() };
+      if (it.kind === "render") return { ...it, render: (() => { try { return publicRender(renderRow(app, it.ref!)); } catch { return null; } })() };
       if (it.kind === "media" && it.meta.renderId) return { ...it, render: (() => { try { return publicRender(renderRow(app, it.meta.renderId)); } catch { return null; } })() };
       return it;
     });
@@ -602,7 +603,7 @@ export async function startHttp(s: Services, hosts: string[]): Promise<Listener>
   route("GET", "/api/space/:i/file", (c) => {
     const it = space.item(c.params[0]);
     inProject(app, c.actor, it.project_id);
-    if (it.kind !== "media" || !app.store.has(it.ref)) throw new HttpError(404, "the item has no file");
+    if (it.kind !== "media" || !it.ref || !app.store.has(it.ref)) throw new HttpError(404, "the item has no file");
     const meta = publicItem(it).meta;
     return serveFile(c.req, c.res, app.store.pathOf(it.ref), { cache: true, download: c.url.searchParams.get("download") ? meta.name : undefined, type: meta.mime });
   });
@@ -631,7 +632,7 @@ export async function startHttp(s: Services, hosts: string[]): Promise<Listener>
     const p = app.project(pid);
     const head = await gitOk(p.repo, ["rev-parse", "main"]);
     const { project } = app.source(pid, null);
-    const pick = (sql: string, ...args: unknown[]) => { const r = app.db.get(sql, ...args); return r ? publicRender(r) : null; };
+    const pick = (sql: string, ...args: string[]) => { const r = app.db.get<RenderRow>(sql, ...args); return r ? publicRender(r) : null; };
     return {
       head,
       targets: listTargets(project).map((x) => {
@@ -660,11 +661,11 @@ export async function startHttp(s: Services, hosts: string[]): Promise<Listener>
     const r0 = renderRow(app, id);
     inProject(app, c.actor, r0.project_id);
     const since = c.url.searchParams.get("since");
-    const key = (r: Row) => `${r.status}:${r.review}:${Math.round(r.progress * 20)}`;
+    const key = (r: RenderRow) => `${r.status}:${r.review}:${Math.round(r.progress * 20)}`;
     if (since !== null && since !== key(r0)) return { render: publicRender(r0), key: key(r0) };
-    const r = await new Promise<Row>((resolve_) => {
-      const done = (row: Row) => { off(); clearTimeout(timer); resolve_(row); };
-      const off = app.hub.subscribe((e) => { if (e.type === "render" && (e.render as Row)?.id === id) { const row = renderRow(app, id); if (key(row) !== key(r0)) done(row); } });
+    const r = await new Promise<RenderRow>((resolve_) => {
+      const done = (row: RenderRow) => { off(); clearTimeout(timer); resolve_(row); };
+      const off = app.hub.subscribe((e) => { if (e.type === "render" && e.render?.id === id) { const row = renderRow(app, id); if (key(row) !== key(r0)) done(row); } });
       const timer = setTimeout(() => done(renderRow(app, id)), 25_000);
       c.req.on("close", () => { off(); clearTimeout(timer); });
     });
@@ -683,9 +684,9 @@ export async function startHttp(s: Services, hosts: string[]): Promise<Listener>
     const r = renderRow(app, c.params[0]);
     inProject(app, c.actor, r.project_id);
     const p = app.project(r.project_id);
-    const t = r.thread_id ? app.db.get("SELECT * FROM threads WHERE id = ?", r.thread_id) : null;
+    const t = r.thread_id ? app.db.get<ThreadRow>("SELECT * FROM threads WHERE id = ?", r.thread_id) : null;
     // The changes since the last approved render of the same target, or since the thread started.
-    const prev = app.db.get("SELECT * FROM renders WHERE project_id = ? AND target = ? AND review = 'approved' AND draft = 0 AND created < ? ORDER BY created DESC LIMIT 1", r.project_id, r.target, r.created);
+    const prev = app.db.get<RenderRow>("SELECT * FROM renders WHERE project_id = ? AND target = ? AND review = 'approved' AND draft = 0 AND created < ? ORDER BY created DESC LIMIT 1", r.project_id, r.target, r.created);
     let base = t?.base ?? null;
     if (prev?.commit_sha && (await git(p.repo, ["merge-base", "--is-ancestor", prev.commit_sha, r.commit_sha ?? "HEAD"])).code === 0) base = prev.commit_sha;
     const head = r.commit_sha ?? "HEAD";
@@ -797,7 +798,7 @@ export async function startHttp(s: Services, hosts: string[]): Promise<Listener>
     const board = project.boards[boardId];
     if (!board) throw new HttpError(404, `no board "${boardId}"`);
     const existing = new Set(app.threads(pid).map((t) => JSON.parse(t.meta ?? "{}").boardFrame).filter(Boolean));
-    const made: Row[] = [];
+    const made: Thread[] = [];
     for (const fid of board.frames) {
       const fr = board.frameMap[fid];
       if (!fr || existing.has(`${boardId}/${fid}`)) continue;
@@ -859,9 +860,9 @@ export async function startHttp(s: Services, hosts: string[]): Promise<Listener>
     inProject(app, c.actor, pid);
     const thread = c.url.searchParams.get("thread");
     const rows = thread
-      ? app.db.all("SELECT * FROM artifacts WHERE project_id = ? AND thread_id = ? AND removed = 0 ORDER BY created DESC", pid, thread)
-      : app.db.all("SELECT * FROM artifacts WHERE project_id = ? AND removed = 0 ORDER BY created DESC", pid);
-    return rows.map((a) => ({ ...a, ofLabel: ofLabel(a.of) }));
+      ? app.db.all<ArtifactRow>("SELECT * FROM artifacts WHERE project_id = ? AND thread_id = ? AND removed = 0 ORDER BY created DESC", pid, thread)
+      : app.db.all<ArtifactRow>("SELECT * FROM artifacts WHERE project_id = ? AND removed = 0 ORDER BY created DESC", pid);
+    return rows.map((a): Artifact => ({ ...a, ofLabel: ofLabel(a.of) }));
   });
   route("GET", "/api/projects/:p/approved", (c) => {
     // What a person approved: renders, boards and threads. An artifact can deliver each one.
@@ -869,9 +870,9 @@ export async function startHttp(s: Services, hosts: string[]): Promise<Listener>
     inProject(app, c.actor, pid);
     const thread = c.url.searchParams.get("thread");
     const rows = thread
-      ? app.db.all("SELECT * FROM approvals WHERE project_id = ? AND thread_id = ? AND decision = 'approve' AND author_kind = 'person' ORDER BY created DESC LIMIT 200", pid, thread)
-      : app.db.all("SELECT * FROM approvals WHERE project_id = ? AND decision = 'approve' AND author_kind = 'person' ORDER BY created DESC LIMIT 200", pid);
-    return rows.map((a) => {
+      ? app.db.all<ApprovalRow>("SELECT * FROM approvals WHERE project_id = ? AND thread_id = ? AND decision = 'approve' AND author_kind = 'person' ORDER BY created DESC LIMIT 200", pid, thread)
+      : app.db.all<ApprovalRow>("SELECT * FROM approvals WHERE project_id = ? AND decision = 'approve' AND author_kind = 'person' ORDER BY created DESC LIMIT 200", pid);
+    return rows.map((a): Approved => {
       const of = a.render_id ? `render:${a.render_id}` : a.board ? `board:${a.board}` : a.thread_id ? `thread:${a.thread_id}` : null;
       return { id: a.id, of, label: ofLabel(of), thread_id: a.thread_id, author: a.author, body: a.body, created: a.created };
     });
@@ -920,11 +921,11 @@ export async function startHttp(s: Services, hosts: string[]): Promise<Listener>
    * The full form of what an artifact delivers. A short render id or thread id
    * must name one row; a board or a target must be in the source of the thread.
    */
-  function resolveOf(t: Row, of: string | null): string | null {
+  function resolveOf(t: ThreadRow, of: string | null): string | null {
     if (!of) return null;
     const unique = (table: string, kind: string, id: string) => {
       if (!/^[0-9a-f-]{4,36}$/.test(id)) throw new HttpError(400, `"${id}" is not a ${kind} id`);
-      const rows = app.db.all(`SELECT id FROM ${table} WHERE project_id = ? AND id LIKE ? LIMIT 2`, t.project_id, `${id}%`);
+      const rows = app.db.all<{ id: string }>(`SELECT id FROM ${table} WHERE project_id = ? AND id LIKE ? LIMIT 2`, t.project_id, `${id}%`);
       if (rows.length === 0) throw new HttpError(400, `no ${kind} "${id}" in the project`);
       if (rows.length > 1) throw new HttpError(400, `more than one ${kind} starts with "${id}"; give more of the id`);
       return `${kind}:${rows[0].id}`;
@@ -943,8 +944,8 @@ export async function startHttp(s: Services, hosts: string[]): Promise<Listener>
     return of;
   }
 
-  function artifactRow(id: string): Row {
-    const a = app.db.get("SELECT * FROM artifacts WHERE id = ? AND removed = 0", id);
+  function artifactRow(id: string): ArtifactRow {
+    const a = app.db.get<ArtifactRow>("SELECT * FROM artifacts WHERE id = ? AND removed = 0", id);
     if (!a) throw new HttpError(404, `no artifact "${id}"`);
     return a;
   }
@@ -954,12 +955,12 @@ export async function startHttp(s: Services, hosts: string[]): Promise<Listener>
     if (!of) return null;
     const [kind, id] = [of.slice(0, of.indexOf(":")), of.slice(of.indexOf(":") + 1)];
     if (kind === "render") {
-      const r = app.db.get("SELECT target, version, draft FROM renders WHERE id = ?", id);
+      const r = app.db.get<Pick<RenderRow, "target" | "version" | "draft">>("SELECT target, version, draft FROM renders WHERE id = ?", id);
       return r ? `${r.draft ? "draft" : `v${r.version}`} ${r.target}` : of;
     }
     if (kind === "board") return `board ${id}`;
     if (kind === "thread") {
-      const t = app.db.get("SELECT title FROM threads WHERE id = ?", id);
+      const t = app.db.get<{ title: string }>("SELECT title FROM threads WHERE id = ?", id);
       return t ? `the thread "${t.title}"` : of;
     }
     return of;
@@ -989,7 +990,7 @@ export async function startHttp(s: Services, hosts: string[]): Promise<Listener>
       const r = renderRow(app, q.get("render") ?? "");
       const info = JSON.parse(r.info ?? "{}");
       const notes = review.notes(pid, { renderId: r.id }).filter((n) => !n.parent_id);
-      ({ data, warnings } = exportNotesOtio(`${r.target} v${r.version}`, info.frames ?? 0, fps(info.rate ?? [30, 1]), `video.mp4`, notes as any));
+      ({ data, warnings } = exportNotesOtio(`${r.target} v${r.version}`, info.frames ?? 0, fps(info.rate ?? [30, 1]), `video.mp4`, notes));
       name = `${r.target.replace(":", "-")}-v${r.version}-notes.otio`;
     } else throw new HttpError(400, "kind must be lottie, otio, edl or notes");
     const text = typeof data === "string" ? data : canonicalJson(data);
@@ -1007,14 +1008,14 @@ export async function startHttp(s: Services, hosts: string[]): Promise<Listener>
     const r = renders.claim(name);
     if (!r) return { job: null };
     const p = app.project(r.project_id);
-    const t = r.thread_id ? app.db.get("SELECT * FROM threads WHERE id = ?", r.thread_id) : null;
+    const t = r.thread_id ? app.db.get<ThreadRow>("SELECT * FROM threads WHERE id = ?", r.thread_id) : null;
     return { job: { ...publicRender(r), compareTo: r.draft ? null : renders.compareFor(r), sourceUrl: `/api/worker/source/${r.id}`, repoHasWorktree: !!t, project: p.id } };
   });
   route("GET", "/api/worker/source/:r", async (c) => {
     person(c.actor);
     const r = renderRow(app, c.params[0]);
     const p = app.project(r.project_id);
-    const t = r.thread_id ? app.db.get("SELECT * FROM threads WHERE id = ?", r.thread_id) : null;
+    const t = r.thread_id ? app.db.get<ThreadRow>("SELECT * FROM threads WHERE id = ?", r.thread_id) : null;
     c.res.writeHead(200, { "content-type": "application/x-tar" });
     if (r.draft) {
       // A draft renders the worktree as it is, without the binary assets.
@@ -1023,7 +1024,7 @@ export async function startHttp(s: Services, hosts: string[]): Promise<Listener>
       const tar = spawn("tar", ["-c", "-C", root, "--", ...files]);
       tar.stdout.pipe(c.res);
     } else {
-      const a = spawn("git", ["archive", "--format=tar", r.commit_sha], { cwd: p.repo });
+      const a = spawn("git", ["archive", "--format=tar", r.commit_sha!], { cwd: p.repo });
       a.stdout.pipe(c.res);
     }
     await new Promise((r_) => c.res.on("close", r_));
@@ -1059,7 +1060,7 @@ export async function startHttp(s: Services, hosts: string[]): Promise<Listener>
     renders.completeRemote(c.params[0], { error: String(b.error ?? "the worker failed") });
     return { ok: true };
   });
-  route("GET", "/api/workers", (c) => { person(c.actor); return app.db.all("SELECT * FROM workers ORDER BY last_seen DESC").map((w) => ({ ...w, info: JSON.parse(w.info) })); });
+  route("GET", "/api/workers", (c) => { person(c.actor); return app.db.all<WorkerRow>("SELECT * FROM workers ORDER BY last_seen DESC").map((w): Worker => ({ ...w, info: JSON.parse(w.info) })); });
 
   // ------------------------------------------------------------ static
 
@@ -1102,11 +1103,11 @@ export async function startHttp(s: Services, hosts: string[]): Promise<Listener>
         return;
       }
       throw new HttpError(404, `no route ${req.method} ${url.pathname}`);
-    } catch (e: any) {
+    } catch (e) {
       if (res.headersSent) { res.end(); return; }
-      const status = e instanceof HttpError ? e.status : typeof e?.status === "number" ? e.status : 500;
+      const status = e instanceof HttpError ? e.status : errorStatus(e) ?? 500;
       if (status === 500) console.error(e);
-      send(res, status, { error: String(e?.message ?? e) });
+      send(res, status, { error: errorMessage(e) });
     }
   };
 
@@ -1146,10 +1147,10 @@ export async function startHttp(s: Services, hosts: string[]): Promise<Listener>
       for (const h of before) if (!next.includes(h)) await shut(h);
       try {
         for (const h of next) if (!servers.has(h)) await open(h);
-      } catch (e: any) {
+      } catch (e) {
         for (const h of [...servers.keys()]) if (!before.includes(h)) await shut(h);
         for (const h of before) if (!servers.has(h)) await open(h).catch(() => {});
-        throw new HttpError(500, `cannot listen on ${next.join(", ")}: ${e?.message ?? e}`);
+        throw new HttpError(500, `cannot listen on ${next.join(", ")}: ${errorMessage(e)}`);
       }
     },
     close() {
@@ -1178,7 +1179,7 @@ function bearer(req: IncomingMessage, url: URL): string | null {
   return cookie ? decodeURIComponent(cookie[1]) : null;
 }
 
-export function publicThread(t: Row): Row {
+export function publicThread(t: ThreadRow): Thread {
   const { token: _token, ...rest } = t;
   return { ...rest, meta: JSON.parse(t.meta ?? "{}") };
 }
@@ -1190,7 +1191,7 @@ async function manifestAt(repo: string, commit: string): Promise<Record<string, 
 }
 
 /** Each asset of the project store, with its size and the live branches that use it. */
-async function assetExplorer(app: App, pid: string) {
+async function assetExplorer(app: App, pid: string): Promise<StoreAsset[]> {
   const p = app.project(pid);
   const branches = (await gitOk(p.repo, ["for-each-ref", "--format=%(refname:short)", "refs/heads"])).split("\n").filter(Boolean);
   const live = new Set(app.threads(pid).filter((t) => t.state === "active" || t.state === "approved").map((t) => t.branch));
@@ -1213,11 +1214,11 @@ async function assetExplorer(app: App, pid: string) {
     }
   }
   // An artifact keeps its file alive too.
-  for (const a of app.db.all("SELECT hash, name FROM artifacts WHERE project_id = ? AND removed = 0", pid)) {
+  for (const a of app.db.all<Pick<ArtifactRow, "hash" | "name">>("SELECT hash, name FROM artifacts WHERE project_id = ? AND removed = 0", pid)) {
     const list = used.get(a.hash) ?? [];
     list.push({ branch: "artifacts", path: a.name });
     used.set(a.hash, list);
   }
-  const rows = app.db.all("SELECT a.* FROM assets a JOIN project_assets pa ON pa.hash = a.hash WHERE pa.project_id = ? ORDER BY a.created DESC", pid);
-  return rows.map((a): Row => ({ ...a, present: app.store.has(a.hash), branches: used.get(a.hash) ?? [] }));
+  const rows = app.db.all<AssetRow>("SELECT a.* FROM assets a JOIN project_assets pa ON pa.hash = a.hash WHERE pa.project_id = ? ORDER BY a.created DESC", pid);
+  return rows.map((a): StoreAsset => ({ ...a, present: app.store.has(a.hash), branches: used.get(a.hash) ?? [] }));
 }

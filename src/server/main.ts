@@ -14,6 +14,7 @@ import { Merges } from "./merge.js";
 import { startHttp } from "./http.js";
 import { Space } from "./space.js";
 import { haveFfmpeg } from "../node/media.js";
+import { errorMessage } from "./errors.js";
 
 export function defaultHome(): string {
   return process.env.COGRAPH_HOME ?? join(homedir(), ".cograph");
@@ -56,9 +57,9 @@ export async function serve(opts: ServeOptions = {}) {
   let hosts: string[];
   try {
     hosts = (await fleet.plan(fleet.mode())).hosts;
-  } catch (e: any) {
+  } catch (e) {
     // The fleet was on the tailnet, and tailscale is not up now. Serve on this machine until it is.
-    console.error(`cograph: ${e?.message ?? e} cograph serves on 127.0.0.1 only.`);
+    console.error(`cograph: ${errorMessage(e)} cograph serves on 127.0.0.1 only.`);
     hosts = ["127.0.0.1"];
   }
   const server = await startHttp({ app, agents, renders, review, merges, space, fleet, fleetChat }, hosts);
@@ -68,7 +69,7 @@ export async function serve(opts: ServeOptions = {}) {
   // database made that client with no host; it gets the host of this machine.
   const host = cleanName(hostname()) || "server";
   if (!app.db.get("SELECT id FROM users WHERE host = ?", host)) {
-    const old = app.db.get("SELECT id FROM users WHERE host IS NULL ORDER BY created LIMIT 1");
+    const old = app.db.get<{ id: string }>("SELECT id FROM users WHERE host IS NULL ORDER BY created LIMIT 1");
     if (old) app.db.run("UPDATE users SET host = ? WHERE id = ?", host, old.id);
   }
   let login: string | null = null;

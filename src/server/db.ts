@@ -5,9 +5,12 @@
  * logins, threads and their timelines, renders, notes, approvals, the change
  * log, the merge queue, the artifacts, the fleet settings and the fleet chat.
  */
-import { DatabaseSync } from "node:sqlite";
+import { DatabaseSync, type SQLInputValue, type SQLOutputValue } from "node:sqlite";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
+import type {
+  AuthorKind, ChangeKind, Decision, MergeStatus, NoteStatus, RenderReview, RenderStatus, SpaceItemKind, ThreadKind, ThreadState, ThreadStatus,
+} from "../api/types.js";
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS users (
@@ -205,7 +208,219 @@ CREATE TABLE IF NOT EXISTS workers (
 );
 `;
 
-export type Row = Record<string, any>;
+/** A row of a query that names no row type. */
+export type Row = Record<string, SQLOutputValue>;
+/** The values of a row to insert or to update. An undefined value goes in as NULL. */
+export type Fields = Record<string, SQLInputValue | undefined>;
+
+// The rows of the tables, as SCHEMA and the added columns give them. A
+// column that holds JSON is text here. An INTEGER flag is 0 or 1.
+
+export interface UserRow {
+  id: string;
+  name: string;
+  role: "owner" | "artist" | "reviewer";
+  token_hash: string;
+  created: string;
+  host: string | null;
+}
+
+export interface LoginRow {
+  token_hash: string;
+  user_id: string;
+  created: string;
+}
+
+export interface ProjectRow {
+  id: string;
+  name: string;
+  repo: string;
+  created: string;
+  created_by: string | null;
+  archived: number;
+}
+
+export interface ThreadRow {
+  id: string;
+  project_id: string;
+  title: string;
+  kind: ThreadKind;
+  branch: string;
+  worktree: string;
+  base: string;
+  status: ThreadStatus;
+  state: ThreadState;
+  session_id: string | null;
+  token: string;
+  target: string | null;
+  model: string | null;
+  created_by: string | null;
+  created: string;
+  updated: string;
+  auto_rounds: number;
+  /** JSON: ThreadMeta. */
+  meta: string;
+}
+
+export interface ItemRow {
+  id: string;
+  thread_id: string;
+  seq: number;
+  kind: string;
+  author: string | null;
+  /** JSON: the data of the item. */
+  data: string;
+  created: string;
+}
+
+export interface RenderRow {
+  id: string;
+  project_id: string;
+  thread_id: string | null;
+  target: string;
+  commit_sha: string | null;
+  version: number | null;
+  draft: number;
+  status: RenderStatus;
+  progress: number;
+  review: RenderReview;
+  /** JSON: Checks. */
+  checks: string | null;
+  /** JSON: RenderInfo. */
+  info: string | null;
+  error: string | null;
+  worker: string | null;
+  requested_by: string | null;
+  created: string;
+  finished: string | null;
+  source: string | null;
+}
+
+export interface NoteRow {
+  id: string;
+  project_id: string;
+  thread_id: string | null;
+  render_id: string | null;
+  board: string | null;
+  board_frame: string | null;
+  frame_in: number | null;
+  frame_out: number | null;
+  text: string;
+  /** JSON: Shape[]. */
+  shapes: string;
+  author: string;
+  author_kind: AuthorKind;
+  parent_id: string | null;
+  status: NoteStatus;
+  created: string;
+  item_id: string | null;
+  surface: string | null;
+}
+
+export interface ApprovalRow {
+  id: string;
+  project_id: string;
+  render_id: string | null;
+  thread_id: string | null;
+  board: string | null;
+  decision: Decision;
+  author: string;
+  author_kind: AuthorKind;
+  body: string | null;
+  created: string;
+}
+
+export interface ChangeRow {
+  id: string;
+  project_id: string;
+  thread_id: string | null;
+  kind: ChangeKind;
+  author: string;
+  reason: string;
+  note_id: string | null;
+  script: string | null;
+  /** JSON: ChangeFile[]. */
+  files: string;
+  commit_before: string | null;
+  commit_after: string | null;
+  created: string;
+}
+
+export interface AssetRow {
+  hash: string;
+  size: number;
+  name: string;
+  mime: string | null;
+  supplied_by: string | null;
+  created: string;
+}
+
+export interface MergeRow {
+  id: string;
+  project_id: string;
+  thread_id: string;
+  render_id: string | null;
+  status: MergeStatus;
+  approved_by: string;
+  merge_thread_id: string | null;
+  message: string | null;
+  commit_sha: string | null;
+  created: string;
+  updated: string;
+}
+
+export interface SpaceItemRow {
+  id: string;
+  project_id: string;
+  thread_id: string;
+  kind: SpaceItemKind;
+  title: string;
+  ref: string | null;
+  x: number;
+  y: number;
+  w: number;
+  /** JSON: SpaceItemMeta. */
+  meta: string;
+  created_by: string;
+  author_kind: AuthorKind;
+  sent: number;
+  created: string;
+  removed: number;
+}
+
+export interface ArtifactRow {
+  id: string;
+  project_id: string;
+  thread_id: string | null;
+  name: string;
+  hash: string;
+  size: number;
+  mime: string | null;
+  of: string | null;
+  request: string | null;
+  note: string | null;
+  author: string;
+  author_kind: AuthorKind;
+  created: string;
+  removed: number;
+}
+
+export interface FleetMessageRow {
+  seq: number;
+  kind: string;
+  author: string | null;
+  /** JSON: the data of the message. */
+  data: string;
+  created: string;
+}
+
+export interface WorkerRow {
+  id: string;
+  name: string;
+  /** JSON: what the worker says about itself. */
+  info: string;
+  last_seen: string;
+}
 
 export class Db {
   readonly raw: DatabaseSync;
@@ -222,31 +437,32 @@ export class Db {
     }
   }
 
-  all(sql: string, ...params: any[]): Row[] {
-    return this.raw.prepare(sql).all(...params) as Row[];
+  // The caller names the type of the row. SQLite does not check it.
+  all<T = Row>(sql: string, ...params: SQLInputValue[]): T[] {
+    return this.raw.prepare(sql).all(...params) as T[];
   }
 
-  get(sql: string, ...params: any[]): Row | undefined {
-    return this.raw.prepare(sql).get(...params) as Row | undefined;
+  get<T = Row>(sql: string, ...params: SQLInputValue[]): T | undefined {
+    return this.raw.prepare(sql).get(...params) as T | undefined;
   }
 
-  run(sql: string, ...params: any[]): void {
+  run(sql: string, ...params: SQLInputValue[]): void {
     this.raw.prepare(sql).run(...params);
   }
 
-  insert(table: string, row: Row): void {
+  insert(table: string, row: Fields): void {
     const keys = Object.keys(row);
     this.raw.prepare(`INSERT INTO ${table} (${keys.join(", ")}) VALUES (${keys.map(() => "?").join(", ")})`).run(...keys.map((k) => row[k] ?? null));
   }
 
-  update(table: string, id: string, fields: Row, key = "id"): void {
+  update(table: string, id: string, fields: Fields, key = "id"): void {
     const keys = Object.keys(fields);
     if (keys.length === 0) return;
     this.raw.prepare(`UPDATE ${table} SET ${keys.map((k) => `${k} = ?`).join(", ")} WHERE ${key} = ?`).run(...keys.map((k) => fields[k] ?? null), id);
   }
 
   setting(key: string): string | null {
-    return (this.get("SELECT value FROM settings WHERE key = ?", key)?.value as string | undefined) ?? null;
+    return this.get<{ value: string }>("SELECT value FROM settings WHERE key = ?", key)?.value ?? null;
   }
 
   setSetting(key: string, value: string): void {

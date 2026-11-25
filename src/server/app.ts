@@ -6,11 +6,15 @@ import { randomBytes, randomUUID, createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { Db, now, type Row } from "./db.js";
+import { Db, now, type Fields, type ProjectRow, type ThreadRow, type UserRow, type ItemRow } from "./db.js";
 import { AssetStore, materialize } from "./store.js";
 import { git, gitOk, authorEnv, safeRef } from "./git.js";
 import { canonicalJson } from "../format/canonical.js";
 import { formatProject, loadProject } from "../node/load.js";
+import type { Actor, Chip, Client, HubEvent, Item, ItemData, ItemKind, Joined, ThreadKind } from "../api/types.js";
+import { errorMessage } from "./errors.js";
+
+export type { Actor, Chip, HubEvent, ThreadKind };
 
 export const PKG_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
@@ -50,31 +54,9 @@ const AUTHOR_COLUMNS: [string, string][] = [
   ["assets", "supplied_by"], ["renders", "requested_by"], ["projects", "created_by"],
 ];
 
-/** A chip in the chat: a drawover, a card of the space, or a file. */
-export interface Chip {
-  kind: "drawover" | "item" | "file";
-  id: string;
-  label: string;
-}
-
 export interface Display {
   text: string;
   chips: Chip[];
-}
-
-export interface Actor {
-  /** A person, or the agent of a thread. */
-  kind: "person" | "agent";
-  name: string;
-  userId?: string;
-  threadId?: string;
-}
-
-export interface HubEvent {
-  type: string;
-  projectId?: string;
-  threadId?: string;
-  [k: string]: unknown;
 }
 
 export class Hub {
@@ -102,7 +84,6 @@ export function slug(s: string): string {
   return s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 32) || "x";
 }
 
-export type ThreadKind = "general" | "script" | "board" | "shot" | "sequence" | "sound" | "edit" | "merge";
 export const THREAD_KINDS: ThreadKind[] = ["general", "script", "board", "shot", "sequence", "sound", "edit", "merge"];
 
 export class App {
@@ -110,7 +91,7 @@ export class App {
   readonly store: AssetStore;
   readonly hub = new Hub();
   /** Hooks that other modules set, so this module does not import them. */
-  onThreadMessage: ((thread: Row, text: string, actor: Actor, images?: { path: string; mime: string }[], display?: Display) => void) | null = null;
+  onThreadMessage: ((thread: ThreadRow, text: string, actor: Actor, images?: { path: string; mime: string }[], display?: Display) => void) | null = null;
   onThreadStop: ((threadId: string) => Promise<void>) | null = null;
 
   constructor(readonly config: Config) {
@@ -130,9 +111,9 @@ export class App {
    */
 
   /** The client for a host. A new host gets a new client, with the host name as its name. */
-  clientFor(host: string, name?: string): Row {
+  clientFor(host: string, name?: string): Client {
     const h = cleanName(host) || "client";
-    const known = this.db.get("SELECT id, name, host, created FROM users WHERE host = ?", h);
+    const known = this.db.get<Client>("SELECT id, name, host, created FROM users WHERE host = ?", h);
     if (known) return known;
     let n = cleanName(name ?? "") || h;
     for (let i = 2; RESERVED.has(n) || this.db.get("SELECT id FROM users WHERE name = ?", n); i++) n = `${(cleanName(name ?? "") || h).slice(0, 28)}-${i}`;
@@ -140,7 +121,7 @@ export class App {
     // The role column is from an older version. Each client is an owner.
     this.db.insert("users", { id, name: n, role: "owner", host: h, token_hash: sha256(randomBytes(24).toString("hex")), created: now() });
     this.hub.emit({ type: "clients" });
-    return this.db.get("SELECT id, name, host, created FROM users WHERE id = ?", id)!;
+    return this.db.get<Client>("SELECT id, name, host, created FROM users WHERE id = ?", id)!;
   }
 
   /** Make a login token for a client. The server keeps only its hash. */
@@ -151,7 +132,7 @@ export class App {
   }
 
   /** A host joins the fleet: its client, and a new login token for it. */
-  join(host: string, name?: string): { id: string; name: string; token: string } {
+  join(host: string, name?: string): Joined {
     const c = this.clientFor(host, name);
     return { id: c.id, name: c.name, token: this.login(c.id) };
   }
@@ -161,21 +142,21 @@ export class App {
    * change too, so the past work shows the new name. Git commits keep the
    * name that they had.
    */
-  renameClient(id: string, name: string): Row {
-    const u = this.db.get("SELECT * FROM users WHERE id = ?", id);
+  renameClient(id: string, name: string): Client {
+    const u = this.db.get<UserRow>("SELECT * FROM users WHERE id = ?", id);
     if (!u) throw new HttpError(404, "no such client");
     if (!NAME_RE.test(name)) throw new HttpError(400, "a name may use only letters, digits, '.', '-' and '_' (up to 32)");
     if (RESERVED.has(name)) throw new HttpError(400, `the name "${name}" is for the server`);
     if (name === u.name) return u;
     if (this.db.get("SELECT id FROM users WHERE name = ?", name)) throw new HttpError(409, `the name "${name}" is in use`);
-    const old = u.name as string;
+    const old = u.name;
     this.db.raw.exec("BEGIN");
     try {
       this.db.run("UPDATE users SET name = ? WHERE id = ?", name, id);
       this.db.run("UPDATE fleet_messages SET author = ? WHERE author = ? AND kind = 'user'", name, old);
       for (const [table, col] of AUTHOR_COLUMNS) this.db.run(`UPDATE ${table} SET ${col} = ? WHERE ${col} = ?`, name, old);
       // An event row says what a person did, in words that start with the name.
-      for (const it of this.db.all("SELECT id, data FROM items WHERE kind = 'event' AND author = ?", name)) {
+      for (const it of this.db.all<Pick<ItemRow, "id" | "data">>("SELECT id, data FROM items WHERE kind = 'event' AND author = ?", name)) {
         const d = JSON.parse(it.data);
         if (typeof d.text === "string" && d.text.startsWith(`${old} `)) {
           d.text = name + d.text.slice(old.length);
@@ -188,11 +169,11 @@ export class App {
       throw e;
     }
     this.hub.emit({ type: "rename", from: old, to: name });
-    return this.db.get("SELECT id, name, host, created FROM users WHERE id = ?", id)!;
+    return this.db.get<Client>("SELECT id, name, host, created FROM users WHERE id = ?", id)!;
   }
 
-  users(): Row[] {
-    return this.db.all("SELECT id, name, host, created FROM users ORDER BY created");
+  users(): Client[] {
+    return this.db.all<Client>("SELECT id, name, host, created FROM users ORDER BY created");
   }
 
   /** The actor for a bearer token: a login token of a client, or a thread token. */
@@ -200,12 +181,12 @@ export class App {
     if (!token) return null;
     if (token.startsWith("cgu_")) {
       const h = sha256(token);
-      const u = this.db.get("SELECT u.* FROM logins l JOIN users u ON u.id = l.user_id WHERE l.token_hash = ?", h)
-        ?? this.db.get("SELECT * FROM users WHERE token_hash = ?", h);
+      const u = this.db.get<UserRow>("SELECT u.* FROM logins l JOIN users u ON u.id = l.user_id WHERE l.token_hash = ?", h)
+        ?? this.db.get<UserRow>("SELECT * FROM users WHERE token_hash = ?", h);
       return u ? { kind: "person", name: u.name, userId: u.id } : null;
     }
     if (token.startsWith("cgt_")) {
-      const t = this.db.get("SELECT id, title FROM threads WHERE token = ?", token);
+      const t = this.db.get<Pick<ThreadRow, "id" | "title">>("SELECT id, title FROM threads WHERE token = ?", token);
       return t ? { kind: "agent", name: `agent:${t.id.slice(0, 8)}`, threadId: t.id } : null;
     }
     return null;
@@ -217,18 +198,18 @@ export class App {
     return join(this.config.home, "projects", id);
   }
 
-  project(id: string): Row {
-    const p = this.db.get("SELECT * FROM projects WHERE id = ?", id);
+  project(id: string): ProjectRow {
+    const p = this.db.get<ProjectRow>("SELECT * FROM projects WHERE id = ?", id);
     if (!p) throw new HttpError(404, `no project "${id}"`);
     return p;
   }
 
-  projects(): Row[] {
-    return this.db.all("SELECT * FROM projects ORDER BY created");
+  projects(): ProjectRow[] {
+    return this.db.all<ProjectRow>("SELECT * FROM projects ORDER BY created");
   }
 
   /** Make a project: a git repository from a template, with the default skills. */
-  async createProject(name: string, template: "empty" | "demo", actor: Actor): Promise<Row> {
+  async createProject(name: string, template: "empty" | "demo", actor: Actor): Promise<ProjectRow> {
     const id = `${slug(name)}-${shortId()}`;
     const dir = this.projectDir(id);
     const repo = join(dir, "repo");
@@ -247,7 +228,7 @@ export class App {
     const row = { id, name, repo, created: now(), created_by: actor.name };
     this.db.insert("projects", row);
     this.hub.emit({ type: "project", projectId: id });
-    return row;
+    return this.project(id);
   }
 
   /** Archive a project, or bring it back. An archived project keeps its threads and its files. */
@@ -258,7 +239,7 @@ export class App {
   }
 
   async deleteProject(id: string): Promise<void> {
-    const threads = this.db.all("SELECT id FROM threads WHERE project_id = ?", id);
+    const threads = this.db.all<{ id: string }>("SELECT id FROM threads WHERE project_id = ?", id);
     for (const t of threads) await this.onThreadStop?.(t.id);
     for (const table of ["threads", "renders", "notes", "approvals", "changes", "merges", "artifacts", "project_assets"]) this.db.run(`DELETE FROM ${table} WHERE project_id = ?`, id);
     for (const t of threads) this.db.run("DELETE FROM items WHERE thread_id = ?", t.id);
@@ -284,27 +265,27 @@ export class App {
 
   // ------------------------------------------------------------ threads
 
-  thread(id: string): Row {
-    const t = this.db.get("SELECT * FROM threads WHERE id = ?", id);
+  thread(id: string): ThreadRow {
+    const t = this.db.get<ThreadRow>("SELECT * FROM threads WHERE id = ?", id);
     if (!t) throw new HttpError(404, `no thread "${id}"`);
     return t;
   }
 
-  threads(projectId: string): Row[] {
-    return this.db.all("SELECT * FROM threads WHERE project_id = ? ORDER BY created", projectId);
+  threads(projectId: string): ThreadRow[] {
+    return this.db.all<ThreadRow>("SELECT * FROM threads WHERE project_id = ? ORDER BY created", projectId);
   }
 
   /**
    * Make a thread: a branch from `base`, a worktree for it, and the assets of
    * its manifest. The agent starts when the first message comes.
    */
-  async createThread(projectId: string, opts: { title: string; kind?: ThreadKind; base?: string; target?: string | null; meta?: Record<string, unknown> }, actor: Actor): Promise<Row> {
+  async createThread(projectId: string, opts: { title: string; kind?: ThreadKind; base?: string; target?: string | null; meta?: Record<string, unknown> }, actor: Actor): Promise<ThreadRow> {
     const p = this.project(projectId);
     const id = randomUUID();
     const branch = `cograph/${id.slice(0, 8)}`;
     const worktree = join(this.projectDir(projectId), "worktrees", id.slice(0, 8));
     let base: string;
-    try { base = safeRef(opts.base ?? "main"); } catch (e: any) { throw new HttpError(400, e.message); }
+    try { base = safeRef(opts.base ?? "main"); } catch (e) { throw new HttpError(400, errorMessage(e)); }
     mkdirSync(dirname(worktree), { recursive: true });
     const baseSha = await gitOk(p.repo, ["rev-parse", "--verify", "--end-of-options", `${base}^{commit}`]).catch(() => { throw new HttpError(400, `no commit "${base}"`); });
     await gitOk(p.repo, ["worktree", "add", "-q", "-b", branch, worktree, baseSha]);
@@ -323,7 +304,7 @@ export class App {
     return this.thread(id);
   }
 
-  updateThread(id: string, fields: Row) {
+  updateThread(id: string, fields: Fields) {
     this.db.update("threads", id, { ...fields, updated: now() });
     const t = this.thread(id);
     this.hub.emit({ type: "thread", projectId: t.project_id, threadId: id });
@@ -340,33 +321,33 @@ export class App {
 
   // ------------------------------------------------------------ timeline
 
-  addItem(threadId: string, kind: string, author: string | null, data: Record<string, unknown>, id: string = randomUUID()): Row {
-    const seq = (this.db.get("SELECT MAX(seq) AS s FROM items WHERE thread_id = ?", threadId)?.s ?? 0) + 1;
+  addItem<K extends ItemKind>(threadId: string, kind: K, author: string | null, data: ItemData<K>, id: string = randomUUID()): ItemRow {
+    const seq = (this.db.get<{ s: number | null }>("SELECT MAX(seq) AS s FROM items WHERE thread_id = ?", threadId)?.s ?? 0) + 1;
     const row = { id, thread_id: threadId, seq, kind, author, data: JSON.stringify(data), created: now() };
     this.db.insert("items", row);
-    const t = this.db.get("SELECT project_id FROM threads WHERE id = ?", threadId);
-    this.hub.emit({ type: "item", projectId: t?.project_id, threadId, item: { ...row, data } });
+    const t = this.db.get<{ project_id: string }>("SELECT project_id FROM threads WHERE id = ?", threadId);
+    this.hub.emit({ type: "item", projectId: t?.project_id, threadId, item: { ...row, data } as Item });
     return row;
   }
 
-  updateItem(id: string, data: Record<string, unknown>) {
-    const row = this.db.get("SELECT * FROM items WHERE id = ?", id);
+  updateItem(id: string, data: Partial<ItemData>) {
+    const row = this.db.get<ItemRow>("SELECT * FROM items WHERE id = ?", id);
     if (!row) return;
     const merged = { ...JSON.parse(row.data), ...data };
     this.db.update("items", id, { data: JSON.stringify(merged) });
-    const t = this.db.get("SELECT project_id FROM threads WHERE id = ?", row.thread_id);
-    this.hub.emit({ type: "item", projectId: t?.project_id, threadId: row.thread_id, item: { ...row, data: merged } });
+    const t = this.db.get<{ project_id: string }>("SELECT project_id FROM threads WHERE id = ?", row.thread_id);
+    this.hub.emit({ type: "item", projectId: t?.project_id, threadId: row.thread_id, item: { ...row, data: merged } as Item });
   }
 
-  items(threadId: string, after = 0): Row[] {
-    return this.db.all("SELECT * FROM items WHERE thread_id = ? AND seq > ? ORDER BY seq", threadId, after).map((r) => ({ ...r, data: JSON.parse(r.data) }));
+  items(threadId: string, after = 0): Item[] {
+    return this.db.all<ItemRow>("SELECT * FROM items WHERE thread_id = ? AND seq > ? ORDER BY seq", threadId, after).map((r) => ({ ...r, data: JSON.parse(r.data) }) as Item);
   }
 
   /**
    * Bring a settled or archived thread back to work: it is active again on
    * its branch. The worktree comes back if it was removed.
    */
-  async reviveThread(id: string, actor: Actor): Promise<Row> {
+  async reviveThread(id: string, actor: Actor): Promise<ThreadRow> {
     const t = this.thread(id);
     if (t.state !== "merged" && t.state !== "archived") return t;
     const p = this.project(t.project_id);
