@@ -134,7 +134,7 @@ export class Merges {
       this.set(m.id, { status: "conflict", message: `the branch conflicts with main in: ${conflicts.join(", ")}. Agents are off, so a person must merge it.` });
       return;
     }
-    const mt = await app.createThread(p.id, { title: `Merge: ${t.title}`.slice(0, 120), kind: "merge", base: "main", meta: { mergeOf: m.id, branch: t.branch } }, { kind: "person", name: "cograph", role: "owner" });
+    const mt = await app.createThread(p.id, { title: `Merge: ${t.title}`.slice(0, 120), kind: "merge", base: "main", meta: { mergeOf: m.id, branch: t.branch } }, { kind: "person", name: "cograph" });
     this.set(m.id, { status: "conflict", merge_thread_id: mt.id, message: `conflicts in: ${conflicts.join(", ")}; the merge thread ${mt.id.slice(0, 8)} merges it` });
     app.addItem(t.id, "event", "cograph", { text: `the branch conflicts with main in ${conflicts.join(", ")}. The merge thread "${mt.title}" will combine both sides.`, event: "merge-conflict", mergeThreadId: mt.id });
     const prompt = [
@@ -147,7 +147,7 @@ export class Merges {
       "5. Render each target that the conflict touched with `cograph render <target>`, so a person can review the result.",
       "If you cannot find one result that satisfies both sides, stop and say which decision a person must make.",
     ].join("\n");
-    app.sendToThread(mt.id, prompt, { kind: "person", name: "cograph", role: "owner" });
+    app.sendToThread(mt.id, prompt, { kind: "person", name: "cograph" });
   }
 
   /** Try a failed or conflicting merge again, for example after a person fixed main. */

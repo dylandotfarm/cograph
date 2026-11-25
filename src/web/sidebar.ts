@@ -25,7 +25,6 @@ export function openProject(id: string) {
 }
 
 export function renderSidebar(el: HTMLElement) {
-  const canWork = state.me?.role !== "reviewer";
   const live = state.projects.filter((p) => !p.archived);
   const archived = state.projects.filter((p) => p.archived);
   const caret = (key: string) => h("span.glyph.caret", { onclick: (e: Event) => { e.stopPropagation(); toggle(key); rerender(); } }, open.has(key) ? "▾" : "▸");
@@ -40,7 +39,7 @@ export function renderSidebar(el: HTMLElement) {
     return [
       h(`div.row.project${p.id === state.projectId && !state.threadId ? ".on" : ""}`, { onclick: () => { toggle(p.id, true); selectProject(p.id); rerender(); } },
         caret(p.id), h("span.name", null, p.name),
-        canWork ? h("button.add", { title: "new thread", onclick: (e: Event) => { e.stopPropagation(); newThread(p.id); } }, "+") : null),
+        h("button.add", { title: "new thread", onclick: (e: Event) => { e.stopPropagation(); newThread(p.id); } }, "+")),
       unfolded ? [
         active.map((t) => threadRow(p.id, t)),
         active.length === 0 && settled.length === 0 ? h("div.row.sub.dim", null, "no threads") : null,
@@ -60,7 +59,7 @@ export function renderSidebar(el: HTMLElement) {
     tree,
     state.projects.length === 0 ? h("div.dim", null, "no projects yet") : null,
     archivedGroup,
-    canWork ? (showNewProject ? newProjectForm() : h("button.link", { onclick: () => { showNewProject = true; rerender(); } }, "+ new project")) : null,
+    showNewProject ? newProjectForm() : h("button.link", { onclick: () => { showNewProject = true; rerender(); } }, "+ new project"),
   ], "projects");
 
   clear(el, h("div.sidebar-tree", null, projects), machinesBox());

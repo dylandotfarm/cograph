@@ -26,7 +26,7 @@ npm run build
 node bin/cograph demo
 ```
 
-The server prints a login link, for example `http://127.0.0.1:4170/?token=cgu_…`. Open it in a browser. The first start makes an owner account with your user name, and `cograph demo` also makes a demo project: a 9-second sting with two shots, sound, a sequence and a board.
+The server prints a login link, for example `http://127.0.0.1:4170/?token=cgu_…`. Open it in a browser. The first start makes a client for this machine, with the host name as its name, and `cograph demo` also makes a demo project: a 9-second sting with two shots, sound, a sequence and a board. Click your name at the bottom left to change it. Your past work then shows the new name.
 
 To link the command onto your PATH: `ln -s "$PWD/bin/cograph" ~/.local/bin/cograph`.
 
@@ -40,16 +40,17 @@ The screen has three columns: the projects and threads, the conversation of the 
 4. Draw: `s` pen, `h` highlight, `a` arrow, `r` rectangle, `d` oval, `t` text, `e` eraser (removes one shape), `z` undo. Then press **→ add to chat**: the frame with your drawing goes into the chat composer. Write your words there and send. The agent gets the image, and a JSON of each shape (its place in pixels, its colour, the text of a text shape). It can ask for a full-size crop of one shape with `cograph crop`.
 5. Drop or paste files on the space (references, screenshots, videos, sound). They go into the composer too, so they reach the agent with your next message. The `→` button of a card puts any card into the composer.
 6. When the thread is done, press **settle**. Its branch goes into the merge queue, which merges it into main. A branch that conflicts gets a merge thread.
-7. The project views are on the left: **main** (a live preview of main), changes, the merge queue, the asset store, exports (Lottie, OTIO, EDL) and the team.
+7. The project views are on the left: **main** (a live preview of main), changes, the merge queue, the asset store, exports (Lottie, OTIO, EDL) and the fleet.
+8. Open **fleet** to bring in other machines. It shows a QR code and the commands to join as a web client, a render worker or a terminal client. Set how the server is served there (localhost, lan or tailscale), and set the join token. Or ask the fleet agent in words, for example "serve this on tailscale".
 
 ## Commands
 
 ```
 cograph serve [--port N] [--host H] [--home DIR] [--no-agents] [--no-review] [--model M]
 cograph demo                         serve, and make the demo project on the first start
-cograph user add <name> --role owner|artist|reviewer
-cograph user list | cograph user token <name>
-cograph worker --server URL --token T    render jobs of a server on another machine
+cograph fleet                        the address and the join token of the server on this machine
+cograph join --server URL --token T      join a fleet from a terminal on another machine
+cograph worker --server URL --token T    join a fleet as a render worker
 cograph help                         all commands, also the ones that agents use
 ```
 

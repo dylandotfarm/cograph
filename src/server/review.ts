@@ -450,7 +450,7 @@ export class Review {
     }
     const verdict = parseVerdict(final);
     app.updateItem(item.id, { text: `the reviewer agent reviewed v${r.version}` });
-    const reviewer: Actor = { kind: "agent", name: "reviewer", role: "reviewer" };
+    const reviewer: Actor = { kind: "agent", name: "reviewer" };
     app.db.insert("approvals", { id: randomUUID(), project_id: t.project_id, render_id: r.id, thread_id: t.id, decision: verdict.decision, author: "reviewer", author_kind: "agent", body: verdict.summary, created: now() });
     for (const n of verdict.notes.slice(0, 6)) {
       const shapes: Shape[] = n.box ? [{ type: "box", x: n.box[0], y: n.box[1], w: n.box[2], h: n.box[3], color: "#f59e0b", width: 0.004 }] : [];

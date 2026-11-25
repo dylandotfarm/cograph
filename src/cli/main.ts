@@ -25,11 +25,11 @@ For people:
   cograph serve [--port N] [--host H] [--home DIR] [--no-agents] [--no-review] [--model M] [--demo]
                                    start the server (the first start makes an owner and prints a login link)
   cograph demo                     start the server with a demo project
-  cograph user add <name> --role owner|artist|reviewer
-  cograph user list
-  cograph user token <name>        give a user a new login token
-  cograph worker --server URL --token T [--name N]
-                                   render jobs from a server on this machine
+  cograph fleet                    the address and the join token of the server on this machine
+  cograph join --server URL --token T
+                                   join a fleet from this terminal; the other commands then use it
+  cograph worker --server URL --token T
+                                   join a fleet as a render worker, and render its jobs on this machine
 
 In a project directory (also for agents):
   cograph validate                 check the project files
@@ -529,24 +529,44 @@ async function cmdSync(): Promise<number> {
 
 // ------------------------------------------------------------ people
 
-async function cmdUser(a: Args): Promise<number> {
-  const sub = a._[1];
-  const { App } = await import("../server/app.js");
-  const { defaultHome } = await import("../server/main.js");
-  const app = new App({ home: str(a.flags.home) ?? defaultHome() } as any);
-  if (sub === "add") {
-    const name = a._[2];
-    const role = str(a.flags.role) ?? "artist";
-    if (!name || !["owner", "artist", "reviewer"].includes(role)) die("usage: cograph user add <name> --role owner|artist|reviewer");
-    const { token } = app.addUser(name, role as any);
-    console.log(`made ${role} ${name}. Login token (shown once):\n${token}`);
-  } else if (sub === "list") {
-    for (const u of app.users()) console.log(`${u.name.padEnd(20)} ${u.role.padEnd(9)} since ${u.created.slice(0, 10)}`);
-  } else if (sub === "token") {
-    const name = a._[2];
-    if (!name) die("usage: cograph user token <name>");
-    console.log(app.resetToken(name));
-  } else die("usage: cograph user add|list|token");
+/**
+ * Join a fleet with its join token. The server names this machine by its host
+ * name and gives it a login token. A login token (cgu_…) is used as it is.
+ */
+async function joinFleet(server: string, token: string): Promise<{ url: string; token: string; name: string }> {
+  const url = server.replace(/\/$/, "");
+  if (token.startsWith("cgu_")) return { url, token, name: hostname() };
+  let res: Response;
+  try {
+    res = await fetch(`${url}/api/join`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify({ host: hostname() }) });
+  } catch (e: any) {
+    die(`cannot reach the server at ${url}: ${e?.cause?.message ?? e?.message ?? e}`);
+  }
+  const data: any = await res.json().catch(() => ({}));
+  if (!res.ok) die(data?.error ?? `HTTP ${res.status}`);
+  return { url, token: data.token, name: data.name };
+}
+
+async function cmdJoin(a: Args): Promise<number> {
+  const server = str(a.flags.server), token = str(a.flags.token);
+  if (!server || !token) die("usage: cograph join --server URL --token T");
+  const c = await joinFleet(server, token);
+  const home = process.env.COGRAPH_HOME ?? join(process.env.HOME ?? "", ".cograph");
+  mkdirSync(home, { recursive: true });
+  writeFileSync(join(home, "client.json"), JSON.stringify({ url: c.url, token: c.token }, null, 2), { mode: 0o600 });
+  console.log(`joined ${c.url} as ${c.name}. The cograph command on this machine now uses this server.`);
+  return 0;
+}
+
+async function cmdFleet(): Promise<number> {
+  const f = await api("GET", "/api/fleet");
+  console.log(`mode:     ${f.mode}`);
+  console.log(`address:  ${f.url}`);
+  console.log(`token:    ${f.token}`);
+  console.log("");
+  console.log(`web:      ${f.commands.web}`);
+  console.log(`worker:   ${f.commands.worker}`);
+  console.log(`terminal: ${f.commands.terminal}`);
   return 0;
 }
 
@@ -567,8 +587,9 @@ async function cmdServe(a: Args, demo = false): Promise<number> {
 async function cmdWorker(a: Args): Promise<number> {
   const server = str(a.flags.server), token = str(a.flags.token);
   if (!server || !token) die("usage: cograph worker --server URL --token T [--name N]");
-  process.env.COGRAPH_URL = server.replace(/\/$/, "");
-  process.env.COGRAPH_TOKEN = token;
+  const joined = await joinFleet(server, str(a.flags.token)!);
+  process.env.COGRAPH_URL = joined.url;
+  process.env.COGRAPH_TOKEN = joined.token;
   const name = str(a.flags.name) ?? hostname();
   const cache = join(process.env.HOME ?? tmpdir(), ".cograph-worker", "assets");
   mkdirSync(cache, { recursive: true });
@@ -583,7 +604,7 @@ async function cmdWorker(a: Args): Promise<number> {
     try {
       mkdirSync(src, { recursive: true });
       const { url } = clientConfig();
-      const res = await fetch(url + job.sourceUrl, { headers: { authorization: `Bearer ${token}` } });
+      const res = await fetch(url + job.sourceUrl, { headers: { authorization: `Bearer ${joined.token}` } });
       if (!res.ok) throw new Error(`the source download failed: HTTP ${res.status}`);
       const tarFile = join(work, "src.tar");
       writeFileSync(tarFile, Buffer.from(await res.arrayBuffer()));
@@ -634,7 +655,8 @@ export async function main(argv: string[]): Promise<number> {
     case undefined: case "help": case "--help": case "-h": console.log(HELP); return 0;
     case "serve": return cmdServe(a);
     case "demo": return cmdServe(a, true);
-    case "user": return cmdUser(a);
+    case "join": return cmdJoin(a);
+    case "fleet": return cmdFleet();
     case "worker": return cmdWorker(a);
     case "validate": return cmdValidate();
     case "fmt": return cmdFmt(a);

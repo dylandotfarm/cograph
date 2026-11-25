@@ -90,7 +90,6 @@ export function stateLabel(s: string): string {
 }
 
 function header(t: any): HTMLElement {
-  const canWork = state.me?.role !== "reviewer";
   const closed = t.state === "merged" || t.state === "archived";
   return h("div.thread-head", null,
     h("div.title", { title: "click to rename", onclick: () => {
@@ -103,13 +102,12 @@ function header(t: any): HTMLElement {
       t.target ? [" · ", h("span", null, t.target)] : null),
     h("div.btns", null,
       t.status === "running" ? h("button", { onclick: () => act(() => post(`/api/threads/${t.id}/interrupt`), "interrupted") }, "■ stop") : null,
-      !closed && canWork ? h("button", { title: "merge main into this branch", onclick: () => act(async () => { const r = await post(`/api/threads/${t.id}/sync`); toast(r.output || "up to date"); }) }, "⇣ sync main") : null,
-      !closed && canWork && t.state !== "approved" ? h("button.ok", { title: "you are done with this thread: its branch goes into the merge queue, and the queue merges it into main", onclick: () => { if (confirm(`Settle "${t.title}"? Its branch goes into the merge queue.`)) act(() => post(`/api/threads/${t.id}/settle`, {}), "settling: the branch is in the merge queue"); } }, "✓ settle") : null,
+      !closed ? h("button", { title: "merge main into this branch", onclick: () => act(async () => { const r = await post(`/api/threads/${t.id}/sync`); toast(r.output || "up to date"); }) }, "⇣ sync main") : null,
+      !closed && t.state !== "approved" ? h("button.ok", { title: "you are done with this thread: its branch goes into the merge queue, and the queue merges it into main", onclick: () => { if (confirm(`Settle "${t.title}"? Its branch goes into the merge queue.`)) act(() => post(`/api/threads/${t.id}/settle`, {}), "settling: the branch is in the merge queue"); } }, "✓ settle") : null,
     ));
 }
 
 function composer(t: any): HTMLElement {
-  if (state.me?.role === "reviewer") return h("div.composer.dim", null, "A reviewer draws and writes notes in the space; only an artist or an owner writes to the agent.");
   const closed = t.state === "merged" || t.state === "archived";
   const ta = h("textarea.input", { rows: 3, placeholder: closed
     ? `The thread is ${stateLabel(t.state)}. A message revives it: the agent goes on from where it stopped.`

@@ -34,7 +34,21 @@ export interface Config {
   agents: boolean;
 }
 
-export type Role = "owner" | "artist" | "reviewer";
+const NAME_RE = /^[A-Za-z0-9_.-]{1,32}$/;
+/** The names that the server writes as the author of its own rows. A client cannot take one. */
+const RESERVED = new Set(["agent", "reviewer", "cograph", "system"]);
+
+/** A name from a host name: its first label, with only the letters that a name may use. */
+export function cleanName(s: string): string {
+  return s.split(".")[0].replace(/[^A-Za-z0-9_-]/g, "-").replace(/^-+|-+$/g, "").slice(0, 32);
+}
+
+/** Each column that holds the name of a person as the author of a row. */
+const AUTHOR_COLUMNS: [string, string][] = [
+  ["items", "author"], ["notes", "author"], ["approvals", "author"], ["changes", "author"],
+  ["merges", "approved_by"], ["threads", "created_by"], ["space_items", "created_by"],
+  ["assets", "supplied_by"], ["renders", "requested_by"], ["projects", "created_by"],
+];
 
 /** A chip in the chat: a drawover, a card of the space, or a file. */
 export interface Chip {
@@ -52,7 +66,6 @@ export interface Actor {
   /** A person, or the agent of a thread. */
   kind: "person" | "agent";
   name: string;
-  role: Role;
   userId?: string;
   threadId?: string;
 }
@@ -106,41 +119,93 @@ export class App {
     this.store = new AssetStore(join(config.home, "store"));
   }
 
-  // ------------------------------------------------------------ users
+  // ------------------------------------------------------------ clients
 
-  /** Make a user. Returns the login token; the server keeps only its hash. */
-  addUser(name: string, role: Role): { id: string; token: string } {
-    if (!/^[A-Za-z0-9_.-]{1,32}$/.test(name)) throw new Error("a user name may use only letters, digits, '.', '-' and '_' (up to 32)");
-    if (this.db.get("SELECT id FROM users WHERE name = ?", name)) throw new Error(`the user "${name}" exists`);
+  /*
+   * A client is a machine that joined the fleet: a browser, a terminal or a
+   * render worker. Its host name identifies it. Each client has a name that a
+   * person can change; the rows of its work show the name. A client can have
+   * more than one login token, one for each browser or terminal on the host.
+   * There are no roles: each client of the fleet can do all the work.
+   */
+
+  /** The client for a host. A new host gets a new client, with the host name as its name. */
+  clientFor(host: string, name?: string): Row {
+    const h = cleanName(host) || "client";
+    const known = this.db.get("SELECT id, name, host, created FROM users WHERE host = ?", h);
+    if (known) return known;
+    let n = cleanName(name ?? "") || h;
+    for (let i = 2; RESERVED.has(n) || this.db.get("SELECT id FROM users WHERE name = ?", n); i++) n = `${(cleanName(name ?? "") || h).slice(0, 28)}-${i}`;
     const id = randomUUID();
-    const token = `cgu_${randomBytes(24).toString("hex")}`;
-    this.db.insert("users", { id, name, role, token_hash: sha256(token), created: now() });
-    return { id, token };
+    // The role column is from an older version. Each client is an owner.
+    this.db.insert("users", { id, name: n, role: "owner", host: h, token_hash: sha256(randomBytes(24).toString("hex")), created: now() });
+    this.hub.emit({ type: "clients" });
+    return this.db.get("SELECT id, name, host, created FROM users WHERE id = ?", id)!;
   }
 
-  /** Give a user a new token. The old token stops working. */
-  resetToken(name: string): string {
-    const u = this.db.get("SELECT id FROM users WHERE name = ?", name);
-    if (!u) throw new Error(`no user "${name}"`);
+  /** Make a login token for a client. The server keeps only its hash. */
+  login(userId: string): string {
     const token = `cgu_${randomBytes(24).toString("hex")}`;
-    this.db.update("users", u.id, { token_hash: sha256(token) });
+    this.db.insert("logins", { token_hash: sha256(token), user_id: userId, created: now() });
     return token;
   }
 
-  users(): Row[] {
-    return this.db.all("SELECT id, name, role, created FROM users ORDER BY created");
+  /** A host joins the fleet: its client, and a new login token for it. */
+  join(host: string, name?: string): { id: string; name: string; token: string } {
+    const c = this.clientFor(host, name);
+    return { id: c.id, name: c.name, token: this.login(c.id) };
   }
 
-  /** The actor for a bearer token: a user token or a thread token. */
+  /**
+   * Give a client a new name. The rows that show the old name as their author
+   * change too, so the past work shows the new name. Git commits keep the
+   * name that they had.
+   */
+  renameClient(id: string, name: string): Row {
+    const u = this.db.get("SELECT * FROM users WHERE id = ?", id);
+    if (!u) throw new HttpError(404, "no such client");
+    if (!NAME_RE.test(name)) throw new HttpError(400, "a name may use only letters, digits, '.', '-' and '_' (up to 32)");
+    if (RESERVED.has(name)) throw new HttpError(400, `the name "${name}" is for the server`);
+    if (name === u.name) return u;
+    if (this.db.get("SELECT id FROM users WHERE name = ?", name)) throw new HttpError(409, `the name "${name}" is in use`);
+    const old = u.name as string;
+    this.db.raw.exec("BEGIN");
+    try {
+      this.db.run("UPDATE users SET name = ? WHERE id = ?", name, id);
+      for (const [table, col] of AUTHOR_COLUMNS) this.db.run(`UPDATE ${table} SET ${col} = ? WHERE ${col} = ?`, name, old);
+      // An event row says what a person did, in words that start with the name.
+      for (const it of this.db.all("SELECT id, data FROM items WHERE kind = 'event' AND author = ?", name)) {
+        const d = JSON.parse(it.data);
+        if (typeof d.text === "string" && d.text.startsWith(`${old} `)) {
+          d.text = name + d.text.slice(old.length);
+          this.db.update("items", it.id, { data: JSON.stringify(d) });
+        }
+      }
+      this.db.raw.exec("COMMIT");
+    } catch (e) {
+      this.db.raw.exec("ROLLBACK");
+      throw e;
+    }
+    this.hub.emit({ type: "rename", from: old, to: name });
+    return this.db.get("SELECT id, name, host, created FROM users WHERE id = ?", id)!;
+  }
+
+  users(): Row[] {
+    return this.db.all("SELECT id, name, host, created FROM users ORDER BY created");
+  }
+
+  /** The actor for a bearer token: a login token of a client, or a thread token. */
   actorFor(token: string | null): Actor | null {
     if (!token) return null;
     if (token.startsWith("cgu_")) {
-      const u = this.db.get("SELECT * FROM users WHERE token_hash = ?", sha256(token));
-      return u ? { kind: "person", name: u.name, role: u.role, userId: u.id } : null;
+      const h = sha256(token);
+      const u = this.db.get("SELECT u.* FROM logins l JOIN users u ON u.id = l.user_id WHERE l.token_hash = ?", h)
+        ?? this.db.get("SELECT * FROM users WHERE token_hash = ?", h);
+      return u ? { kind: "person", name: u.name, userId: u.id } : null;
     }
     if (token.startsWith("cgt_")) {
       const t = this.db.get("SELECT id, title FROM threads WHERE token = ?", token);
-      return t ? { kind: "agent", name: `agent:${t.id.slice(0, 8)}`, role: "artist", threadId: t.id } : null;
+      return t ? { kind: "agent", name: `agent:${t.id.slice(0, 8)}`, threadId: t.id } : null;
     }
     return null;
   }

@@ -1,7 +1,7 @@
 /**
  * The server loop with agents off: a person and the `cograph` command stand in
  * for the agent. Project, thread, change record, render, notes, approval,
- * the merge queue, a conflict, roles and the asset store.
+ * the merge queue, a conflict, the fleet and the asset store.
  */
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
@@ -175,19 +175,87 @@ test("a range or a base that is a git option is refused", async () => {
   await assert.rejects(call("POST", `/api/notes/${encodeURIComponent("%")}/status`, { status: "resolved" }), (e: any) => e.status === 400);
 });
 
-test("roles: a reviewer writes notes but starts no threads", async () => {
-  const [p] = await call("GET", "/api/projects");
-  const { token } = s.app.addUser("rita", "reviewer");
-  await assert.rejects(call("POST", `/api/projects/${p.id}/threads`, { title: "x" }, token), (e: any) => e.status === 403);
-  const [r] = await call("GET", `/api/projects/${p.id}/renders`, undefined, token);
-  const n = await call("POST", `/api/projects/${p.id}/notes`, { renderId: r.id, frameIn: 1, text: "ok" }, token);
-  assert.equal(n.author, "rita");
+test("a machine joins with the join token; its host name names it, and the same host is the same client", async () => {
+  const fleet = await call("GET", "/api/fleet");
+  await assert.rejects(call("POST", "/api/join", { host: "rita-laptop" }, "not-the-token"), (e: any) => e.status === 401);
+  const a = await call("POST", "/api/join", { host: "rita-laptop.tail1234.ts.net" }, fleet.token);
+  assert.equal(a.name, "rita-laptop");
+  const b = await call("POST", "/api/join", { host: "rita-laptop" }, fleet.token);
+  assert.equal(b.id, a.id, "a second login from the host is the same client");
+  assert.notEqual(b.token, a.token);
+  assert.equal((await call("GET", "/api/me", undefined, a.token)).name, "rita-laptop");
+  assert.equal((await call("GET", "/api/me", undefined, b.token)).host, "rita-laptop");
+  // There are no roles: a client that joined does all the work.
+  const [p] = await call("GET", "/api/projects", undefined, a.token);
+  const t = await call("POST", `/api/projects/${p.id}/threads`, { title: "from rita" }, a.token);
+  assert.equal(t.created_by, "rita-laptop");
 });
 
-test("an owner archives a project and brings it back; an artist cannot", async () => {
+test("a new name shows on the past work of a client; a name in use or a name of the server is refused", async () => {
+  const { token } = await call("POST", "/api/join", { host: "mo-desk" }, (await call("GET", "/api/fleet")).token);
+  const [p] = await call("GET", "/api/projects", undefined, token);
+  const [r] = await call("GET", `/api/projects/${p.id}/renders`, undefined, token);
+  const n = await call("POST", `/api/projects/${p.id}/notes`, { renderId: r.id, frameIn: 1, text: "nice" }, token);
+  assert.equal(n.author, "mo-desk");
+  const t = await call("POST", `/api/projects/${p.id}/threads`, { title: "mo" }, token);
+  await call("POST", "/api/me/name", { name: "mo" }, token);
+  assert.equal((await call("GET", "/api/me", undefined, token)).name, "mo");
+  const notes = await call("GET", `/api/projects/${p.id}/notes?render=${r.id}`, undefined, token);
+  assert.ok(notes.some((x: any) => x.id === n.id && x.author === "mo"), "the note shows the new name");
+  assert.ok(!notes.some((x: any) => x.author === "mo-desk"));
+  const items = await call("GET", `/api/threads/${t.id}/items`, undefined, token);
+  assert.equal(items[0].author, "mo");
+  assert.match(items[0].data.text, /^mo started the thread/);
+  await assert.rejects(call("POST", "/api/me/name", { name: "rita-laptop" }, token), (e: any) => e.status === 409);
+  await assert.rejects(call("POST", "/api/me/name", { name: "reviewer" }, token), (e: any) => e.status === 400);
+  await assert.rejects(call("POST", "/api/me/name", { name: "no spaces" }, token), (e: any) => e.status === 400);
+});
+
+test("a new join token stops new joins with the old one; the clients that joined keep their logins", async () => {
+  const old = (await call("GET", "/api/fleet")).token;
+  const { token } = await call("POST", "/api/join", { host: "pat-box" }, old);
+  await assert.rejects(call("POST", "/api/fleet/token", { token: "short" }), (e: any) => e.status === 400);
+  await assert.rejects(call("POST", "/api/fleet/token", { token: "cgu_aaaaaaaaaaaa" }), (e: any) => e.status === 400);
+  const f = await call("POST", "/api/fleet/token", { token: "studio-fleet-2026" });
+  assert.equal(f.token, "studio-fleet-2026");
+  assert.equal(f.commands.worker, `cograph worker --server ${f.url} --token studio-fleet-2026`);
+  await assert.rejects(call("POST", "/api/join", { host: "new-box" }, old), (e: any) => e.status === 401);
+  assert.equal((await call("POST", "/api/join", { host: "new-box" }, "studio-fleet-2026")).name, "new-box");
+  assert.equal((await call("GET", "/api/me", undefined, token)).name, "pat-box");
+  const r = await call("POST", "/api/fleet/token", {});
+  assert.match(r.token, /^cgf_[0-9a-f]{32}$/);
+});
+
+test("the serve mode changes the addresses that the server listens on, while it runs", async () => {
+  assert.equal((await call("GET", "/api/fleet")).mode, "localhost");
+  const lan = await call("POST", "/api/fleet/mode", { mode: "lan" });
+  assert.equal(lan.mode, "lan");
+  assert.deepEqual(lan.listening, ["0.0.0.0"]);
+  // The agents and the command line of the machine still reach the server on 127.0.0.1.
+  assert.equal((await call("GET", "/api/fleet")).mode, "lan");
+  const back = await call("POST", "/api/fleet/mode", { mode: "localhost" });
+  assert.deepEqual(back.listening, ["127.0.0.1"]);
+  assert.equal(back.url, `http://127.0.0.1:${port}`);
+  await assert.rejects(call("POST", "/api/fleet/mode", { mode: "everywhere" }), (e: any) => e.status === 400);
+  // The fleet chat needs agents.
+  await assert.rejects(call("POST", "/api/fleet/chat", { text: "serve on tailscale" }), (e: any) => e.status === 503);
+});
+
+test("cograph join saves the login of a terminal client", async () => {
+  const token = (await call("GET", "/api/fleet")).token;
+  const cliHome = mkdtempSync(join(tmpdir(), "cograph-cli-"));
+  const out = await new Promise<string>((resolve, reject) => execFile(process.execPath, ["--import", import.meta.resolve("tsx"), join(process.cwd(), "src/cli/index.ts"), "join", "--server", base, "--token", token], {
+    encoding: "utf8", env: { ...process.env, COGRAPH_HOME: cliHome, COGRAPH_URL: "", COGRAPH_TOKEN: "" },
+  }, (err, stdout, stderr) => (err ? reject(new Error(stderr + stdout)) : resolve(stdout))));
+  assert.match(out, /^joined /);
+  const saved = JSON.parse(readFileSync(join(cliHome, "client.json"), "utf8"));
+  assert.equal(saved.url, base);
+  assert.match(saved.token, /^cgu_/);
+  assert.equal((await call("GET", "/api/me", undefined, saved.token)).kind, "person");
+});
+
+test("a project is archived and brought back", async () => {
   const [p] = await call("GET", "/api/projects");
-  const { token } = s.app.addUser("art", "artist");
-  await assert.rejects(call("POST", `/api/projects/${p.id}/archive`, { archived: true }, token), (e: any) => e.status === 403);
   await call("POST", `/api/projects/${p.id}/archive`, { archived: true });
   assert.equal((await call("GET", "/api/projects")).find((x: any) => x.id === p.id).archived, 1);
   await call("POST", `/api/projects/${p.id}/archive`, { archived: false });
@@ -334,7 +402,7 @@ test("a file that went with a chat message is a card that is already sent", asyn
   const [p] = await call("GET", "/api/projects");
   const t = await call("POST", `/api/projects/${p.id}/threads`, { title: "chat file", kind: "general" });
   const { hash } = s.app.store.putBytes(new TextEncoder().encode("a reference"));
-  const card = s.space.addFile(t.id, hash, "notes.txt", { kind: "person", name: "dylan", role: "owner" }, { sent: true });
+  const card = s.space.addFile(t.id, hash, "notes.txt", { kind: "person", name: "dylan" }, { sent: true });
   assert.equal(card.sent, true);
   const items = await call("GET", `/api/threads/${t.id}/space`);
   assert.equal(items.find((i: any) => i.id === card.id).sent, true, "it does not count as feedback that is not sent");
@@ -417,7 +485,7 @@ test("a settled thread keeps its history and comes back with its worktree", asyn
   assert.equal(existsSync(t.worktree), false);
   const before = await call("GET", `/api/threads/${t.id}/items`);
   assert.ok(before.length >= 2, "the history stays");
-  const back = await s.app.reviveThread(t.id, { kind: "person", name: "dylan", role: "owner" });
+  const back = await s.app.reviveThread(t.id, { kind: "person", name: "dylan" });
   assert.equal(back.state, "active");
   assert.ok(existsSync(join(t.worktree, "shots/logo/layers/word.json")), "the worktree is back on the branch");
   const after = await call("GET", `/api/threads/${t.id}/items`);

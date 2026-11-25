@@ -6,7 +6,7 @@ This document says what the MVP does, and where it differs from [DESIGN.md](DESI
 
 | Part of the design | In the MVP |
 | --- | --- |
-| `cograph serve` with projects, threads, users and roles | Yes. SQLite in WAL mode through `node:sqlite`. Local accounts with a login token. Roles: owner, artist, reviewer. |
+| `cograph serve` with projects, threads and clients | Yes. SQLite in WAL mode through `node:sqlite`. A machine joins the fleet with the join token, and the server gives it a login token. The host name of the machine identifies it. There are no roles. |
 | A thread is one agent on one branch in one worktree | Yes. Claude Agent SDK sessions. Each message shows its writer, and the messages of all writers go into one queue for each thread. A session closes after ten idle minutes and resumes on the next message. |
 | Skills for agents | Each new project has `.claude/skills/`: `cograph` (the loop), `cograph-format`, `boards`, `sound-design`, `frame-check`, `nle-interchange`. |
 | The project format (section 5) | Yes: one file for each entity, canonical JSON (`cograph fmt`), validation (`cograph validate`), time in frames at a rational rate. Shots, layers, sound cues, sequences, the edit, boards and the asset manifest. |
@@ -30,7 +30,7 @@ This document says what the MVP does, and where it differs from [DESIGN.md](DESI
 - **The client is a browser page, not an egui app.** The design selects egui on wgpu (section 6). The MVP serves a web client with the look of a terminal UI, because it is the fastest way to a client that a person can use now. It answers the frame-accuracy reasons of section 6 in this way: the player shows the JPEG proxy frame for each frame number, never a `<video>` seek, and the sound clock of Web Audio drives the picture. The egui client stays the plan after the MVP.
 - **Renders come from cograph's own renderer.** There is no After Effects, Blender or other tool in the MVP. The renderer draws the cograph format on a 2D canvas (Skia through `@napi-rs/canvas` on the server, the HTML canvas in the browser). The same code draws the render, the live preview and the board.
 - **One server process renders.** The server renders on its own machine by default. A remote worker can join, but there is no license pool and no tool probe.
-- **No project members.** Roles are for the whole server: each person can read, review and approve each project. The design gives each project its own members.
+- **No project members and no roles.** Each client of the fleet can do all the work in each project. The design gives each project its own members.
 - **No layer of overrides for each author** (section 5) and **no git merge driver.** Canonical JSON keeps diffs small; conflicts go to a merge thread.
 - **Agents run with permission checks off** (`bypassPermissions`), inside their own worktree. Run the server only for people that you trust.
 - **ORI.** The notes export uses OTIO markers with the drawing in the metadata. It is not the ORI annotation schema.

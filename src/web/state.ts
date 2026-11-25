@@ -6,12 +6,14 @@ import { get, getToken } from "./api.js";
 export interface Me {
   kind: "person";
   name: string;
-  role: "owner" | "artist" | "reviewer";
+  userId: string;
+  /** The host name that identifies this client in the fleet. */
+  host: string | null;
   server: { agents: boolean; autoReview: boolean; version: string; host: string };
 }
 
 /** What the right column shows: the space of the open thread, or a view of the project. */
-export type Pane = "space" | "main" | "changes" | "assets" | "merge" | "team" | "export";
+export type Pane = "space" | "main" | "changes" | "assets" | "merge" | "fleet" | "export";
 
 export interface State {
   me: Me | null;
@@ -99,7 +101,7 @@ export function currentProject(): any | null {
   return state.projects.find((p) => p.id === state.projectId) ?? null;
 }
 
-const PANES: Pane[] = ["space", "main", "changes", "assets", "merge", "team", "export"];
+const PANES: Pane[] = ["space", "main", "changes", "assets", "merge", "fleet", "export"];
 
 /** The address in the location bar: #/<project>/<thread>/<pane>. */
 export function writeHash() {

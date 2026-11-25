@@ -1,6 +1,6 @@
 /**
  * The smaller tabs: the changes of a thread, the asset store, the merge queue,
- * exports, and the team.
+ * and exports.
  */
 import { h, clear, act, toast, box, ago } from "./dom.js";
 import { get, post, mediaUrl } from "./api.js";
@@ -78,16 +78,16 @@ export function mountAssets(el: HTMLElement): () => void {
       box(`project asset store · ${assets.length} files · ${size(total)}`, [
         h("p.dim", null, "The store keeps one copy of each binary file by its SHA-256. Git holds only assets.json. cograph never removes a file by itself."),
         h("div.btns", null,
-          state.me?.role !== "reviewer" ? h("button", { onclick: () => fileInput.click() }, t ? `+ upload and give to "${t.title}"` : "+ upload to the store") : null, fileInput,
-          state.me?.role === "owner" ? h("button.danger", { disabled: chosen.size === 0, onclick: () => {
+          h("button", { onclick: () => fileInput.click() }, t ? `+ upload and give to "${t.title}"` : "+ upload to the store"), fileInput,
+          h("button.danger", { disabled: chosen.size === 0, onclick: () => {
             if (!confirm(`Remove ${chosen.size} unused files from the store? This cannot be undone.`)) return;
             act(async () => { const r = await post(`/api/projects/${state.projectId}/cleanup`, { hashes: [...chosen] }); toast(`removed ${r.removed.length} files`); chosen.clear(); load(); });
-          } }, `cleanup: remove ${chosen.size} selected`) : null,
+          } }, `cleanup: remove ${chosen.size} selected`),
           unused.length ? h("span.dim", null, ` ${unused.length} files (${size(unused.reduce((n: number, a: any) => n + a.size, 0))}) are not used on main or on a live branch`) : null),
         assets.length ? h("table.log", null,
           h("tr", null, h("th", null, ""), h("th", null, "name"), h("th", null, "size"), h("th", null, "hash"), h("th", null, "used by"), h("th", null, "from")),
           assets.map((a: any) => h(`tr${a.branches.length ? "" : ".unused"}`, null,
-            h("td", null, a.branches.length === 0 && state.me?.role === "owner" ? h("input", { type: "checkbox", checked: chosen.has(a.hash), onchange: (e: Event) => { (e.target as HTMLInputElement).checked ? chosen.add(a.hash) : chosen.delete(a.hash); load(); } }) : null),
+            h("td", null, a.branches.length === 0 ? h("input", { type: "checkbox", checked: chosen.has(a.hash), onchange: (e: Event) => { (e.target as HTMLInputElement).checked ? chosen.add(a.hash) : chosen.delete(a.hash); load(); } }) : null),
             h("td", null, /\.(png|jpe?g|webp|gif|svg)$/i.test(a.name) ? h("img.thumb", { src: mediaUrl(`/api/assets/${encodeURIComponent(a.hash)}`) }) : null, " ", h("a", { href: mediaUrl(`/api/assets/${encodeURIComponent(a.hash)}`), target: "_blank" }, a.name)),
             h("td.dim", null, size(a.size)),
             h("td.dim.mono", null, a.hash.slice(7, 19)),
@@ -147,37 +147,5 @@ export function mountExport(el: HTMLElement): () => void {
       h("p.dim", null, "Review notes export from the review tab, as OTIO markers with the drawings in the metadata."),
     ])));
   })().catch((e) => toast(e.message, "error"));
-  return () => { disposed = true; };
-}
-
-// ------------------------------------------------------------ the team
-
-export function mountTeam(el: HTMLElement): () => void {
-  let disposed = false;
-  const load = async () => {
-    const users = await get("/api/users");
-    const workers = await get("/api/workers").catch(() => []);
-    if (disposed) return;
-    const name = h("input.input", { placeholder: "name" }) as HTMLInputElement;
-    const role = h("select.input", null, ["artist", "reviewer", "owner"].map((r) => h("option", { value: r }, r))) as HTMLSelectElement;
-    const out = h("div");
-    clear(el, h("div.scroll", null,
-      box("team", [
-        h("table.log", null, h("tr", null, h("th", null, "name"), h("th", null, "role"), h("th", null, "since")),
-          users.map((u: any) => h("tr", null, h("td", null, u.name), h("td", null, u.role), h("td.dim", null, u.created.slice(0, 10))))),
-        h("p.dim", null, "An owner manages members, skills, workers and cleanup. An artist starts threads, talks to agents, uploads files and writes notes. A reviewer writes notes and approves."),
-        state.me?.role === "owner" ? h("div.form.inline", null, name, role, h("button.primary", { onclick: () => act(async () => {
-          const r = await post("/api/users", { name: name.value.trim(), role: role.value });
-          clear(out, h("div.token", null, `Login link for ${name.value} (shown once): `, h("code", null, `${location.origin}/?token=${r.token}`)));
-          load();
-        }) }, "+ add member")) : null,
-        out,
-      ]),
-      box("render workers", [
-        h("p.dim", null, "The server renders on its own machine. Another machine joins with: cograph worker --server <url> --token <owner token>"),
-        workers.length ? h("table.log", null, workers.map((w: any) => h("tr", null, h("td", null, w.name), h("td.dim", null, JSON.stringify(w.info)), h("td.dim", null, ago(w.last_seen))))) : h("div.dim", null, "no remote workers yet"),
-      ])));
-  };
-  load().catch((e) => toast(e.message, "error"));
   return () => { disposed = true; };
 }

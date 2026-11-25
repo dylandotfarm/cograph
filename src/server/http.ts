@@ -6,6 +6,7 @@ import { createReadStream, existsSync, mkdirSync, readFileSync, readdirSync, rmS
 import { basename, extname, join, normalize, relative, resolve, sep } from "node:path";
 import { spawn } from "node:child_process";
 import { tmpdir, hostname } from "node:os";
+import { reverse } from "node:dns/promises";
 import { randomUUID } from "node:crypto";
 import { WebSocketServer, type WebSocket } from "ws";
 import type { App, Actor, ThreadKind, Display } from "./app.js";
@@ -16,6 +17,8 @@ import type { Review } from "./review.js";
 import type { Merges } from "./merge.js";
 import { type Space, ITEM_KINDS, publicItem } from "./space.js";
 import { UNTITLED, nameThread } from "./title.js";
+import { type Fleet, type Listener, SERVE_MODES, type ServeMode } from "./fleet.js";
+import type { FleetChat } from "./fleetchat.js";
 import { describe as describeDrawover, crop as cropDrawover } from "./drawover.js";
 import { recordChange, changesForRange, listChanges } from "./changes.js";
 import { git, gitOk, safeRef } from "./git.js";
@@ -151,10 +154,6 @@ function inside(root: string, rel: string): string {
   return p;
 }
 
-function need(actor: Actor, ...roles: Actor["role"][]) {
-  if (!roles.includes(actor.role)) throw new HttpError(403, `this needs the role ${roles.join(" or ")}`);
-}
-
 function person(actor: Actor) {
   if (actor.kind !== "person") throw new HttpError(403, "only a person can do this");
 }
@@ -174,10 +173,12 @@ export interface Services {
   review: Review;
   merges: Merges;
   space: Space;
+  fleet: Fleet;
+  fleetChat: FleetChat;
 }
 
-export function startHttp(s: Services): Promise<Server> {
-  const { app, renders, review, merges, space } = s;
+export async function startHttp(s: Services, hosts: string[]): Promise<Listener> {
+  const { app, renders, review, merges, space, fleet, fleetChat } = s;
   const routes: { method: string; re: RegExp; h: Handler; open?: boolean }[] = [];
   const route = (method: string, path: string, h: Handler, open = false) => {
     const re = new RegExp("^" + path.replace(/:[a-z]+/g, "([^/]+)") + "$");
@@ -185,16 +186,48 @@ export function startHttp(s: Services): Promise<Server> {
   };
   const webRoot = join(PKG_ROOT, "dist", "web");
 
-  // ------------------------------------------------------------ users
+  // ------------------------------------------------------------ clients and the fleet
 
-  route("GET", "/api/me", (c) => ({ ...c.actor, server: { agents: app.config.agents, autoReview: app.config.autoReview, version: "0.1.0", host: hostname() } }));
-  route("GET", "/api/users", (c) => { person(c.actor); return app.users(); });
-  route("POST", "/api/users", async (c) => {
-    need(c.actor, "owner"); person(c.actor);
-    const b = await json(c);
-    if (!["owner", "artist", "reviewer"].includes(b.role)) throw new HttpError(400, "role must be owner, artist or reviewer");
-    return app.addUser(String(b.name ?? ""), b.role);
+  route("GET", "/api/me", (c) => {
+    const u = c.actor.userId ? app.db.get("SELECT host FROM users WHERE id = ?", c.actor.userId) : null;
+    return { ...c.actor, host: u?.host ?? null, server: { agents: app.config.agents, autoReview: app.config.autoReview, version: "0.1.0", host: hostname() } };
   });
+  route("POST", "/api/me/name", async (c) => {
+    person(c.actor);
+    const b = await json(c);
+    return app.renameClient(c.actor.userId!, String(b.name ?? "").trim());
+  });
+  route("GET", "/api/users", (c) => { person(c.actor); return app.users(); });
+  // A machine joins with the join token of the fleet and gets a login token of its own.
+  route("POST", "/api/join", async (c) => {
+    if (!fleet.isToken(bearer(c.req, c.url))) throw new HttpError(401, "that is not the join token of this fleet");
+    const b = await json(c);
+    const host = typeof b.host === "string" && b.host.trim() ? b.host.trim() : await hostOf(c.req);
+    return app.join(host);
+  }, true);
+  route("GET", "/api/fleet", async (c) => { person(c.actor); return fleet.info(); });
+  route("POST", "/api/fleet/token", async (c) => {
+    person(c.actor);
+    const b = await json(c);
+    fleet.setToken(typeof b.token === "string" ? b.token : null);
+    return fleet.info();
+  });
+  route("POST", "/api/fleet/mode", async (c) => {
+    person(c.actor);
+    const b = await json(c);
+    if (!SERVE_MODES.includes(b.mode)) throw new HttpError(400, `the mode must be ${SERVE_MODES.join(", ")}`);
+    return fleet.setMode(b.mode as ServeMode);
+  });
+  route("GET", "/api/fleet/chat", (c) => { person(c.actor); return { messages: fleetChat.messages(), busy: fleetChat.busy }; });
+  route("POST", "/api/fleet/chat", async (c) => {
+    person(c.actor);
+    const b = await json(c);
+    const text = String(b.text ?? "").trim();
+    if (!text) throw new HttpError(400, "write a message");
+    fleetChat.send(text, c.actor);
+    return { ok: true };
+  });
+  route("POST", "/api/fleet/chat/interrupt", async (c) => { person(c.actor); await fleetChat.interrupt(); return { ok: true }; });
 
   // ------------------------------------------------------------ projects
 
@@ -203,18 +236,18 @@ export function startHttp(s: Services): Promise<Server> {
     return app.projects();
   });
   route("POST", "/api/projects", async (c) => {
-    person(c.actor); need(c.actor, "owner", "artist");
+    person(c.actor);
     const b = await json(c);
     if (!b.name || typeof b.name !== "string") throw new HttpError(400, "a project needs a name");
     return app.createProject(b.name.slice(0, 80), b.template === "demo" ? "demo" : "empty", c.actor);
   });
   route("POST", "/api/projects/:p/archive", async (c) => {
-    person(c.actor); need(c.actor, "owner");
+    person(c.actor);
     const b = await json(c);
     app.archiveProject(c.params[0], b.archived !== false);
     return { ok: true };
   });
-  route("DELETE", "/api/projects/:p", async (c) => { person(c.actor); need(c.actor, "owner"); await app.deleteProject(c.params[0]); return { ok: true }; });
+  route("DELETE", "/api/projects/:p", async (c) => { person(c.actor); await app.deleteProject(c.params[0]); return { ok: true }; });
   route("GET", "/api/projects/:p", (c) => {
     const p = app.project(c.params[0]);
     inProject(app, c.actor, p.id);
@@ -256,7 +289,6 @@ export function startHttp(s: Services): Promise<Server> {
   route("POST", "/api/projects/:p/assets", async (c) => {
     const pid = c.params[0];
     inProject(app, c.actor, pid);
-    if (c.actor.role === "reviewer") throw new HttpError(403, "a reviewer cannot supply assets");
     const name = basename(c.url.searchParams.get("name") ?? "asset");
     const tmp = await receiveFile(c);
     try {
@@ -273,7 +305,7 @@ export function startHttp(s: Services): Promise<Server> {
     return assetExplorer(app, pid);
   });
   route("POST", "/api/projects/:p/cleanup", async (c) => {
-    person(c.actor); need(c.actor, "owner");
+    person(c.actor);
     const pid = c.params[0];
     const b = await json(c);
     const explorer = await assetExplorer(app, pid);
@@ -301,7 +333,7 @@ export function startHttp(s: Services): Promise<Server> {
 
   route("GET", "/api/projects/:p/threads", (c) => { inProject(app, c.actor, c.params[0]); return app.threads(c.params[0]).map(publicThread); });
   route("POST", "/api/projects/:p/threads", async (c) => {
-    person(c.actor); need(c.actor, "owner", "artist");
+    person(c.actor);
     const b = await json(c);
     const kind: ThreadKind = THREAD_KINDS.includes(b.kind) ? b.kind : "general";
     // A thread may start empty; the first message names it.
@@ -324,7 +356,7 @@ export function startHttp(s: Services): Promise<Server> {
     return app.items(t.id, Number(c.url.searchParams.get("after") ?? 0));
   });
   route("POST", "/api/threads/:t/messages", async (c) => {
-    person(c.actor); need(c.actor, "owner", "artist");
+    person(c.actor);
     let t = app.thread(c.params[0]);
     inProject(app, c.actor, t.project_id);
     const b = await json(c);
@@ -392,10 +424,10 @@ export function startHttp(s: Services): Promise<Server> {
     return { ok: true };
   });
   route("POST", "/api/threads/:t/interrupt", async (c) => { person(c.actor); await s.agents?.interrupt(c.params[0]); return { ok: true }; });
-  route("POST", "/api/threads/:t/archive", async (c) => { person(c.actor); need(c.actor, "owner", "artist"); await app.archiveThread(c.params[0]); return { ok: true }; });
+  route("POST", "/api/threads/:t/archive", async (c) => { person(c.actor); await app.archiveThread(c.params[0]); return { ok: true }; });
   route("POST", "/api/threads/:t/settle", async (c) => {
     // Settle a thread: the person is done with it, and its branch goes into the merge queue.
-    person(c.actor); need(c.actor, "owner", "artist");
+    person(c.actor);
     const t = app.thread(c.params[0]);
     inProject(app, c.actor, t.project_id);
     if (t.state === "merged" || t.state === "archived") throw new HttpError(409, `the thread is ${t.state === "merged" ? "settled" : "archived"}`);
@@ -434,7 +466,7 @@ export function startHttp(s: Services): Promise<Server> {
   });
   route("POST", "/api/threads/:t/give-asset", async (c) => {
     // A person gives a file of the store to a thread: it goes into the thread file store, and the agent hears about it.
-    person(c.actor); need(c.actor, "owner", "artist");
+    person(c.actor);
     const t = app.thread(c.params[0]);
     const b = await json(c);
     const hash = String(b.hash ?? "");
@@ -544,7 +576,6 @@ export function startHttp(s: Services): Promise<Server> {
   route("POST", "/api/projects/:p/renders", async (c) => {
     const pid = c.params[0];
     inProject(app, c.actor, pid);
-    if (c.actor.role === "reviewer") throw new HttpError(403, "a reviewer cannot ask for renders");
     const b = await json(c);
     const threadId = c.actor.kind === "agent" ? c.actor.threadId! : (b.thread ?? null);
     return publicRender(await renders.request(pid, threadId, String(b.target ?? ""), !!b.draft, c.actor));
@@ -610,7 +641,7 @@ export function startHttp(s: Services): Promise<Server> {
   });
   route("POST", "/api/renders/:r/approve", async (c) => { person(c.actor); const b = await json(c); return review.approveRender(c.params[0], c.actor, b.body); });
   route("POST", "/api/renders/:r/send-notes", async (c) => {
-    person(c.actor); need(c.actor, "owner", "artist", "reviewer");
+    person(c.actor);
     const r = renderRow(app, c.params[0]);
     return { sent: await review.sendNotes(r.project_id, { renderId: r.id }, c.actor) };
   });
@@ -694,7 +725,7 @@ export function startHttp(s: Services): Promise<Server> {
   });
   route("POST", "/api/projects/:p/boards/:b/shots", async (c) => {
     // Start one shot thread for each frame of an approved board.
-    person(c.actor); need(c.actor, "owner", "artist");
+    person(c.actor);
     const pid = c.params[0], boardId = decodeURIComponent(c.params[1]);
     const body = await json(c);
     if (!review.boardApproved(pid, boardId)) throw new HttpError(409, "approve the board first");
@@ -789,7 +820,7 @@ export function startHttp(s: Services): Promise<Server> {
   // ------------------------------------------------------------ remote workers
 
   route("POST", "/api/worker/claim", async (c) => {
-    person(c.actor); need(c.actor, "owner");
+    person(c.actor);
     const b = await json(c);
     const name = `worker:${String(b.name ?? "remote").slice(0, 40)}`;
     app.db.run("INSERT INTO workers (id, name, info, last_seen) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET info = excluded.info, last_seen = excluded.last_seen", name, name, JSON.stringify(b.info ?? {}), now());
@@ -800,7 +831,7 @@ export function startHttp(s: Services): Promise<Server> {
     return { job: { ...publicRender(r), compareTo: r.draft ? null : renders.compareFor(r), sourceUrl: `/api/worker/source/${r.id}`, repoHasWorktree: !!t, project: p.id } };
   });
   route("GET", "/api/worker/source/:r", async (c) => {
-    person(c.actor); need(c.actor, "owner");
+    person(c.actor);
     const r = renderRow(app, c.params[0]);
     const p = app.project(r.project_id);
     const t = r.thread_id ? app.db.get("SELECT * FROM threads WHERE id = ?", r.thread_id) : null;
@@ -818,7 +849,7 @@ export function startHttp(s: Services): Promise<Server> {
     await new Promise((r_) => c.res.on("close", r_));
   });
   route("POST", "/api/worker/progress/:r", async (c) => {
-    person(c.actor); need(c.actor, "owner");
+    person(c.actor);
     const b = await json(c);
     const r = renderRow(app, c.params[0]);
     if (r.status !== "rendering") return { cancel: true };
@@ -827,7 +858,7 @@ export function startHttp(s: Services): Promise<Server> {
   });
   route("PUT", "/api/worker/result/:r", async (c) => {
     // The worker sends the review package as a tar stream.
-    person(c.actor); need(c.actor, "owner");
+    person(c.actor);
     const r = renderRow(app, c.params[0]);
     const dir = renderDir(app, r.id);
     rmSync(dir, { recursive: true, force: true });
@@ -843,7 +874,7 @@ export function startHttp(s: Services): Promise<Server> {
     return { ok: true };
   });
   route("POST", "/api/worker/fail/:r", async (c) => {
-    person(c.actor); need(c.actor, "owner");
+    person(c.actor);
     const b = await json(c);
     renders.completeRemote(c.params[0], { error: String(b.error ?? "the worker failed") });
     return { ok: true };
@@ -865,7 +896,7 @@ export function startHttp(s: Services): Promise<Server> {
     walk(dir);
   }
 
-  const server = createServer(async (req, res) => {
+  const handler = async (req: IncomingMessage, res: ServerResponse) => {
     const url = new URL(req.url ?? "/", "http://localhost");
     try {
       if (!url.pathname.startsWith("/api/")) {
@@ -897,10 +928,10 @@ export function startHttp(s: Services): Promise<Server> {
       if (status === 500) console.error(e);
       send(res, status, { error: String(e?.message ?? e) });
     }
-  });
+  };
 
   const wss = new WebSocketServer({ noServer: true });
-  server.on("upgrade", (req, socket, head) => {
+  const onUpgrade = (req: IncomingMessage, socket: import("node:stream").Duplex, head: Buffer) => {
     const url = new URL(req.url ?? "/", "http://localhost");
     if (url.pathname !== "/ws") { socket.destroy(); return; }
     const actor = app.actorFor(bearer(req, url));
@@ -911,12 +942,51 @@ export function startHttp(s: Services): Promise<Server> {
       ws.on("close", () => { off(); clearInterval(ping); });
       ws.send(JSON.stringify({ type: "hello", actor }));
     });
-  });
+  };
 
-  return new Promise((resolve_, reject) => {
+  // One HTTP server for each address. The set of addresses changes when a person changes how the fleet is served.
+  const servers = new Map<string, Server>();
+  const open = (host: string) => new Promise<void>((resolve_, reject) => {
+    const server = createServer(handler);
+    server.on("upgrade", onUpgrade);
     server.once("error", reject);
-    server.listen(app.config.port, app.config.host, () => resolve_(server));
+    server.listen(app.config.port, host, () => { server.off("error", reject); servers.set(host, server); resolve_(); });
   });
+  const shut = (host: string) => {
+    const server = servers.get(host);
+    servers.delete(host);
+    if (!server) return Promise.resolve();
+    // The request that asked for the change is still open on this server. It finishes; the server stops taking new ones.
+    return new Promise<void>((r) => { server.close(() => r()); server.closeIdleConnections(); setTimeout(r, 500); });
+  };
+  const listener: Listener = {
+    get hosts() { return [...servers.keys()]; },
+    async listen(next: string[]) {
+      const before = [...servers.keys()];
+      for (const h of before) if (!next.includes(h)) await shut(h);
+      try {
+        for (const h of next) if (!servers.has(h)) await open(h);
+      } catch (e: any) {
+        for (const h of [...servers.keys()]) if (!before.includes(h)) await shut(h);
+        for (const h of before) if (!servers.has(h)) await open(h).catch(() => {});
+        throw new HttpError(500, `cannot listen on ${next.join(", ")}: ${e?.message ?? e}`);
+      }
+    },
+    close() {
+      for (const server of servers.values()) { server.close(); server.closeAllConnections(); }
+      servers.clear();
+    },
+  };
+  await listener.listen(hosts);
+  return listener;
+}
+
+/** The host name of the machine that sent a request: its reverse DNS name, or a name from its address. */
+async function hostOf(req: IncomingMessage): Promise<string> {
+  const ip = String(req.socket.remoteAddress ?? "").replace(/^::ffff:/, "");
+  if (ip === "127.0.0.1" || ip === "::1") return hostname();
+  const names = await Promise.race([reverse(ip).catch(() => [] as string[]), new Promise<string[]>((r) => setTimeout(() => r([]), 2000))]);
+  return names[0] ?? `client-${ip.replace(/[.:]/g, "-")}`;
 }
 
 function bearer(req: IncomingMessage, url: URL): string | null {
