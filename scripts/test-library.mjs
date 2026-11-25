@@ -1,7 +1,7 @@
 // Run the tests of each skill of the library.
 //
 // A skill with requirements.txt is Python: the runner makes a venv in
-// library/<skill>/.venv, installs the requirements, and runs
+// library/<skill>/.venv (with uv when the machine has it), installs the requirements, and runs
 // `python -m unittest discover -s tests`. A skill with package.json is Node:
 // the runner runs `npm install` and `node --test tests/`. A skill can have
 // both. A test that needs an app that the machine does not have (Nuke,
@@ -20,11 +20,23 @@ function run(cmd, args, cwd) {
   return r.status === 0;
 }
 
+function has(cmd) {
+  return spawnSync(cmd, ["--version"], { stdio: "ignore" }).status === 0;
+}
+
+// Use uv when the machine has it: it is fast, and it does not need the
+// python3-venv package of Debian and Ubuntu.
 function python(dir) {
   const venv = join(dir, ".venv");
   const py = join(venv, "bin", "python");
-  if (!existsSync(py) && !run("python3", ["-m", "venv", venv], ".")) return false;
-  if (!run(py, ["-m", "pip", "install", "--quiet", "--disable-pip-version-check", "-r", join(dir, "requirements.txt")], ".")) return false;
+  const req = join(dir, "requirements.txt");
+  if (has("uv")) {
+    if (!existsSync(py) && !run("uv", ["venv", "--quiet", venv], ".")) return false;
+    if (!run("uv", ["pip", "install", "--quiet", "--python", py, "-r", req], ".")) return false;
+  } else {
+    if (!existsSync(py) && !run("python3", ["-m", "venv", venv], ".")) return false;
+    if (!run(py, ["-m", "pip", "install", "--quiet", "--disable-pip-version-check", "-r", req], ".")) return false;
+  }
   return run(join(".venv", "bin", "python"), ["-m", "unittest", "discover", "-s", "tests", "-t", "."], dir);
 }
 
