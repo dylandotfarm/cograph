@@ -238,6 +238,8 @@ pre.diff { background: #0e0c12; padding: 6px; font-size: 12px; max-height: 60vh;
 .side-actions { margin-bottom: 8px; }
 
 /* ---- preview ---- */
+.main-render { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.main-render > .review { flex: 1; }
 .preview-alerts { position: absolute; left: 10px; bottom: 10px; right: 10px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; pointer-events: none; }
 .preview-alerts > * { pointer-events: auto; }
 .alerts-btn { background: var(--bg); color: var(--warning); border: 1px solid var(--warning); font-size: 20px; line-height: 1; padding: 6px 8px; cursor: pointer; display: flex; align-items: center; gap: 4px; }

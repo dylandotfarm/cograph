@@ -12,7 +12,7 @@ import { state, connect, refreshProjects, refreshThreads, threadsByProject, onEv
 import { renderSidebar, openProject } from "./sidebar.js";
 import { renderThread, resetThreadView } from "./thread.js";
 import { mountSpace } from "./space.js";
-import { mountPreview } from "./preview.js";
+import { mountMain } from "./mainview.js";
 import { mountChanges, mountAssets, mountMerge, mountArtifacts } from "./panels.js";
 import { mountFleet } from "./fleet.js";
 
@@ -115,7 +115,7 @@ function renderPane() {
     return;
   }
   if (state.pane === "space" && !state.threadId) state.pane = "main";
-  const m = { space: mountSpace, main: (el: HTMLElement) => mountPreview(el), changes: mountChanges, assets: mountAssets, merge: mountMerge, fleet: mountFleet, artifacts: mountArtifacts }[state.pane];
+  const m = { space: mountSpace, main: mountMain, changes: mountChanges, assets: mountAssets, merge: mountMerge, fleet: mountFleet, artifacts: mountArtifacts }[state.pane];
   unmountPane = m(paneEl) ?? null;
 }
 

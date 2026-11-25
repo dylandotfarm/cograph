@@ -10,12 +10,10 @@ import { get, post, api, mediaUrl } from "./api.js";
 import { state, onEvent, currentThread } from "./state.js";
 import { mountReview } from "./review.js";
 import { mountBoard } from "./board.js";
-import { mountPreview } from "./preview.js";
 import { mountImage, itemSource } from "./image.js";
 import { addToChat, addFileToChat } from "./thread.js";
-import { renderShotFrame, renderTimelineFrame, sceneShot } from "../format/render.js";
-import { buildTarget } from "../format/timeline.js";
-import { parseTarget, type Project } from "../format/types.js";
+import { renderShotFrame, sceneShot } from "../format/render.js";
+import type { Project } from "../format/types.js";
 import { drawShapes, type Shape } from "../format/annotate.js";
 import { Drawing } from "./draw.js";
 import { loadProjectFonts } from "./fonts.js";
@@ -35,6 +33,9 @@ const canvasEnv = (images: Map<string, HTMLImageElement>) => ({
   createCanvas: (w: number, hh: number) => Object.assign(document.createElement("canvas"), { width: w, height: hh }),
   image: (p: string) => { const i = images.get(p); return i?.complete && i.naturalWidth ? i : null; },
 });
+
+/** A card from before: the browser drew a live preview. The server renders a draft now, so each machine shows the same pixels. */
+const OLD_PREVIEW = "A live preview from an older version of cograph. Ask the agent for `cograph show preview:<target>`: the server makes a draft render.";
 
 export function mountSpace(el: HTMLElement): () => void {
   let disposed = false;
@@ -92,10 +93,10 @@ export function mountSpace(el: HTMLElement): () => void {
     items = its;
     notes = ns;
     source = src?.project ?? null;
-    // Board and preview cards draw text: load the fonts of the project first, then draw them again.
+    // Board cards draw text: load the fonts of the project first, then draw them again.
     loadProjectFonts(source, state.projectId!, th.id).then(() => {
       if (disposed) return;
-      for (const it of items) if (it.kind === "board" || it.kind === "preview") {
+      for (const it of items) if (it.kind === "board") {
         const c = cardEls.get(it.id)?.querySelector("canvas.card-canvas") as HTMLCanvasElement | null;
         if (c) drawThumb(it, c);
       }
@@ -239,11 +240,12 @@ export function mountSpace(el: HTMLElement): () => void {
     }
     if (it.kind === "media") return h("div.card-file", null, h("div.big", null, "▤"), h("div", null, it.meta.name), h("div.dim", null, size(it.meta.size ?? 0)),
       h("a.small", { href: mediaUrl(`/api/space/${it.id}/file?download=1`), onclick: (e: Event) => e.stopPropagation() }, "⇩ download"));
-    if (it.kind === "board" || it.kind === "preview") {
+    if (it.kind === "board") {
       const c = h("canvas.card-canvas") as HTMLCanvasElement;
       requestAnimationFrame(() => drawThumb(it, c));
-      return h("div.card-media", null, c, it.kind === "preview" ? h("span.badge", null, "● live") : null);
+      return h("div.card-media", null, c);
     }
+    if (it.kind === "preview") return h("div.card-empty", null, OLD_PREVIEW);
     return h("div.card-empty", null, it.kind);
   }
 
@@ -255,25 +257,18 @@ export function mountSpace(el: HTMLElement): () => void {
     const x = c.getContext("2d")!;
     x.fillStyle = "#110f16"; x.fillRect(0, 0, W, H);
     try {
-      if (it.kind === "preview") {
-        const target = parseTarget(it.ref);
-        if (!target) return;
-        const b = buildTarget(source, target);
-        renderTimelineFrame(x, pf, b.timeline, Math.floor(b.timeline.duration / 2), canvasEnv(images), W / pf.width);
-      } else {
-        const board = source.boards[it.ref];
-        if (!board) { x.fillStyle = "#aba4b5"; x.font = "16px monospace"; x.fillText(`no board "${it.ref}"`, 12, 30); return; }
-        const frames = board.frames.map((f) => board.frameMap[f]).filter(Boolean).slice(0, 6);
-        const cols = Math.min(3, frames.length), rows = Math.ceil(frames.length / cols);
-        const cw = W / cols, chh = H / rows;
-        frames.forEach((fr, i) => {
-          const cx = (i % cols) * cw, cy = Math.floor(i / cols) * chh;
-          const off = document.createElement("canvas");
-          off.width = Math.round(cw - 6); off.height = Math.round((off.width * pf.height) / pf.width);
-          if (fr.scene) renderShotFrame(off.getContext("2d"), { project: pf, shot: sceneShot(fr), frame: fr.scene.frame ?? 0, env: canvasEnv(images), scale: off.width / pf.width });
-          x.drawImage(off, cx + 3, cy + (chh - off.height) / 2);
-        });
-      }
+      const board = source.boards[it.ref];
+      if (!board) { x.fillStyle = "#aba4b5"; x.font = "16px monospace"; x.fillText(`no board "${it.ref}"`, 12, 30); return; }
+      const frames = board.frames.map((f) => board.frameMap[f]).filter(Boolean).slice(0, 6);
+      const cols = Math.min(3, frames.length), rows = Math.ceil(frames.length / cols);
+      const cw = W / cols, chh = H / rows;
+      frames.forEach((fr, i) => {
+        const cx = (i % cols) * cw, cy = Math.floor(i / cols) * chh;
+        const off = document.createElement("canvas");
+        off.width = Math.round(cw - 6); off.height = Math.round((off.width * pf.height) / pf.width);
+        if (fr.scene) renderShotFrame(off.getContext("2d"), { project: pf, shot: sceneShot(fr), frame: fr.scene.frame ?? 0, env: canvasEnv(images), scale: off.width / pf.width });
+        x.drawImage(off, cx + 3, cy + (chh - off.height) / 2);
+      });
     } catch (e: any) {
       x.fillStyle = "#f8a8b0"; x.font = "14px monospace"; x.fillText(String(e?.message ?? e).slice(0, 60), 10, 24);
     }
@@ -525,7 +520,7 @@ export function mountSpace(el: HTMLElement): () => void {
       state.boardId = it.ref;
       unmount = mountBoard(body, { itemId: it.id });
     } else if (it.kind === "preview") {
-      unmount = mountPreview(body, { target: it.ref });
+      body.append(h("div.focus-text", null, OLD_PREVIEW));
     } else if (it.kind === "text") {
       body.append(h("div.focus-text", null, it.meta.text));
     } else {

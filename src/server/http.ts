@@ -25,7 +25,8 @@ import { git, gitOk, safeRef } from "./git.js";
 import { readManifest, materialize } from "./store.js";
 import { systemFonts } from "../node/fonts.js";
 import { importIntoThread, importedLine } from "./intake.js";
-import { parseTarget } from "../format/types.js";
+import { parseTarget, targetLabel } from "../format/types.js";
+import { listTargets } from "../format/timeline.js";
 import { exportLottie, exportOtio, exportEdl, exportNotesOtio } from "../format/export.js";
 import { canonicalJson } from "../format/canonical.js";
 import { validateProject } from "../format/validate.js";
@@ -557,7 +558,11 @@ export async function startHttp(s: Services, hosts: string[]): Promise<Listener>
       b.title ??= String(r.target).startsWith("file:") ? r.target.slice(5) : `${r.draft ? "draft" : `v${r.version}`} ${r.target}`;
     }
     if (b.kind === "board") b.title ??= `board ${b.ref}`;
-    if (b.kind === "preview") b.title ??= `preview ${b.ref}`;
+    if (b.kind === "preview") {
+      // A preview is a draft render of the worktree, made by the server: each machine then shows the same pixels.
+      const r = await renders.request(t.project_id, t.id, String(b.ref ?? ""), true, c.actor);
+      return space.add(t.id, { kind: "render", ref: r.id, title: b.title ?? `draft ${r.target}`, meta: { shown: true }, x: b.x, y: b.y, w: b.w }, c.actor);
+    }
     if (b.kind === "text") b.title ??= String(b.meta?.text ?? "").slice(0, 40);
     if (b.kind === "text" && !String(b.meta?.text ?? "").trim()) throw new HttpError(400, "a text item needs meta.text");
     // A card placed on purpose; the server never folds it into another.
@@ -617,6 +622,27 @@ export async function startHttp(s: Services, hosts: string[]): Promise<Listener>
     const b = await json(c);
     const threadId = c.actor.kind === "agent" ? c.actor.threadId! : (b.thread ?? null);
     return publicRender(await renders.request(pid, threadId, String(b.target ?? ""), !!b.draft, c.actor));
+  });
+  route("GET", "/api/projects/:p/main", async (c) => {
+    // What main looks like: for each target, the render of the commit of main, and the last approved render.
+    // A person looks at files that the server rendered, so each machine shows the same pixels.
+    const pid = c.params[0];
+    inProject(app, c.actor, pid);
+    const p = app.project(pid);
+    const head = await gitOk(p.repo, ["rev-parse", "main"]);
+    const { project } = app.source(pid, null);
+    const pick = (sql: string, ...args: unknown[]) => { const r = app.db.get(sql, ...args); return r ? publicRender(r) : null; };
+    return {
+      head,
+      targets: listTargets(project).map((x) => {
+        const target = targetLabel(x);
+        return {
+          target,
+          current: pick("SELECT * FROM renders WHERE project_id = ? AND target = ? AND commit_sha = ? AND draft = 0 AND status NOT IN ('failed', 'cancelled') ORDER BY created DESC LIMIT 1", pid, target, head),
+          approved: pick("SELECT * FROM renders WHERE project_id = ? AND target = ? AND review = 'approved' AND draft = 0 ORDER BY created DESC LIMIT 1", pid, target),
+        };
+      }),
+    };
   });
   route("GET", "/api/projects/:p/renders", (c) => {
     inProject(app, c.actor, c.params[0]);

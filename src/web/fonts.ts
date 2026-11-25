@@ -5,12 +5,13 @@
  * names: the file name without its extension ("assets/fonts/DejaVuSans.ttf"
  * is "DejaVuSans"), and the family inside the file ("DejaVu Sans"). It also
  * renders with the system fonts of its machine. The browser loads the same
- * files under the same names, or the live preview, the board and the cards
- * draw text with another face than the render.
+ * files under the same names, or a board and its card draw text with
+ * another face than the render.
  */
 import { get, mediaUrl } from "./api.js";
 import { fontInfo } from "../format/fontname.js";
 import type { Project } from "../format/types.js";
+import { sceneShot } from "../format/render.js";
 
 const loaded = new Map<string, Promise<string[]>>();
 const system = new Map<string, Promise<boolean>>();
@@ -64,7 +65,9 @@ function loadSystem(family: string): Promise<boolean> {
 /** The families that the text layers of a project name. */
 function usedFamilies(project: Project): string[] {
   const out = new Set<string>();
-  for (const shot of Object.values(project.shots)) for (const l of Object.values(shot.layerMap)) if (l.type === "text") out.add(l.props.font ?? "DejaVu Sans");
+  const shots = [...Object.values(project.shots)];
+  for (const b of Object.values(project.boards)) for (const f of Object.values(b.frameMap)) if (f.scene) shots.push(sceneShot(f));
+  for (const shot of shots) for (const l of Object.values(shot.layerMap)) if (l.type === "text") out.add(l.props.font ?? "DejaVu Sans");
   return [...out];
 }
 
@@ -87,13 +90,4 @@ export async function loadProjectFonts(project: Project | null, projectId: strin
   }
   await Promise.all(jobs);
   await Promise.all(usedFamilies(project).filter((f) => !have.has(f.toLowerCase())).map(loadSystem));
-}
-
-/**
- * The families that text layers name and that neither the project nor the
- * server has. The render draws them with a fallback face too. Call it after
- * loadProjectFonts.
- */
-export function missingFonts(project: Project): string[] {
-  return usedFamilies(project).filter((f) => !have.has(f.toLowerCase()));
 }

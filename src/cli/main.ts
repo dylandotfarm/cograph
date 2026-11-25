@@ -7,7 +7,7 @@
  * finds it in ~/.cograph/client.json.
  */
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync, rmSync, lstatSync, unlinkSync } from "node:fs";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, extname, join, resolve } from "node:path";
 import { spawnSync, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { tmpdir, hostname, cpus } from "node:os";
@@ -18,6 +18,7 @@ import { exportLottie, exportOtio, exportEdl } from "../format/export.js";
 import { canonicalJson } from "../format/canonical.js";
 import { sceneShot, renderShotFrame } from "../format/render.js";
 import { readManifest, writeManifest, hashFile } from "../server/store.js";
+import { fontInfo } from "../format/fontname.js";
 
 const HELP = `cograph — motion-graphics work with many agents and many people
 
@@ -32,6 +33,9 @@ For people:
                                    join a fleet as a render worker, and render its jobs on this machine
 
 In a project directory (also for agents):
+  cograph files                    everything in the project, to find a file that a person names: the notes of the
+                                   agents (docs/), the assets that people supplied (with the family of each font),
+                                   the artifacts, and the source
   cograph validate                 check the project files
   cograph fmt [--check]            write each JSON file in canonical form
   cograph still <target> [--frame N] [-o out.png] [--scale S (default 1; 0.5 is quicker to read)]
@@ -52,7 +56,7 @@ In a thread (agents):
   cograph show <what> [--title T] [--note "<what to look at>"]
                                    put something in the space of this thread, for a person to review:
                                    a file (image, video, sound, any file), render:<id>, board:<id>,
-                                   preview:<target> (a live preview of the worktree), or --text "<words>"
+                                   preview:<target> (a draft render of the worktree, made by the server), or --text "<words>"
   cograph space                    what the space of this thread holds
   cograph artifact <file> [--of render:<id>|board:<id>|<target>] [--request "<what the person asked for>"] [--note "<text>"]
                                    deliver a file in any format that a person asks for: a PSD, an SVG, a zip of an
@@ -458,6 +462,73 @@ async function cmdSpace(): Promise<number> {
   return 0;
 }
 
+// The top-level names that the cograph format uses. A project can hold any other folder too.
+const FORMAT_FILES = new Set(["cograph.json", "assets.json", "edit.json", "brief.md", "script.md", "CLAUDE.md", ".gitignore", "shots", "sequences", "boards", "sound", "assets", "docs"]);
+
+async function cmdFiles(): Promise<number> {
+  const root = projectRoot();
+  const { project } = loadProject(root);
+  const tracked = spawnSync("git", ["ls-files"], { cwd: root, encoding: "utf8" }).stdout.split("\n").filter(Boolean);
+  const kb = (n: number) => (n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
+
+  console.log("docs/ — the notes that agents keep for this project. Read them before you start.");
+  const docs = tracked.filter((f) => f.startsWith("docs/"));
+  for (const f of ["brief.md", "script.md"].filter((x) => existsSync(join(root, x))).concat(docs)) {
+    const first = readFileSync(join(root, f), "utf8").split("\n").find((l) => l.trim())?.replace(/^#+\s*/, "").slice(0, 80) ?? "";
+    console.log(`  ${f}${first ? `  — ${first}` : ""}`);
+  }
+  if (docs.length === 0) console.log("  (no docs yet. Write what a later agent must know, for example docs/style-guide.md)");
+
+  console.log("\nassets/ — the files that people supplied, in assets.json. A text layer names a font by its family or by its file name.");
+  const assets = Object.entries(readManifest(root).assets);
+  for (const [path, e] of assets) {
+    let what = assetKind(path);
+    if (what === "font") {
+      try {
+        const info = fontInfo(readFileSync(join(root, path)));
+        if (info.families.length) what = `font ${info.families.map((f) => `"${f}"`).join(" / ")}${info.weight !== 400 ? ` weight ${info.weight}` : ""}${info.italic ? " italic" : ""}`;
+      } catch { /* not in place */ }
+    }
+    const here = existsSync(join(root, path)) ? "" : "  (not in place: run cograph sync or ask the server to materialize)";
+    console.log(`  ${path}  — ${what}, ${kb(e.size ?? 0)}, ${e.kind}${here}`);
+  }
+  if (assets.length === 0) console.log("  (none)");
+
+  if (process.env.COGRAPH_PROJECT_ID) {
+    console.log("\nartifacts — the files that threads delivered. They are not in git; `cograph artifacts` lists this thread's.");
+    const rows = await api("GET", `/api/projects/${projectId()}/artifacts`);
+    for (const r of rows.slice(0, 40)) console.log(`  ${r.name}${r.ofLabel ? ` for ${r.ofLabel}` : ""}${r.request ? ` (asked: ${r.request})` : ""}`);
+    if (rows.length === 0) console.log("  (none)");
+  }
+
+  console.log("\nsource");
+  const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+  console.log(`  ${count(Object.keys(project.shots).length, "shot")}: ${Object.keys(project.shots).join(", ") || "-"}`);
+  console.log(`  ${count(Object.keys(project.sequences).length, "sequence")}: ${Object.keys(project.sequences).join(", ") || "-"}`);
+  console.log(`  ${count(Object.keys(project.boards).length, "board")}: ${Object.keys(project.boards).join(", ") || "-"}`);
+  console.log(`  ${count(Object.keys(project.sound).length, "sound cue")}${project.edit ? ", edit.json" : ""}`);
+
+  const other = new Map<string, number>();
+  for (const f of tracked) {
+    const top = f.split("/")[0];
+    if (!FORMAT_FILES.has(top)) other.set(top, (other.get(top) ?? 0) + 1);
+  }
+  if (other.size) {
+    console.log("\nother files in git");
+    for (const [top, n] of other) console.log(`  ${top}${n > 1 || tracked.some((f) => f.startsWith(top + "/")) ? `/ (${count(n, "file")})` : ""}`);
+  }
+  return 0;
+}
+
+function assetKind(path: string): string {
+  const ext = extname(path).toLowerCase();
+  if ([".ttf", ".otf", ".woff", ".woff2"].includes(ext)) return "font";
+  if ([".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg", ".psd", ".tif", ".tiff", ".exr"].includes(ext)) return "image";
+  if ([".mp4", ".mov", ".webm", ".mkv", ".m4v"].includes(ext)) return "video";
+  if ([".wav", ".mp3", ".aif", ".aiff", ".flac", ".ogg", ".m4a"].includes(ext)) return "sound";
+  return ext ? `${ext.slice(1)} file` : "file";
+}
+
 async function cmdArtifact(a: Args): Promise<number> {
   const file = a._[1];
   if (!file) die('usage: cograph artifact <file> [--of <item>] [--request "<what the person asked for>"] [--note "<text>"]');
@@ -702,6 +773,7 @@ export async function main(argv: string[]): Promise<number> {
     case "drawover": return cmdDrawover(a);
     case "crop": return cmdCrop(a);
     case "space": return cmdSpace();
+    case "files": return cmdFiles();
     case "artifact": return cmdArtifact(a);
     case "artifacts": return cmdArtifacts();
     case "note": return cmdNote(a);

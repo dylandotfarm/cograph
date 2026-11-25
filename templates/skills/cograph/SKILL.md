@@ -7,11 +7,34 @@ description: The cograph work loop for an agent in a cograph thread — check, l
 
 You work in a cograph thread: a git worktree on its own branch, with a server that renders, checks and collects review notes. The `cograph` command talks to that server. `COGRAPH_THREAD_ID` and `COGRAPH_PROJECT_ID` are set for you.
 
-## 1. Know the task
+## 1. Know the project and the task
 
-- Read `brief.md` and `script.md` if they exist.
+- `cograph files` lists everything in the project: the notes in `docs/`, the brief and the script, the assets that people supplied (with the family inside each font file), the artifacts, and the source. Run it first, as you would list the files of a new repository.
+- Read `brief.md`, `script.md` and each file in `docs/`. They hold what earlier agents and people decided.
 - `cograph status` shows the thread, its renders and the open notes.
 - Read the `cograph-format` skill before you write a project file.
+
+## Find the file that a person means
+
+People name things loosely: "use Some Font", "the purple from the brand", "the logo I sent". Match the words to the files yourself:
+
+- A font: `cograph files` shows the family inside each font file. `assets/fonts/someFont.ttf` can hold the family "Some Font". A text layer can name either the family or the file name.
+- An image, a sound or a reference: look at the names and the folders under `assets/`, and read an image to check it.
+- A fact: look in `docs/`, `brief.md` and `script.md`.
+
+If two files could match, or none does, ask. Do not guess silently.
+
+## Keep what the project must remember
+
+When a person tells you something that a later agent must know, write it in `docs/` and commit it: the brand colours, the type rules, a decision about the tone, the name of the font to use. For example `docs/style-guide.md` or `docs/decisions.md`. One topic in one file, with a heading on the first line, so `cograph files` shows what each file is about. Update a file that exists before you start a new one.
+
+The project keeps three kinds of files apart:
+
+- `assets/`: the files that people supply. A file that a person drops into the space or attaches to a message is in the project already, under `assets/fonts/`, `assets/images/`, `assets/video/`, `assets/sound/` or `assets/files/`.
+- `docs/`: the notes that agents keep.
+- Artifacts: the files that you deliver with `cograph artifact`. They are not in git.
+
+A project can grow its own folders as the work needs them, for example `tools/` for scripts. Keep these three apart.
 
 ## 2. Change the source
 
@@ -57,7 +80,7 @@ cograph show .cograph/stills/shot-title-40.png --title "the title at its peak"
 cograph show exports/styleframe.png --note "two options: left warm, right cool"
 cograph show reference/walk-cycle.mp4               a video plays frame by frame, with its sound
 cograph show board:main                             a board, drawn live from your worktree
-cograph show preview:sequence:main                  a live preview of a target, before a render
+cograph show preview:sequence:main                  a draft render of the worktree, before a full render
 cograph show --text "Question: should the logo stay on screen to the end?"
 cograph space                                       what the space holds now
 ```
@@ -121,7 +144,7 @@ Each command prints the path of a PNG. Read it.
 
 ## 9. Answer the feedback
 
-Feedback comes back as a message. Each note has an ID, the item it is on (a frame or a frame range of a video, an image, a board frame), a text, and often an image of a drawing (the path is in the message, under `.cograph/notes/`). Files that people put in the space are copied to `.cograph/files/`. Read each image and each file.
+Feedback comes back as a message. Each note has an ID, the item it is on (a frame or a frame range of a video, an image, a board frame), a text, and often an image of a drawing (the path is in the message, under `.cograph/notes/`). Files that people put in the space are in the project under `assets/`; the message names each path. Read each image and each file.
 
 For each note:
 
@@ -132,12 +155,13 @@ Then show or render the next version, and stop your turn.
 
 ## Files from people
 
-A person can drop a file into the thread. It arrives in `.cograph/files/`. To use it in the project:
+A file that a person drops into the space or attaches to a message is part of the project at once: the server adds it to `assets.json` under `assets/<kind>/`, puts it in your worktree, and commits the manifest. The message names its path. Use it from there.
+
+To bring in a file of your own, or to make a copy that a tool may save:
 
 ```
-cograph import .cograph/files/1700000000-bg.png --as assets/images/bg.png
-cograph import .cograph/files/music.wav --as assets/sound/music.wav
-cograph import .cograph/files/scene.blend --as assets/scenes/scene.blend --kind working
+cograph import tools/out/bg.png --as assets/images/bg.png
+cograph import assets/files/scene.blend --as assets/scenes/scene.blend --kind working
 ```
 
 A reference file is read-only (a link into the store). A working file is a copy that a tool may save; `cograph change` stores each new version.
