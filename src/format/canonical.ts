@@ -60,8 +60,9 @@ function inline(v: unknown): string {
   if (typeof v === "string" || typeof v === "boolean") return JSON.stringify(v);
   if (Array.isArray(v)) return "[" + v.map(inline).join(", ") + "]";
   if (typeof v === "object") {
-    const keys = Object.keys(v as object).filter((k) => (v as any)[k] !== undefined).sort(compareKeys);
-    return "{ " + keys.map((k) => JSON.stringify(k) + ": " + inline((v as any)[k])).join(", ") + " }";
+    const o = v as Record<string, unknown>;
+    const keys = Object.keys(o).filter((k) => o[k] !== undefined).sort(compareKeys);
+    return "{ " + keys.map((k) => JSON.stringify(k) + ": " + inline(o[k])).join(", ") + " }";
   }
   throw new Error(`cannot write ${typeof v}`);
 }
@@ -76,9 +77,10 @@ function write(v: unknown, indent: string, key: string | null): string {
     if (key === "keys") return "[\n" + v.map((k) => next + inline(k)).join(",\n") + "\n" + indent + "]";
     return "[\n" + v.map((x) => next + write(x, next, null)).join(",\n") + "\n" + indent + "]";
   }
-  const keys = Object.keys(v).filter((k) => (v as any)[k] !== undefined).sort(compareKeys);
+  const o = v as Record<string, unknown>;
+  const keys = Object.keys(o).filter((k) => o[k] !== undefined).sort(compareKeys);
   if (keys.length === 0) return "{}";
-  return "{\n" + keys.map((k) => next + JSON.stringify(k) + ": " + write((v as any)[k], next, k)).join(",\n") + "\n" + indent + "}";
+  return "{\n" + keys.map((k) => next + JSON.stringify(k) + ": " + write(o[k], next, k)).join(",\n") + "\n" + indent + "}";
 }
 
 /** Write a value as canonical JSON text, with a newline at the end. */

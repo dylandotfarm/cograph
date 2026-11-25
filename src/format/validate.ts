@@ -2,7 +2,7 @@
  * Checks of a project against the format rules. Each problem names the file
  * and says what is wrong, so an agent can fix it.
  */
-import type { Project, Layer, Animatable, Keyframe, Paint } from "./types.js";
+import type { Project, Layer, Paint, Shot, SequenceFile, Board } from "./types.js";
 import { isKeyed, isColor, EASING_NAMES } from "./animate.js";
 
 export interface Problem {
@@ -14,13 +14,15 @@ export interface Problem {
 const ID = /^[A-Za-z0-9_-]+$/;
 const LAYER_TYPES = ["solid", "null", "rect", "ellipse", "polygon", "path", "text", "image", "particles", "repeater"];
 
-function isGradient(v: any): boolean {
+function isGradient(v: unknown): boolean {
+  if (!v || typeof v !== "object") return false;
+  const g = v as Record<string, unknown>;
   const pt = (p: unknown) => Array.isArray(p) && p.length === 2 && p.every((x) => typeof x === "number");
-  return !!v && typeof v === "object" && (v.type === "linear" || v.type === "radial") && pt(v.from) && pt(v.to)
-    && Array.isArray(v.stops) && v.stops.length > 0 && v.stops.every((s: any) => Array.isArray(s) && typeof s[0] === "number" && isColor(s[1]));
+  return (g.type === "linear" || g.type === "radial") && pt(g.from) && pt(g.to)
+    && Array.isArray(g.stops) && g.stops.length > 0 && g.stops.every((s: unknown) => Array.isArray(s) && typeof s[0] === "number" && isColor(s[1]));
 }
 
-function checkAnim(file: string, name: string, a: Animatable<unknown> | undefined, kind: "number" | "vec2" | "color" | "paint" | "points" | "any", out: Problem[]) {
+function checkAnim(file: string, name: string, a: unknown, kind: "number" | "vec2" | "color" | "paint" | "points" | "any", out: Problem[]) {
   if (a === undefined || a === null) return;
   const one = (v: unknown, where: string) => {
     const bad = (what: string) => out.push({ file, level: "error", message: `${name}${where}: ${what}` });
@@ -33,7 +35,7 @@ function checkAnim(file: string, name: string, a: Animatable<unknown> | undefine
     }
   };
   if (isKeyed(a)) {
-    const keys = a.keys as Keyframe<unknown>[];
+    const keys = a.keys;
     if (keys.length === 0) out.push({ file, level: "error", message: `${name}: "keys" is empty` });
     let last = -Infinity;
     keys.forEach((k, i) => {
@@ -50,7 +52,7 @@ function checkAnim(file: string, name: string, a: Animatable<unknown> | undefine
 
 function checkLayer(file: string, l: Layer, ids: Set<string>, duration: number, out: Problem[]) {
   const err = (message: string) => out.push({ file, level: "error", message });
-  if (!LAYER_TYPES.includes(l.type)) { err(`unknown layer type "${(l as any).type}". Use one of: ${LAYER_TYPES.join(", ")}`); return; }
+  if (!LAYER_TYPES.includes(l.type)) { err(`unknown layer type "${l.type}". Use one of: ${LAYER_TYPES.join(", ")}`); return; }
   if (l.in !== undefined && l.out !== undefined && l.out <= l.in) err(`"out" (${l.out}) must be after "in" (${l.in})`);
   if (l.in !== undefined && l.in >= duration) out.push({ file, level: "warning", message: `"in" (${l.in}) is after the end of the shot (${duration})` });
   if (l.parent && !ids.has(l.parent)) err(`parent "${l.parent}" is not a layer of this shot`);
@@ -62,8 +64,9 @@ function checkLayer(file: string, l: Layer, ids: Set<string>, duration: number, 
   checkAnim(file, "transform.scale", t.scale, "vec2", out);
   checkAnim(file, "transform.rotation", t.rotation, "number", out);
   checkAnim(file, "transform.opacity", t.opacity, "number", out);
-  const p: any = (l as any).props ?? {};
-  if (l.type !== "null" && !(l as any).props) { err(`a ${l.type} layer needs "props"`); return; }
+  // The props come from a file, so each one can have any type.
+  const p = (l.props ?? {}) as Record<string, unknown>;
+  if (l.type !== "null" && !l.props) { err(`a ${l.type} layer needs "props"`); return; }
   switch (l.type) {
     case "solid": checkAnim(file, "props.color", p.color, "paint", out); if (p.color === undefined) err(`props.color is missing`); break;
     case "rect": case "ellipse":
@@ -90,7 +93,7 @@ function checkLayer(file: string, l: Layer, ids: Set<string>, duration: number, 
       if (typeof p.rate !== "number" || typeof p.life !== "number") err(`props.rate and props.life must be numbers`);
       break;
     case "repeater":
-      if (!ids.has(p.source)) err(`props.source "${p.source}" is not a layer of this shot`);
+      if (!(ids as Set<unknown>).has(p.source)) err(`props.source "${p.source}" is not a layer of this shot`);
       break;
   }
   if (["rect", "ellipse", "polygon", "path"].includes(l.type)) {
@@ -103,80 +106,88 @@ function checkLayer(file: string, l: Layer, ids: Set<string>, duration: number, 
 
 function checkPaint(file: string, name: string, p: Paint | undefined, out: Problem[]) {
   if (p === undefined) return;
-  checkAnim(file, name, p as any, "paint", out);
+  checkAnim(file, name, p, "paint", out);
 }
 
-/** Check a whole project. `parseErrors` are problems that the loader found. */
-export function validateProject(pr: Project, parseErrors: Problem[] = []): Problem[] {
-  const out: Problem[] = [...parseErrors];
-  const p = pr.project;
+function checkProjectFile(p: Project["project"], out: Problem[]) {
   const pf = "cograph.json";
   if (p.format !== 1) out.push({ file: pf, level: "error", message: `"format" must be 1` });
   if (!(p.width > 0 && p.height > 0)) out.push({ file: pf, level: "error", message: `"width" and "height" must be more than 0` });
   if (!(Array.isArray(p.rate) && p.rate[0] > 0 && p.rate[1] > 0)) out.push({ file: pf, level: "error", message: `"rate" must be [numerator, denominator], for example [30, 1]` });
   if (p.width % 2 || p.height % 2) out.push({ file: pf, level: "error", message: `"width" and "height" must be even numbers for video` });
+}
 
-  for (const [id, shot] of Object.entries(pr.shots)) {
-    const sf = `shots/${id}/shot.json`;
-    if (!ID.test(id)) out.push({ file: sf, level: "error", message: `the shot ID "${id}" may use only letters, digits, "-" and "_"` });
-    if (shot.id !== id) out.push({ file: sf, level: "error", message: `"id" is "${shot.id}" but the directory is "${id}"` });
-    if (!(Number.isInteger(shot.duration) && shot.duration > 0)) out.push({ file: sf, level: "error", message: `"duration" must be a whole number of frames, more than 0` });
-    checkPaint(sf, "background", shot.background, out);
-    const ids = new Set(shot.layers);
-    if (ids.size !== shot.layers.length) out.push({ file: sf, level: "error", message: `"layers" names a layer more than once` });
-    for (const lid of shot.layers) {
-      const layer = shot.layerMap[lid];
-      const lf = `shots/${id}/layers/${lid}.json`;
-      if (!layer) { out.push({ file: sf, level: "error", message: `"layers" names "${lid}", but ${lf} does not exist` }); continue; }
-      if (layer.id !== lid) out.push({ file: lf, level: "error", message: `"id" is "${layer.id}" but the file is "${lid}.json"` });
-      checkLayer(lf, layer, ids, shot.duration, out);
-      if (layer.type === "image" && layer.props?.asset && !pr.assets.assets[layer.props.asset]) {
-        out.push({ file: lf, level: "error", message: `asset "${layer.props.asset}" is not in assets.json. Bring the file in with "cograph import"` });
-      }
+function checkShot(pr: Project, id: string, shot: Shot, out: Problem[]) {
+  const sf = `shots/${id}/shot.json`;
+  if (!ID.test(id)) out.push({ file: sf, level: "error", message: `the shot ID "${id}" may use only letters, digits, "-" and "_"` });
+  if (shot.id !== id) out.push({ file: sf, level: "error", message: `"id" is "${shot.id}" but the directory is "${id}"` });
+  if (!(Number.isInteger(shot.duration) && shot.duration > 0)) out.push({ file: sf, level: "error", message: `"duration" must be a whole number of frames, more than 0` });
+  checkPaint(sf, "background", shot.background, out);
+  const ids = new Set(shot.layers);
+  if (ids.size !== shot.layers.length) out.push({ file: sf, level: "error", message: `"layers" names a layer more than once` });
+  for (const lid of shot.layers) {
+    const layer = shot.layerMap[lid];
+    const lf = `shots/${id}/layers/${lid}.json`;
+    if (!layer) { out.push({ file: sf, level: "error", message: `"layers" names "${lid}", but ${lf} does not exist` }); continue; }
+    if (layer.id !== lid) out.push({ file: lf, level: "error", message: `"id" is "${layer.id}" but the file is "${lid}.json"` });
+    checkLayer(lf, layer, ids, shot.duration, out);
+    if (layer.type === "image" && layer.props?.asset && !pr.assets.assets[layer.props.asset]) {
+      out.push({ file: lf, level: "error", message: `asset "${layer.props.asset}" is not in assets.json. Bring the file in with "cograph import"` });
     }
-    for (const lid of Object.keys(shot.layerMap)) {
-      if (!ids.has(lid)) out.push({ file: `shots/${id}/layers/${lid}.json`, level: "warning", message: `the layer is not in "layers" of shot.json, so it is not drawn` });
-    }
-    for (const a of shot.audio ?? []) if (!pr.sound[a.cue]) out.push({ file: sf, level: "error", message: `audio: no sound cue "${a.cue}" in sound/` });
-    if (shot.board && !pr.boards[shot.board.board]) out.push({ file: sf, level: "warning", message: `board "${shot.board.board}" does not exist` });
   }
+  for (const lid of Object.keys(shot.layerMap)) {
+    if (!ids.has(lid)) out.push({ file: `shots/${id}/layers/${lid}.json`, level: "warning", message: `the layer is not in "layers" of shot.json, so it is not drawn` });
+  }
+  for (const a of shot.audio ?? []) if (!pr.sound[a.cue]) out.push({ file: sf, level: "error", message: `audio: no sound cue "${a.cue}" in sound/` });
+  if (shot.board && !pr.boards[shot.board.board]) out.push({ file: sf, level: "warning", message: `board "${shot.board.board}" does not exist` });
+}
+
+function checkSequence(pr: Project, id: string, seq: SequenceFile, out: Problem[]) {
+  const f = `sequences/${id}.json`;
+  if (seq.id !== id) out.push({ file: f, level: "error", message: `"id" is "${seq.id}" but the file is "${id}.json"` });
+  if (!Array.isArray(seq.clips) || seq.clips.length === 0) out.push({ file: f, level: "error", message: `"clips" must list at least one shot` });
+  let prevLen = 0;
+  (seq.clips ?? []).forEach((c, i) => {
+    const shot = pr.shots[c.shot];
+    if (!shot) { out.push({ file: f, level: "error", message: `clip: no shot "${c.shot}"` }); prevLen = 0; return; }
+    if ((c.out ?? shot.duration) > shot.duration) out.push({ file: f, level: "error", message: `clip ${c.shot}: "out" is after the end of the shot` });
+    const len = (c.out ?? shot.duration) - (c.in ?? 0);
+    if (len <= 0) out.push({ file: f, level: "error", message: `clip ${c.shot}: "out" must be after "in"` });
+    const d = c.transition?.type === "crossfade" ? c.transition.duration ?? 12 : 0;
+    if (i > 0 && d > 0 && (d >= len || d >= prevLen)) out.push({ file: f, level: "error", message: `clip ${c.shot}: the crossfade (${d} frames) must be shorter than this clip (${len}) and the clip before it (${prevLen})` });
+    prevLen = len;
+  });
+  for (const a of seq.audio ?? []) if (!pr.sound[a.cue]) out.push({ file: f, level: "error", message: `audio: no sound cue "${a.cue}"` });
+}
+
+function checkBoard(pr: Project, id: string, b: Board, out: Problem[]) {
+  const f = `boards/${id}/board.json`;
+  for (const fid of b.frames) if (!b.frameMap[fid]) out.push({ file: f, level: "error", message: `"frames" names "${fid}", but boards/${id}/frames/${fid}.json does not exist` });
+  for (const iid of b.items ?? []) if (!b.itemMap[iid]) out.push({ file: f, level: "error", message: `"items" names "${iid}", but boards/${id}/items/${iid}.json does not exist` });
+  for (const fr of Object.values(b.frameMap)) {
+    const ff = `boards/${id}/frames/${fr.id}.json`;
+    if (typeof fr.x !== "number" || typeof fr.y !== "number") out.push({ file: ff, level: "error", message: `"x" and "y" must be numbers` });
+    const layers = fr.scene?.layers ?? [];
+    const ids = new Set(layers.map((l) => l.id));
+    for (const l of layers) checkLayer(ff, l, ids, 1e9, out);
+    if (fr.image && !pr.assets.assets[fr.image]) out.push({ file: ff, level: "error", message: `image "${fr.image}" is not in assets.json` });
+  }
+}
+
+/** Check a whole project. `parseErrors` are problems that the loader found. */
+export function validateProject(pr: Project, parseErrors: Problem[] = []): Problem[] {
+  const out: Problem[] = [...parseErrors];
+  checkProjectFile(pr.project, out);
+  for (const [id, shot] of Object.entries(pr.shots)) checkShot(pr, id, shot, out);
   for (const [id, cue] of Object.entries(pr.sound)) {
     const f = `sound/${id}.json`;
     if (cue.id !== id) out.push({ file: f, level: "error", message: `"id" is "${cue.id}" but the file is "${id}.json"` });
     if (!["synth", "preset", "asset"].includes(cue.type)) out.push({ file: f, level: "error", message: `"type" must be "synth", "preset" or "asset"` });
     if (cue.type === "asset" && !pr.assets.assets[cue.asset]) out.push({ file: f, level: "error", message: `asset "${cue.asset}" is not in assets.json` });
   }
-  for (const [id, seq] of Object.entries(pr.sequences)) {
-    const f = `sequences/${id}.json`;
-    if (seq.id !== id) out.push({ file: f, level: "error", message: `"id" is "${seq.id}" but the file is "${id}.json"` });
-    if (!Array.isArray(seq.clips) || seq.clips.length === 0) out.push({ file: f, level: "error", message: `"clips" must list at least one shot` });
-    let prevLen = 0;
-    (seq.clips ?? []).forEach((c, i) => {
-      const shot = pr.shots[c.shot];
-      if (!shot) { out.push({ file: f, level: "error", message: `clip: no shot "${c.shot}"` }); prevLen = 0; return; }
-      if ((c.out ?? shot.duration) > shot.duration) out.push({ file: f, level: "error", message: `clip ${c.shot}: "out" is after the end of the shot` });
-      const len = (c.out ?? shot.duration) - (c.in ?? 0);
-      if (len <= 0) out.push({ file: f, level: "error", message: `clip ${c.shot}: "out" must be after "in"` });
-      const d = c.transition?.type === "crossfade" ? c.transition.duration ?? 12 : 0;
-      if (i > 0 && d > 0 && (d >= len || d >= prevLen)) out.push({ file: f, level: "error", message: `clip ${c.shot}: the crossfade (${d} frames) must be shorter than this clip (${len}) and the clip before it (${prevLen})` });
-      prevLen = len;
-    });
-    for (const a of seq.audio ?? []) if (!pr.sound[a.cue]) out.push({ file: f, level: "error", message: `audio: no sound cue "${a.cue}"` });
-  }
+  for (const [id, seq] of Object.entries(pr.sequences)) checkSequence(pr, id, seq, out);
   if (pr.edit) for (const s of pr.edit.sequences ?? []) if (!pr.sequences[s]) out.push({ file: "edit.json", level: "error", message: `no sequence "${s}"` });
-  for (const [id, b] of Object.entries(pr.boards)) {
-    const f = `boards/${id}/board.json`;
-    for (const fid of b.frames) if (!b.frameMap[fid]) out.push({ file: f, level: "error", message: `"frames" names "${fid}", but boards/${id}/frames/${fid}.json does not exist` });
-    for (const iid of b.items ?? []) if (!b.itemMap[iid]) out.push({ file: f, level: "error", message: `"items" names "${iid}", but boards/${id}/items/${iid}.json does not exist` });
-    for (const fr of Object.values(b.frameMap)) {
-      const ff = `boards/${id}/frames/${fr.id}.json`;
-      if (typeof fr.x !== "number" || typeof fr.y !== "number") out.push({ file: ff, level: "error", message: `"x" and "y" must be numbers` });
-      const layers = fr.scene?.layers ?? [];
-      const ids = new Set(layers.map((l) => l.id));
-      for (const l of layers) checkLayer(ff, l, ids, 1e9, out);
-      if (fr.image && !pr.assets.assets[fr.image]) out.push({ file: ff, level: "error", message: `image "${fr.image}" is not in assets.json` });
-    }
-  }
+  for (const [id, b] of Object.entries(pr.boards)) checkBoard(pr, id, b, out);
   for (const [path, a] of Object.entries(pr.assets.assets)) {
     if (!/^sha256:[0-9a-f]{64}$/.test(a.hash)) out.push({ file: "assets.json", level: "error", message: `${path}: "hash" must be "sha256:" and 64 hex digits` });
     if (a.kind !== "working" && a.kind !== "reference") out.push({ file: "assets.json", level: "error", message: `${path}: "kind" must be "working" or "reference"` });

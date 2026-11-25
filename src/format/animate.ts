@@ -85,7 +85,7 @@ export function easingFn(e: Easing | undefined): (x: number) => number {
 }
 
 export function isKeyed<T>(a: Animatable<T> | undefined): a is { keys: Keyframe<T>[] } {
-  return !!a && typeof a === "object" && !Array.isArray(a) && Array.isArray((a as any).keys);
+  return !!a && typeof a === "object" && !Array.isArray(a) && Array.isArray((a as { keys?: unknown }).keys);
 }
 
 /** A colour as [r, g, b, a], each from 0 to 1. */

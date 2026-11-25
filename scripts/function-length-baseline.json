@@ -1,7 +1,6 @@
 {
   "limit": 80,
   "ceilings": {
-    "src/format/render.ts#drawBody": 92,
     "src/node/renderer.ts#renderPackage": 193,
     "src/server/http.ts#startHttp": 980,
     "src/server/main.ts#serve": 84,
