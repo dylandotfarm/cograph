@@ -482,8 +482,14 @@ test("a chat message carries its files to the agent, into the asset store and in
   assert.equal(got.length, 1);
   const [m] = got;
   assert.match(m.text, /^match this frame/);
-  assert.match(m.text, /\.cograph\/files\/\d+-ref_shot\.png/, "the agent gets the path of each file");
-  assert.match(m.text, /\.cograph\/files\/\d+-notes\.txt/);
+  // Each file is part of the project before the agent reads the message: a person supplied it.
+  assert.match(m.text, /ref_shot\.png — added to the project as assets\/images\/ref_shot\.png/, "the agent gets the project path of each file");
+  assert.match(m.text, /notes\.txt — added to the project as assets\/files\/notes\.txt/);
+  const manifest = JSON.parse(execFileSync("git", ["show", "HEAD:assets.json"], { cwd: t.worktree, encoding: "utf8" }));
+  assert.ok(manifest.assets["assets/images/ref_shot.png"] && manifest.assets["assets/files/notes.txt"], "the manifest is committed");
+  assert.equal(readFileSync(join(t.worktree, "assets/files/notes.txt"), "utf8"), "warmer", "the file is in place in the worktree");
+  const changes = await call("GET", `/api/projects/${p.id}/changes?thread=${t.id}`);
+  assert.equal(changes.filter((c: any) => c.kind === "import").length, 2, "each import has a change record");
   assert.equal(m.images.length, 1, "only the picture goes as an image");
   assert.equal(m.images[0].mime, "image/png");
   assert.ok(existsSync(m.images[0].path));
@@ -494,6 +500,20 @@ test("a chat message carries its files to the agent, into the asset store and in
   assert.ok(cards.every((i: any) => i.sent), "the message carried them, so they are sent");
   const assets = await call("GET", `/api/projects/${p.id}/assets`);
   for (const c of cards) assert.ok(assets.some((a: any) => a.hash === c.ref), "each file is an asset of the project");
+  assert.deepEqual(cards.map((i: any) => i.meta.path).sort(), ["assets/files/notes.txt", "assets/images/ref_shot.png"]);
+
+  // A file that a person drops into the space is part of the project too; the same file again is not a second asset.
+  const drop = async (name: string, body: string) => (await fetch(`${base}/api/threads/${t.id}/space/file?name=${encodeURIComponent(name)}`, { method: "POST", headers: { authorization: `Bearer ${owner}` }, body })).json();
+  const d1 = await drop("someFont.ttf", "not really a font");
+  assert.equal(d1.meta.path, "assets/fonts/someFont.ttf");
+  const d2 = await drop("copy.ttf", "not really a font");
+  assert.equal(d2.meta.path, "assets/fonts/someFont.ttf", "the same file keeps its one path");
+  const d3 = await drop("someFont.ttf", "another font");
+  assert.equal(d3.meta.path, "assets/fonts/someFont-2.ttf", "a new file never replaces an asset");
+  // A file that the agent shows is its own output; it does not go into the manifest.
+  writeFileSync(join(t.worktree, "out.png"), "an output");
+  await agentCli(t, ["show", "out.png"]);
+  assert.ok(!Object.keys(JSON.parse(readFileSync(join(t.worktree, "assets.json"), "utf8")).assets).some((k) => k.endsWith("out.png")));
 });
 
 test("a new thread starts with no title, and a drawover describes its shapes and crops them at full size", async () => {

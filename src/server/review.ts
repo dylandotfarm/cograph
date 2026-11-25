@@ -254,12 +254,12 @@ export class Review {
       lines.push(`${actor.name} put ${files.length} item${files.length > 1 ? "s" : ""} in the space of this thread:`);
       for (const f of files) {
         const m = f.item.meta;
-        if (f.item.kind === "media") lines.push(`- ${f.item.title} (${m.class}${m.note ? `; ${m.note}` : ""}): ${f.rel}`);
+        if (f.item.kind === "media") lines.push(`- ${f.item.title} (${m.class}${m.note ? `; ${m.note}` : ""}): ${m.path ? `in the project as ${m.path}` : f.rel}`);
         else if (f.item.kind === "text") lines.push(`- a note card: ${m.text ?? f.item.title}`);
         else lines.push(`- the ${f.item.kind} "${f.item.title}"`);
         if (f.isImage && images.length < 8) images.push({ path: f.path, mime: m.mime });
       }
-      lines.push("Use a file in the project with `cograph import <file> --as assets/<path>` when it belongs in the work.", "");
+      lines.push("A file that a person drops is part of the project: `cograph files` lists every asset of the project.", "");
     }
     if (notes.length) {
       lines.push(`${notes.length} note${notes.length > 1 ? "s" : ""}:`);

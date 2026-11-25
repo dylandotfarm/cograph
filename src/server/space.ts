@@ -5,7 +5,8 @@
  * render, a file (an image, a video, a sound, any other file), a board, a live
  * preview of a target, or a text. A person draws on an item, writes notes on
  * it, drops reference files next to it, and sends all of it to the agent as
- * one message of feedback.
+ * one message of feedback. A file that a person drops becomes an asset of the
+ * project of the thread (see intake.ts); meta.path names it.
  */
 import { randomUUID } from "node:crypto";
 import { copyFileSync, mkdirSync } from "node:fs";
@@ -107,7 +108,7 @@ export class Space {
   }
 
   /** Put a file of the asset store in the space. A video or a sound file gets a review package. */
-  addFile(threadId: string, hash: string, name: string, actor: Actor, extra: { title?: string; x?: number; y?: number; note?: string; sent?: boolean } = {}): Row {
+  addFile(threadId: string, hash: string, name: string, actor: Actor, extra: { title?: string; x?: number; y?: number; note?: string; sent?: boolean; path?: string | null } = {}): Row {
     const t = this.app.thread(threadId);
     if (!this.app.store.has(hash)) throw new HttpError(404, "the file is not in the asset store");
     const mime = mimeOf(name);
@@ -116,7 +117,7 @@ export class Space {
     if (cls === "video" || cls === "audio") renderId = this.renders.ingest(t.project_id, t.id, hash, name, actor).id;
     const item = this.add(threadId, {
       kind: "media", title: extra.title ?? name, ref: hash, x: extra.x, y: extra.y,
-      meta: { name: basename(name), mime, class: cls, size: this.app.store.sizeOf(hash), renderId, note: extra.note ?? null },
+      meta: { name: basename(name), mime, class: cls, size: this.app.store.sizeOf(hash), renderId, note: extra.note ?? null, path: extra.path ?? null },
     }, actor);
     if (extra.sent && !item.sent) this.markSent(threadId, [item.id]);
     return { ...item, sent: item.sent || !!extra.sent };

@@ -24,6 +24,7 @@ import { recordChange, changesForRange, listChanges } from "./changes.js";
 import { git, gitOk, safeRef } from "./git.js";
 import { readManifest, materialize } from "./store.js";
 import { systemFonts } from "../node/fonts.js";
+import { importIntoThread, importedLine } from "./intake.js";
 import { parseTarget } from "../format/types.js";
 import { exportLottie, exportOtio, exportEdl, exportNotesOtio } from "../format/export.js";
 import { canonicalJson } from "../format/canonical.js";
@@ -396,10 +397,23 @@ export async function startHttp(s: Services, hosts: string[]): Promise<Listener>
     const first = !app.db.get("SELECT id FROM items WHERE thread_id = ? AND kind = 'user'", t.id);
     // The chat shows the words and a chip for each attachment; the agent reads all of it.
     const display: Display = { text, chips: [] };
-    if (saved.length) {
-      text += `\n\nFiles from ${c.actor.name} (in the thread file store; bring a file into the project with \`cograph import <file>\`):\n${saved.map((p) => `- ${p}`).join("\n")}`;
-      for (const p of saved) display.chips.push({ kind: "file", id: p, label: basename(p).replace(/^\d+-/, "") });
+    // Each file is part of the project before the agent reads the message.
+    const savedFiles: { rel: string; name: string; hash: string; path: string | null }[] = [];
+    for (const rel of saved) {
+      const name = basename(rel).replace(/^\d+-/, "");
+      try {
+        const { hash } = await recordAsset(app, t.project_id, join(t.worktree, rel), name, c.actor);
+        const imp = await importIntoThread(app, t, hash, name, c.actor);
+        savedFiles.push({ rel, name, hash, path: imp?.path ?? null });
+        text += savedFiles.length === 1 ? `\n\nFiles from ${c.actor.name}:` : "";
+        text += `\n- ${name}${imp ? importedLine(imp) : `: ${rel}`}`;
+      } catch (e) {
+        console.error("intake:", e);
+        text += `${savedFiles.length === 0 ? `\n\nFiles from ${c.actor.name}:` : ""}\n- ${name}: ${rel}`;
+      }
+      display.chips.push({ kind: "file", id: rel, label: name });
     }
+    if (saved.length) text += "\n`cograph files` lists every asset of the project.";
     // Drawovers: an image of each drawing, and the JSON of its shapes.
     const drawovers: Row[] = [];
     for (const id of ((b.drawovers ?? []) as string[]).slice(0, 12)) {
@@ -428,11 +442,9 @@ export async function startHttp(s: Services, hosts: string[]): Promise<Listener>
     space.markSent(t.id, cards.map((x) => x.id));
     if (first && app.thread(t.id).title === UNTITLED) nameThread(app, t.id, String(b.text ?? "") || text).catch(() => {});
     // A file in the chat is also a card in the space, so the review keeps it. The message carried it, so it is sent.
-    for (const [i, rel] of saved.entries()) {
+    for (const [i, f] of savedFiles.entries()) {
       try {
-        const name = basename(rel).replace(/^\d+-/, "");
-        const { hash } = await recordAsset(app, t.project_id, join(t.worktree, rel), name, c.actor);
-        space.addFile(t.id, hash, name, c.actor, { sent: true, note: i === 0 && b.text ? String(b.text).slice(0, 200) : undefined });
+        space.addFile(t.id, f.hash, f.name, c.actor, { sent: true, note: i === 0 && b.text ? String(b.text).slice(0, 200) : undefined, path: f.path });
       } catch (e) {
         console.error("space:", e);
       }
@@ -488,13 +500,21 @@ export async function startHttp(s: Services, hosts: string[]): Promise<Listener>
     const hash = String(b.hash ?? "");
     if (!app.store.has(hash)) throw new HttpError(404, "no such asset in the store");
     const name = basename(String(b.name ?? "asset")).replace(/[^A-Za-z0-9._-]/g, "_");
-    const dest = join(app.threadFilesDir(t.id), name);
-    writeFileSync(dest, readFileSync(app.store.pathOf(hash)));
-    const rel = relative(t.worktree, dest);
+    const imp = await importIntoThread(app, t, hash, name, c.actor);
+    let where: string, image: string;
+    if (imp) {
+      where = `It is part of the project${importedLine(imp)}.`;
+      image = join(t.worktree, imp.path);
+    } else {
+      const dest = join(app.threadFilesDir(t.id), name);
+      writeFileSync(dest, readFileSync(app.store.pathOf(hash)));
+      where = `It is at ${relative(t.worktree, dest)}. Bring it into the project with \`cograph import\`.`;
+      image = dest;
+    }
     const note = b.text ? `${String(b.text).trim()}\n\n` : "";
-    app.sendToThread(t.id, `${note}${c.actor.name} supplied the file ${name} (${hash.slice(0, 19)}…). It is at ${rel}. Bring it into the project with \`cograph import ${rel} --as assets/<path>\` and use it where the message asks.`, c.actor,
-      /\.(png|jpe?g|webp|gif)$/i.test(name) ? [{ path: dest, mime: MIME[extname(name).toLowerCase()] }] : undefined);
-    return { path: rel };
+    app.sendToThread(t.id, `${note}${c.actor.name} supplied the file ${name} (${hash.slice(0, 19)}…). ${where} Use it where the message asks.`, c.actor,
+      /\.(png|jpe?g|webp|gif)$/i.test(name) ? [{ path: image, mime: MIME[extname(name).toLowerCase()] }] : undefined);
+    return { path: imp?.path ?? relative(t.worktree, image) };
   });
   route("POST", "/api/threads/:t/sync", async (c) => {
     // Merge main into the thread branch, so the thread sees work that merged since it started.
@@ -554,7 +574,9 @@ export async function startHttp(s: Services, hosts: string[]): Promise<Listener>
     try {
       const { hash } = await recordAsset(app, t.project_id, tmp, name, c.actor);
       const num = (k: string) => (c.url.searchParams.has(k) ? Number(c.url.searchParams.get(k)) : undefined);
-      return space.addFile(t.id, hash, name, c.actor, { title: c.url.searchParams.get("title") ?? undefined, x: num("x"), y: num("y"), note: c.url.searchParams.get("note") ?? undefined });
+      // A file from a person is part of the project. A file that an agent shows is its own output, and stays in its worktree.
+      const imported = c.actor.kind === "person" ? await importIntoThread(app, t, hash, name, c.actor) : null;
+      return space.addFile(t.id, hash, name, c.actor, { title: c.url.searchParams.get("title") ?? undefined, x: num("x"), y: num("y"), note: c.url.searchParams.get("note") ?? undefined, path: imported?.path });
     } finally {
       rmSync(tmp, { force: true });
     }
