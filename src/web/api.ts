@@ -1,4 +1,9 @@
-/** The HTTP API of the server, from the browser. */
+/**
+ * The HTTP API of the server, from the browser. src/api/types.ts has the
+ * JSON of each answer: give its type as the type argument, for example
+ * get<Thread[]>(`/api/projects/${id}/threads`).
+ */
+import type { ApiErrorBody } from "../api/types.js";
 
 let token: string | null = null;
 
@@ -23,6 +28,15 @@ export class ApiError extends Error {
   }
 }
 
+/** The text of the error of an answer, or a text from its status. */
+function errorOf(data: unknown, status: number): string {
+  const error = typeof data === "object" && data !== null ? (data as Partial<ApiErrorBody>).error : undefined;
+  return error ?? `HTTP ${status}`;
+}
+
+// The default type argument of api, get and post is any, because some
+// modules of the client read an answer with no type argument. When each
+// call names its type, change the default to unknown.
 export async function api<T = any>(method: string, path: string, body?: unknown, as: string | null = token): Promise<T> {
   const res = await fetch(path, {
     method,
@@ -30,9 +44,9 @@ export async function api<T = any>(method: string, path: string, body?: unknown,
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
   const text = await res.text();
-  let data: any;
+  let data: unknown;
   try { data = JSON.parse(text); } catch { data = text; }
-  if (!res.ok) throw new ApiError(res.status, data?.error ?? `HTTP ${res.status}`);
+  if (!res.ok) throw new ApiError(res.status, errorOf(data, res.status));
   return data as T;
 }
 
@@ -44,11 +58,12 @@ export function mediaUrl(path: string): string {
   return path + (path.includes("?") ? "&" : "?") + `token=${encodeURIComponent(token ?? "")}`;
 }
 
-export async function upload(path: string, file: File): Promise<any> {
+/** Send a file as the body of a POST. The answer is of type T, for example Uploaded or SpaceItem. */
+export async function upload<T = unknown>(path: string, file: File): Promise<T> {
   const res = await fetch(path, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/octet-stream" }, body: file });
-  const data = await res.json();
-  if (!res.ok) throw new ApiError(res.status, data?.error ?? `HTTP ${res.status}`);
-  return data;
+  const data: unknown = await res.json();
+  if (!res.ok) throw new ApiError(res.status, errorOf(data, res.status));
+  return data as T;
 }
 
 export function fileToBase64(file: File): Promise<string> {

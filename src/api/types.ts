@@ -622,7 +622,7 @@ export interface ApiErrorBody {
 // ------------------------------------------------------------ events
 
 /** The project and the thread of an event, when it has them. */
-interface Scope {
+export interface Scope {
   projectId?: string;
   threadId?: string | null;
 }
