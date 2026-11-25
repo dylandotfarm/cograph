@@ -67,17 +67,18 @@ In Python, import the modules directly: `fcp7` (FCP7 XML), `otio_ops` (OTIO) and
 The FCP7 XML commands change only the elements of the operation. Each other element stays as Premiere wrote it: effects and their keyframes, colour labels, logging data and the settings of the sequence. The FCP7 XML format itself loses this from a Premiere sequence, before the scripts read it:
 
 - Most effects of Premiere: Lumetri colour, warp stabilizer, third-party plug-ins. FCP7 XML keeps the basic motion, opacity, crop, speed and a small set of standard filters.
-- The parameters of a MOGRT (a Motion Graphics template) and of the Essential Graphics panel. A MOGRT comes back as a plain clip, or not at all. To change the parameters of a MOGRT, use the `mogrt-params` skill.
+- The parameters of a MOGRT (a Motion Graphics template) and of the Essential Graphics panel. A MOGRT comes back as a plain clip, or not at all. Change the parameters of a MOGRT in Premiere.
 - Adjustment layers, nested sequences as a link to the project, multicam clips, and track mattes.
 
 OTIO keeps less than FCP7 XML: clips, gaps, transitions, markers, media paths, and a speed as a linear time warp. It loses all other effects. `convert` from XML to OTIO, then back, loses the effects of the XML.
 
 ## Limits
 
-- `reorder`, `speed` and `split` refuse a track that has a transition. Tell the person to remove the transitions in Premiere, export again, and add them after the change.
-- `speed` does a constant speed only: no speed ramp (time remapping with keyframes), and no reverse.
+- `reorder`, `speed` and `split` refuse a track that has a transition. This includes the track of a linked clip, for example an audio crossfade on A1. Tell the person to remove the transitions in Premiere, export again, and add them after the change.
+- `reorder` refuses a move that makes two clips overlap. This can occur when a track with linked clips also has a clip with no link, for example a sound effect on A1.
+- `speed` does a constant speed only, and no reverse. It refuses a clip that has a speed ramp (time remapping with keyframes), because it would remove the ramp.
 - In an FCP7 XML clip at a speed that is not 100 percent, the in and the out point are in retimed frames, as in Final Cut Pro 7. The script removes the Premiere ticks of that clip, so Premiere reads the frames. After the person imports a speed change, ask them to look at the first and the last frame of the clip.
-- OTIO has no links between clips. In an OTIO file, `reorder` and `speed` also change each clip on another track with the same name and the same start.
+- OTIO has no links between clips. In an OTIO file, `reorder` and `speed` also change each clip on another track with the same name and the same start. `reorder` refuses an OTIO file when such a track does not match the track that you name, one clip for one clip: for example, A1 has a sound effect, or a shot has no audio. Otherwise the audio would go out of sync. For that edit, use the FCP7 XML export, which has links.
 
 ## Give the file to the person
 

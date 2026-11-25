@@ -104,6 +104,37 @@ class ChangeTest(unittest.TestCase):
         with self.assertRaisesRegex(fcp7.Error, "transition"):
             fcp7.reorder(tree, "V1", ["A001_C003.mov", "A002_C001.mov", "B001_C010.mov"])
 
+    def test_reorder_refuses_a_transition_on_the_track_of_a_linked_clip(self):
+        tree = fcp7.load(FIXTURE)
+        fcp7.track(fcp7.sequence(tree), "A1").append(fcp7.ET.Element("transitionitem"))
+        with self.assertRaisesRegex(fcp7.Error, "track A1 has a transition"):
+            fcp7.reorder(tree, "V1", ["V1:3", "V1:1", "V1:2"])
+        self.assertEqual(clips(tree, "V1"), clips(fcp7.load(FIXTURE), "V1"), "a refused reorder changes nothing")
+
+    def test_reorder_refuses_an_overlap_with_a_clip_that_has_no_link(self):
+        tree = fcp7.load(FIXTURE)
+        seq = fcp7.sequence(tree)
+        for cid in ("clipitem-3", "clipitem-6"):
+            fcp7.shift(fcp7.find_clip(seq, cid), 32)
+        sfx = fcp7.copy.deepcopy(fcp7.find_clip(seq, "clipitem-7"))
+        sfx.set("id", "clipitem-8")
+        fcp7.set_text(sfx, "name", "Whoosh.wav")
+        fcp7.set_text(sfx, "start", 170)
+        fcp7.set_text(sfx, "end", 190)
+        fcp7.track(seq, "A1").append(sfx)
+        with self.assertRaisesRegex(fcp7.Error, "on track A1, .* would overlap"):
+            fcp7.reorder(tree, "V1", ["V1:1", "V1:2", "V1:3"])
+        self.assertEqual(fcp7.num(fcp7.find_clip(seq, "clipitem-3"), "start"), 200, "a refused reorder changes nothing")
+
+    def test_speed_refuses_a_speed_ramp(self):
+        tree = fcp7.load(FIXTURE)
+        fcp7.speed(tree, "A002_C001.mov", 50)
+        clip = fcp7.find_clip(fcp7.sequence(tree), "clipitem-2")
+        [p] = [p for p in clip.iter("parameter") if fcp7.text(p, "parameterid") == "variablespeed"]
+        fcp7.set_text(p, "value", 1)
+        with self.assertRaisesRegex(fcp7.Error, "speed ramp"):
+            fcp7.speed(tree, "A002_C001.mov", 25)
+
     def test_conform_by_prefix_and_by_search(self):
         tree = fcp7.load(FIXTURE)
         changes = fcp7.conform(tree, maps=[("/Volumes/RAID/Footage/", "/mnt/media/footage/")])

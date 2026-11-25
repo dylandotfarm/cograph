@@ -59,6 +59,21 @@ class OtioTest(unittest.TestCase):
         with self.assertRaisesRegex(Error, "one time"):
             otio_ops.reorder(t, "V1", ["V1:1"])
 
+    def test_reorder_refuses_a_partner_track_that_does_not_match(self):
+        t = otio_ops.load(FIXTURE)
+        a1 = otio_ops.track(t, "A1")
+        sfx = a1[0].clone()
+        sfx.name = "Whoosh.wav"
+        a1.append(sfx)
+        with self.assertRaisesRegex(Error, "track A1 .* out of sync"):
+            otio_ops.reorder(t, "V1", ["V1:3", "V1:1", "V1:2"])
+        self.assertEqual(clips(t, "V1"), clips(otio_ops.load(FIXTURE), "V1"), "a refused reorder changes nothing")
+
+    def test_a_clip_name_with_a_colon_is_a_name(self):
+        t = otio_ops.load(FIXTURE)
+        otio_ops.find_clip(t, "A002_C001.mov").name = "Take:2"
+        self.assertEqual(otio_ops.find_clip(t, "Take:2").name, "Take:2")
+
     def test_a_track_with_a_transition_is_refused(self):
         t = otio_ops.load(FIXTURE)
         v1 = otio_ops.track(t, "V1")
@@ -105,6 +120,13 @@ class OtioTest(unittest.TestCase):
             self.assertEqual(clips(t, "V1"), clips(otio_ops.load(FIXTURE), "V1"))
             otio_ops.convert(FIXTURE, f"{d}/b.xml")
             self.assertIn("<xmeml", Path(f"{d}/b.xml").read_text())
+
+    def test_convert_refuses_the_input_and_an_unknown_extension(self):
+        for args, message in ((["convert", str(FIXTURE), str(FIXTURE)], "must not be the input"), (["convert", str(FIXTURE), "/tmp/x.edl"], "takes a .xml")):
+            r = subprocess.run([sys.executable, str(SCRIPTS / "premiere.py"), *args], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 1)
+            self.assertIn(message, r.stderr)
+            self.assertNotIn("Traceback", r.stderr)
 
 
 if __name__ == "__main__":

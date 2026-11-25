@@ -275,6 +275,12 @@ def clip_speed(clip):
     return 100.0
 
 
+def has_ramp(clip):
+    """True when the clip has a speed ramp: time remapping with keyframes."""
+    return any(text(p, "parameterid") == "variablespeed" and text(p, "value") not in ("", "0")
+               for f in clip.findall("filter") if text(f, "effect/effectid") == "timeremap" for p in f.iter("parameter"))
+
+
 def clip_info(clip, label):
     f = clip.find("file")
     return {
@@ -331,17 +337,31 @@ def reorder(tree, track_label, order, seq_name=None):
         names = ", ".join(text(c, "name") for c in items)
         raise Error(f"name each clip of {track_label} one time, in the new order. The clips are: {names}")
     at = min(num(c, "start") for c in items)
-    moved = []
+    plan = {}
     for c in picked:
         delta = at - num(c, "start")
         at += num(c, "end") - num(c, "start")
-        moved.append((c, delta))
-    for c, delta in moved:
         for x in [c] + linked(seq, c):
-            shift(x, delta)
+            plan[id(x)] = (x, delta)
+    check_plan(seq, plan)
+    for x, delta in plan.values():
+        shift(x, delta)
     for _, _, tr in tracks(seq):
         sort_track(tr)
     fix_links(seq)
+
+
+def check_plan(seq, plan):
+    """Refuse a move of clips (ID of the clip: (clip, frames)) when a track that it touches has a transition, or when two clips would overlap."""
+    for label, _, t in tracks(seq):
+        items = t.findall("clipitem")
+        if not any(id(c) in plan for c in items):
+            continue
+        check_no_transitions(t, label)
+        spans = sorted((num(c, "start") + plan.get(id(c), (c, 0))[1], num(c, "end") + plan.get(id(c), (c, 0))[1], text(c, "name")) for c in items)
+        for (_, end, name), (start, _, other) in zip(spans, spans[1:]):
+            if start < end:
+                raise Error(f"on track {label}, {name} would overlap {other}. Move or remove the clips that have no link on {label} in Premiere, and export again")
 
 
 def conform(tree, maps=(), search=()):
@@ -406,6 +426,9 @@ def speed(tree, selector, percent, seq_name=None):
     for lab, _, t in tracks(seq):
         if any(owners[id(c)] is t for c in group):
             check_no_transitions(t, lab)
+    for c in group:
+        if has_ramp(c):
+            raise Error(f"{text(c, 'name')} has a speed ramp. This script sets a constant speed only, and would remove the ramp: change the ramp in Premiere")
     for c in group:
         delta, old_end = retime(seq, c, percent)
         for later in owners[id(c)].findall("clipitem"):

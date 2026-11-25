@@ -5,6 +5,8 @@ the timeline. OTIO has no links between clips, so an operation on a video clip
 also changes each clip of another track with the same name and the same start.
 """
 import copy
+import re
+from pathlib import Path
 
 import opentimelineio as otio
 
@@ -68,7 +70,7 @@ def check_no_transitions(t, label):
 
 def find_clip(timeline, selector):
     """The clip that `selector` names: a clip name, or TRACK:N (for example V1:2)."""
-    if ":" in selector and selector.split(":")[1].isdigit():
+    if re.fullmatch(r"[VAva]\d+:\d+", selector):
         label, n = selector.split(":")
         items = clips(track(timeline, label))
         if not 1 <= int(n) <= len(items):
@@ -156,11 +158,16 @@ def reorder(timeline, track_label, order, seq_name=None):
     for c in items:
         for p in partners(timeline, c):
             others.setdefault(id(p.parent()), (p.parent(), {}))[1][id(c)] = p
+    labels = {id(tr): lab for lab, tr in tracks(timeline)}
+    for other, by_clip in others.values():
+        label = labels[id(other)]
+        check_no_transitions(other, label)
+        if not len(by_clip) == len(items) == len(clips(other)):
+            raise Error(f"track {label} has clips that are not partners of the clips of {track_label}, or {track_label} has a clip with no partner on {label}. "
+                        f"The clips of {label} would not move, and the audio would go out of sync. Use the FCP7 XML export, which has links, or make the two tracks match in Premiere")
     restack(t, picked)
     for other, by_clip in others.values():
-        if len(by_clip) == len(items) == len(clips(other)):
-            check_no_transitions(other, other.name)
-            restack(other, [by_clip[id(c)] for c in picked])
+        restack(other, [by_clip[id(c)] for c in picked])
 
 
 def restack(t, order):
@@ -208,8 +215,11 @@ def speed(timeline, selector, percent, seq_name=None):
         raise Error("the speed must be more than 0 percent. This script does not reverse a clip")
     clip = find_clip(timeline, selector)
     rate = frame_rate(timeline)
-    for c in [clip] + partners(timeline, clip):
-        check_no_transitions(c.parent(), c.parent().name)
+    group = [clip] + partners(timeline, clip)
+    labels = {id(tr): lab for lab, tr in tracks(timeline)}
+    for c in group:
+        check_no_transitions(c.parent(), labels.get(id(c.parent()), c.parent().name))
+    for c in group:
         retime(c, percent, rate)
 
 
@@ -241,5 +251,17 @@ def split(timeline, cut_frames, seq_name=None):
 
 def convert(src, dst):
     """Write the timeline of `src` to `dst` in the format of its extension: .otio or .xml (FCP7, with otio-fcp-adapter)."""
+    for p in (src, dst):
+        if not str(p).lower().endswith((".otio", ".xml")):
+            raise Error(f"{p}: convert takes a .xml (FCP7 XML) or a .otio file")
+    if Path(src).resolve() == Path(dst).resolve():
+        raise Error("write to a new file: the output must not be the input file")
+    try:
+        _convert(src, dst)
+    except otio.exceptions.OTIOError as e:
+        raise Error(f"OTIO cannot convert {src}: {e}") from e
+
+
+def _convert(src, dst):
     t = otio.adapters.read_from_file(str(src), adapter_name="fcp_xml" if str(src).endswith(".xml") else None)
     otio.adapters.write_to_file(t, str(dst), adapter_name="fcp_xml" if str(dst).endswith(".xml") else None)
