@@ -42,9 +42,9 @@ a decision depends on it.
   skills (section 4).
 - **cograph writes its own skills.** Skills live in the cograph repository, or in a second
   repository for skills. A person can also ask an agent to make a skill in a conversation,
-  from the work of the thread or from a video, for one project or for all projects. A restricted subagent can find public skills as a starting point; a
-  person or an agent then reads them and writes a cograph skill from them. Public skills are a
-  risk: the Snyk ToxicSkills audit (February 2026) found flaws or prompt injection in about 37%
+  from the work of the thread or from a video, for one project or for all projects (section
+  4.6). A restricted subagent can find public skills as a starting point; a person or an agent
+  then reads them and writes a cograph skill from them. Public skills are a risk: the Snyk ToxicSkills audit (February 2026) found flaws or prompt injection in about 37%
   of 3,984 public skills, and 76 malicious payloads.
 - **For reference: vendor MCP servers.** Cinema 4D 2026.4, Illustrator (Beta) 30.4, Maya 2027.3,
   Unreal 5.8, TouchDesigner, Rive, Sketch and Resolve Studio 21.1 have an MCP server in the
