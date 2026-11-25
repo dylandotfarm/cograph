@@ -10,7 +10,7 @@ import type { App, Actor } from "./app.js";
 import { HttpError } from "./app.js";
 import { now, type ApprovalRow, type MergeRow, type NoteRow, type RenderRow, type SpaceItemRow, type ThreadRow } from "./db.js";
 import type { BoardApproved, Checks, Note, NoteStatus, RenderApproved, RenderInfo, SpaceItemMeta } from "../api/types.js";
-import { errorMessage } from "./errors.js";
+import { errorMessage } from "../node/errors.js";
 import { askReviewer, parseVerdict, reviewerContent, type Verdict } from "./reviewer.js";
 import { stillEnv } from "./canvas.js";
 import { git } from "./git.js";

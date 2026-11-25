@@ -12,7 +12,7 @@ import { git, gitOk, authorEnv, safeRef } from "./git.js";
 import { canonicalJson } from "../format/canonical.js";
 import { formatProject, loadProject } from "../node/load.js";
 import type { Actor, Chip, Client, HubEvent, Item, ItemData, ItemKind, Joined, Thread, ThreadKind } from "../api/types.js";
-import { errorMessage } from "./errors.js";
+import { errorMessage } from "../node/errors.js";
 
 export type { Actor, Chip, HubEvent, ThreadKind };
 

@@ -11,7 +11,7 @@ import { join, relative } from "node:path";
 import type { App, Actor, Display } from "./app.js";
 import { PKG_ROOT } from "./app.js";
 import type { ThreadRow } from "./db.js";
-import { errorMessage } from "./errors.js";
+import { errorMessage } from "../node/errors.js";
 import { findClaude, imageBlock, inputField, type UserContent } from "./claude.js";
 
 interface Queued {

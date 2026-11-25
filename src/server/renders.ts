@@ -13,7 +13,7 @@ import type { App, Actor } from "./app.js";
 import { HttpError } from "./app.js";
 import { now, type Fields, type RenderRow, type ThreadRow } from "./db.js";
 import type { Render, RenderInfo } from "../api/types.js";
-import { errorMessage } from "./errors.js";
+import { errorMessage } from "../node/errors.js";
 import { gitOk, isDirty } from "./git.js";
 import { loadProject } from "../node/load.js";
 import { validateProject } from "../format/validate.js";

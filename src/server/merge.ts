@@ -12,7 +12,7 @@ import type { App, Actor } from "./app.js";
 import { HttpError } from "./app.js";
 import { now, type Fields, type MergeRow, type RenderRow, type ThreadRow } from "./db.js";
 import type { ThreadMeta } from "../api/types.js";
-import { errorMessage } from "./errors.js";
+import { errorMessage } from "../node/errors.js";
 import { git, gitOk, authorEnv, isDirty } from "./git.js";
 import { changesForRange } from "./changes.js";
 

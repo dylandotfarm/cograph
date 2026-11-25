@@ -12,7 +12,7 @@ import type { App, Actor } from "./app.js";
 import { HttpError } from "./app.js";
 import { now, type FleetMessageRow } from "./db.js";
 import type { FleetMessage } from "../api/types.js";
-import { errorMessage } from "./errors.js";
+import { errorMessage } from "../node/errors.js";
 import { findClaude, inputField } from "./claude.js";
 import type { Fleet } from "./fleet.js";
 

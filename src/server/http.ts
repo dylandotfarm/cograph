@@ -11,7 +11,7 @@ import { basename, join } from "node:path";
 import { WebSocketServer, type WebSocket } from "ws";
 import { HttpError, PKG_ROOT } from "./app.js";
 import type { Listener } from "./fleet.js";
-import { errorMessage, errorStatus } from "./errors.js";
+import { errorMessage, errorStatus } from "../node/errors.js";
 import type { HelloEvent } from "../api/types.js";
 import { bearer, inside, send, serveFile, type Handler, type Route, type Services } from "./routes/common.js";
 import { fleetRoutes } from "./routes/fleet.js";

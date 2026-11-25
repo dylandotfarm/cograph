@@ -14,7 +14,7 @@ import { Merges } from "./merge.js";
 import { startHttp, type Services } from "./http.js";
 import { Space } from "./space.js";
 import { haveFfmpeg } from "../node/media.js";
-import { errorMessage } from "./errors.js";
+import { errorMessage } from "../node/errors.js";
 
 export function defaultHome(): string {
   return process.env.COGRAPH_HOME ?? join(homedir(), ".cograph");
