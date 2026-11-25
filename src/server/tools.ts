@@ -6,7 +6,9 @@
 import { hostname } from "node:os";
 import { checkAnswer } from "../api/check.js";
 import { Inventory, type ToolRow } from "../api/inventory.js";
+import type { CatalogSkill } from "../api/types.js";
 import { PROBE_EVERY_MS, probe } from "../node/probe.js";
+import { canonicalAppId } from "../node/apps.js";
 import { errorMessage } from "../node/errors.js";
 import { cleanName, type App } from "./app.js";
 import { now, type WorkerRow } from "./db.js";
@@ -74,4 +76,27 @@ export function fleetTools(app: App): ToolRow[] {
     }
   }
   return rows.sort((a, b) => a.name.localeCompare(b.name) || a.machine.localeCompare(b.machine));
+}
+
+/** The apps of the fleet, or null when no machine has sent an inventory yet. */
+export function fleetToolsOrNull(app: App): ToolRow[] | null {
+  const hasInventory = app.db.all<WorkerRow>("SELECT * FROM workers").some((w) => inventoryOf(w) !== null);
+  return hasInventory ? fleetTools(app) : null;
+}
+
+/**
+ * Whether the fleet can run a skill now: one route of the skill works. A
+ * skill may name an app by its bundle ID or flatpak ID too. The
+ * file route needs no app. The headless and computer routes need a machine
+ * with an app of the skill and that route. The instance route also needs a
+ * free instance. Null when there is no inventory to say.
+ */
+export function canRunOn(skill: Pick<CatalogSkill, "apps" | "routes">, tools: ToolRow[] | null): boolean | null {
+  if (!tools) return null;
+  const want = new Set(skill.apps.map((a) => canonicalAppId(a).toLowerCase()));
+  const hasApp = (t: ToolRow) => want.has(t.app.toLowerCase());
+  return skill.routes.some((r) => {
+    if (r === "file") return true;
+    return tools.some((t) => hasApp(t) && t.routes.includes(r) && (r !== "instance" || (t.instances?.free ?? 0) > 0));
+  });
 }

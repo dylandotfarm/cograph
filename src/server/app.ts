@@ -36,6 +36,8 @@ export interface Config {
   localWorker: boolean;
   /** Turn agents off, for tests and for a server with no Claude login. */
   agents: boolean;
+  /** The folder of the skill library that `cograph skills` reads. */
+  library: string;
 }
 
 const NAME_RE = /^[A-Za-z0-9_.-]{1,32}$/;

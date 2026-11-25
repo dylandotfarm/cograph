@@ -676,3 +676,47 @@ export type ServerEvent = z.infer<typeof ServerEvent>;
 export type HubEventType = HubEvent["type"];
 /** The event of one type. */
 export type HubEventOf<K extends HubEventType> = Extract<HubEvent, { type: K }>;
+
+const skillRoute = z.enum(["file", "headless", "instance", "computer"]);
+const skillRunsOn = z.enum(["server", "worker", "instance"]);
+
+/** GET /api/skills: one skill of the library catalog. */
+export const CatalogSkill = z.object({
+  name: str,
+  description: str,
+  apps: z.array(str),
+  routes: z.array(skillRoute),
+  runsOn: skillRunsOn,
+});
+export type CatalogSkill = z.infer<typeof CatalogSkill>;
+
+export const SkillList = z.object({ skills: z.array(CatalogSkill) });
+export type SkillList = z.infer<typeof SkillList>;
+
+/** GET /api/skills/:name: the instructions of one skill and its files. */
+export const SkillDoc = z.object({
+  name: str,
+  /** The folder of the skill on the server machine. */
+  dir: str,
+  /** SKILL.md, the whole text. */
+  text: str,
+  /** Each file of the skill, relative to its folder. */
+  files: z.array(str),
+});
+export type SkillDoc = z.infer<typeof SkillDoc>;
+
+/** One skill that the finder returns for a request. */
+export const FoundSkill = z.object({
+  name: str,
+  /** One line on why the skill fits the request. */
+  why: str,
+  routes: z.array(skillRoute),
+  runsOn: skillRunsOn,
+  /** Whether the apps of the fleet can run the skill now (see canRunOn in src/server/tools.ts). Null: no machine has sent an inventory yet. */
+  canRun: z.nullable(bool),
+});
+export type FoundSkill = z.infer<typeof FoundSkill>;
+
+/** POST /api/skills/find: at most five skills. `by` says whether the model or a word match chose them. */
+export const SkillsFound = z.object({ skills: z.array(FoundSkill), by: z.enum(["model", "words"]) });
+export type SkillsFound = z.infer<typeof SkillsFound>;

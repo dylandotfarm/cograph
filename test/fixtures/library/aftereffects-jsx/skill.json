@@ -1,0 +1,1 @@
+{ "apps": ["com.adobe.AfterEffects"], "routes": ["instance", "headless"], "runsOn": "instance", "os": ["macos", "windows"], "source": { "kind": "cograph" } }

@@ -1,6 +1,6 @@
 ---
 name: cograph
-description: The cograph work loop for an agent in a cograph thread — check, look, commit with a change record, render for review, answer review notes, and deliver artifacts in the format that a person asks for. Use at the start of every cograph task and whenever review notes arrive.
+description: The cograph work loop for an agent in a cograph thread — check, look, commit with a change record, render for review, answer review notes, find the tool skills for an app, and deliver artifacts in the format that a person asks for. Use at the start of every cograph task and whenever review notes arrive.
 ---
 
 # The cograph loop
@@ -36,6 +36,29 @@ The project keeps three kinds of files apart:
 - Artifacts: the files that you deliver with `cograph artifact`. They are not in git.
 
 A project can grow its own folders as the work needs them, for example `tools/` for scripts. Keep these three apart.
+
+## Find the skills for an app
+
+The skills for creative tools (Premiere, After Effects, Blender, Nuke and others) are in a library on the server, not in your skill list. When a request names an app, or needs one ("fix the Premiere XML", "make this in After Effects"):
+
+1. Find the skills for the request:
+
+   ```
+   cograph skills find "fix the markers in the Premiere XML that the editor sent"
+   cograph skills find "build the comp" --app com.adobe.AfterEffects
+   ```
+
+   You get at most five skills. For each skill: its name, why it fits, its route (`file`, `headless`, `instance` or `computer`), and where it runs.
+
+2. Read each skill that you need, and follow it:
+
+   ```
+   cograph skills read premiere-interchange
+   ```
+
+   This prints `SKILL.md` and the files of the skill (scripts and tests), with the folder that holds them.
+
+`cograph skills list [--app <id>]` prints the whole catalog. If no skill fits, do the work with the tools that you have, and say that the library has no skill for it.
 
 ## 2. Change the source
 

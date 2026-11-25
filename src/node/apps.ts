@@ -73,6 +73,16 @@ export function appById(id: string): KnownApp | undefined {
   return byId.get(id);
 }
 
+/**
+ * The app ID of the table for an ID that a skill gives: the app ID, a
+ * bundle ID or a flatpak ID, in any case. An unknown ID stays as it is.
+ */
+export function canonicalAppId(id: string): string {
+  const x = id.toLowerCase();
+  const a = KNOWN_APPS.find((k) => k.id.toLowerCase() === x) ?? appByBundle(id) ?? KNOWN_APPS.find((k) => k.flatpak?.some((f) => f.toLowerCase() === x));
+  return a?.id ?? id;
+}
+
 /** The known app of a macOS bundle ID. A table entry that ends with a dot is a prefix. */
 export function appByBundle(bundleId: string): KnownApp | undefined {
   const b = bundleId.toLowerCase();
