@@ -98,9 +98,12 @@ export function mountFleet(el: HTMLElement): () => void {
       if (mode === "localhost" && !onLoopback && !confirm("In localhost mode only the server machine can connect. This browser is on another address, so it loses the connection. Change the mode?")) return;
       act(() => post("/api/fleet/mode", { mode }), `the fleet is served on ${mode} now`).then(() => load());
     };
+    // The QR code holds the browser link, so it shows only next to that command.
+    const code = qr(f.join);
     const invite = h("div.invite-body");
     const paintInvite = () => {
       const w = WAYS.find((x) => x.id === way)!;
+      code.hidden = way !== "web";
       clear(invite,
         h("div.btns.seg", null, WAYS.map((x) => h(`button.small${x.id === way ? ".on" : ""}`, { onclick: () => { way = x.id; paintInvite(); } }, x.label))),
         cmdLine(f.commands[way]),
@@ -111,7 +114,7 @@ export function mountFleet(el: HTMLElement): () => void {
     const me = state.me?.userId;
     clear(el, h("div.scroll.fleet", null,
       h("div.fleet-grid", null,
-        box("invite a machine", h("div.join", null, qr(f.join), invite)),
+        box("invite a machine", h("div.join", null, code, invite)),
         box(`machines · ${clients.length + workers.length}`, h("table.log", null,
           clients.map((c: any) => h("tr", null,
             h("td", null, c.id === me ? h("button.link", { title: "Change your name. Your past work shows the new name.", onclick: rename }, c.name) : c.name, c.id === me ? h("span.dim", null, " (you)") : null),
@@ -140,7 +143,7 @@ export function mountFleet(el: HTMLElement): () => void {
               h("button.small", { onclick: () => { if (confirm("Make a new random join token? The old token stops working for new machines.")) act(() => post("/api/fleet/token", {}), "the fleet has a new join token").then(() => load()); } }, "random")),
             h("p.dim", null, "A new token stops new machines that use the old one. The machines that joined before stay in."))
         ]),
-        box("fleet agent", [chatLog, chatEl], "", h("span.dim", null, "changes these settings when you ask")),
+        box("fleet agent", [chatLog, chatEl], "", state.me?.server.agents ? h("span.dim", null, "changes these settings when you ask") : null),
       ),
     ));
     paintChat();
