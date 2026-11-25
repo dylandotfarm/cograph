@@ -3,3 +3,4 @@ dist/
 *.log
 .cograph-data/
 library/catalog.json
+__pycache__/

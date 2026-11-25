@@ -1,0 +1,8 @@
+{
+  "apps": ["com.adobe.PremierePro"],
+  "routes": ["file"],
+  "runsOn": "server",
+  "os": [],
+  "appVersions": ">=26.0",
+  "source": { "kind": "cograph" }
+}

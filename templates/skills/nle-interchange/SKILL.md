@@ -15,3 +15,4 @@ cograph export edl sequence:<id>        exports/<id>.edl          (CMX 3600, for
 - The command prints a warning for each part that has no form in the target format (for example particles in Lottie, or a dip to colour in an EDL). Tell the person about each warning.
 - An OTIO or EDL file points to one media file for each shot (`renders/<shot>.mp4`). Tell the person to download the approved render of each shot from the client and put it there.
 - Commit an export only when the person asks for it in the repository.
+- These commands turn cograph work into a new file. For a file that comes from an editor (an XML or an OTIO that a person exported from Premiere Pro, to read or change), run `cograph skills read premiere-interchange`.

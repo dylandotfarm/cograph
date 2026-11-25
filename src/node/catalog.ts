@@ -95,12 +95,12 @@ export function writeCatalog(dir: string): Catalog {
   return c;
 }
 
-/** Each file of a skill, relative to its folder. */
+/** Each file of a skill, relative to its folder. A hidden file and the bytecode that Python writes are not part of the skill. */
 export function skillFiles(dir: string): string[] {
   const out: string[] = [];
   const walk = (d: string) => {
     for (const e of readdirSync(d, { withFileTypes: true })) {
-      if (e.name.startsWith(".")) continue;
+      if (e.name.startsWith(".") || e.name === "__pycache__") continue;
       const p = join(d, e.name);
       if (e.isDirectory()) walk(p);
       else out.push(relative(dir, p));
