@@ -201,10 +201,15 @@ function paintSide(v: BoardView) {
   const fr = v.selected ? board.frameMap[v.selected] : null;
   const head = h("div.side-actions", null,
     h("button.ok.wide", { onclick: () => {
+      // Read the board at the click. The side can show the last board until the notes of a new board load.
+      const board = v.board;
+      if (!board) return;
       if (!confirm(`Approve board "${board.name ?? board.id}"${t ? ` of the thread "${t.title}"` : " on main"}?${t ? " The branch goes into the merge queue." : ""}`)) return;
       act(() => post<BoardApproved>(`/api/projects/${state.projectId}/boards/${encodeURIComponent(board.id)}/approve`, { thread: t?.id ?? null }), "the board is approved");
     } }, "✓ approve board"),
     h("button.wide", { title: "one shot thread for each frame of the approved board", onclick: () => {
+      const board = v.board;
+      if (!board) return;
       if (!confirm("Start one shot thread for each frame of this approved board? Each agent starts at once.")) return;
       act(async () => {
         const r = await post<{ threads: Thread[] }>(`/api/projects/${state.projectId}/boards/${encodeURIComponent(board.id)}/shots`, { thread: t?.id ?? null });
@@ -234,6 +239,8 @@ function paintChat(v: BoardView) {
     h("span.dim", null, n ? `${n} shape${n > 1 ? "s" : ""} drawn` : "pick a tool (s h a r d t) to draw on the frame"),
     h("span.spacer"),
     t ? h("button.primary", { onclick: async () => {
+      // Do nothing for a board that is not open now. The chat bar shows the new board soon.
+      if (v.board !== board) return;
       const d = await act(() => post<Note>(`/api/projects/${state.projectId}/drawovers`, { ...(v.opts.itemId ? { itemId: v.opts.itemId } : {}), board: board.id, boardFrame: fr.id, threadId: t.id, shapes: v.ink.draft }));
       if (!d) return;
       addToChat(t.id, { kind: "drawover", id: d.id, label: `board ${board.id} · ${fr.title ?? fr.id}${n ? ` · ${n} shape${n > 1 ? "s" : ""}` : ""}`, thumb: mediaUrl(`/api/drawovers/${d.id}/image`) });

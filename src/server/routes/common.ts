@@ -83,7 +83,10 @@ export type Body = Record<string, unknown>;
 export async function json(c: Ctx): Promise<Body> {
   const b = await readBody(c.req, MAX_JSON);
   if (b.length === 0) return {};
-  try { return JSON.parse(b.toString("utf8")); } catch { throw new HttpError(400, "the body is not valid JSON"); }
+  let body: unknown;
+  try { body = JSON.parse(b.toString("utf8")); } catch { throw new HttpError(400, "the body is not valid JSON"); }
+  if (!isRecord(body) || Array.isArray(body)) throw new HttpError(400, "the body is not a JSON object");
+  return body;
 }
 
 /** A field as text, or undefined when it is missing or null. */

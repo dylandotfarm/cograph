@@ -66,5 +66,11 @@ export function mountSpace(el: HTMLElement): () => void {
   const off = onEvent((e) => onSpaceEvent(sv, e));
   applyView(sv);
   load(sv).then(() => { if (sv.items.length && !hadView) fit(sv); if (state.renderId) focusRender(sv, state.renderId); }).catch((e) => toast(errorMessage(e), "error"));
-  return () => { sv.disposed = true; ro.disconnect(); sv.focus?.unmount(); off(); stopKeys(); stopPaste(); };
+  return () => {
+    sv.disposed = true;
+    if (sv.reloadTimer) clearTimeout(sv.reloadTimer);
+    // Save the view now, because the timer would save it after the space is gone.
+    if (sv.saveTimer) { clearTimeout(sv.saveTimer); localStorage.setItem(sv.viewKey, JSON.stringify(sv.view)); }
+    ro.disconnect(); sv.focus?.unmount(); off(); stopKeys(); stopPaste();
+  };
 }
