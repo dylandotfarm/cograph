@@ -22,6 +22,7 @@ import { buildTarget } from "../format/timeline.js";
 import { renderTimelineFrame, type RenderEnv } from "../format/render.js";
 import { mixTimeline, peaksPerFrame, encodeWav, type Stereo } from "../format/audio.js";
 import { timecode, fps } from "../format/animate.js";
+import { systemFontDirs } from "./fonts.js";
 import { FFMPEG, FFPROBE, decodeAudio, loudness, probe, run } from "./media.js";
 
 export const RENDERER_VERSION = "cograph-render 0.1.0";
@@ -32,12 +33,7 @@ let fontsReady = false;
 function registerSystemFonts() {
   if (fontsReady) return;
   fontsReady = true;
-  const home = process.env.HOME ?? "";
-  // The font folders of Linux, macOS and Windows.
-  for (const dir of ["/usr/share/fonts", "/usr/local/share/fonts", join(home, ".fonts"), join(home, ".local/share/fonts"),
-    "/System/Library/Fonts", "/Library/Fonts", join(home, "Library/Fonts"), "C:\\Windows\\Fonts"]) {
-    if (existsSync(dir)) GlobalFonts.loadFontsFromDir(dir);
-  }
+  for (const dir of systemFontDirs()) GlobalFonts.loadFontsFromDir(dir);
 }
 
 export interface RenderOptions {
@@ -163,7 +159,8 @@ async function loadAssets(project: Project, resolveAsset: (p: string) => string 
     if ([".ttf", ".otf", ".woff2"].includes(ext)) {
       const family = basename(path, ext);
       const key = `${entry.hash} ${family}`;
-      if (!registeredFonts.has(key)) { GlobalFonts.registerFromPath(file, family); registeredFonts.add(key); }
+      // The file name is one name of the font, and the family inside the file ("DejaVu Sans" in DejaVuSans.ttf) is another.
+      if (!registeredFonts.has(key)) { GlobalFonts.registerFromPath(file, family); GlobalFonts.registerFromPath(file); registeredFonts.add(key); }
     }
   }
   return { images, missing };

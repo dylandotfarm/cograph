@@ -35,9 +35,12 @@ export function mountPreview(el: HTMLElement, opts: { target?: string } = {}): (
   const bar = h("div.review-head");
   const transport = h("div.transport");
   const scrub = h("input.scrub", { type: "range", min: 0, max: 0, value: 0 }) as HTMLInputElement;
-  const info = h("div.preview-info");
-  const stage = h("div.stage", null, canvas);
-  clear(el, h("div.review", null, bar, h("div.review-main", null, h("div.review-left", null, stage, transport, scrub), h("div.review-right", null, info))));
+  // The problems of the source and the fonts that are missing: a warning button in the player, and a list that it opens.
+  const alerts = h("div.preview-alerts");
+  const stage = h("div.stage", null, canvas, alerts);
+  clear(el, h("div.review", null, bar, h("div.review-main.single", null, h("div.review-left", null, stage, transport, scrub))));
+  let fontsMissing: string[] = [];
+  let alertsOpen = false;
 
   const fps = () => (project ? project.project.rate[0] / project.project.rate[1] : 30);
   const total = () => built?.timeline.duration ?? 0;
@@ -64,7 +67,13 @@ export function mountPreview(el: HTMLElement, opts: { target?: string } = {}): (
       images.set(path, img);
     }
     // The fonts of the project, as the server renders with them; then draw again.
-    loadProjectFonts(project, state.projectId!, t?.id ?? null).then(() => { if (!disposed) { dirty = true; paintInfo(); } });
+    const loading = project!;
+    loadProjectFonts(loading, state.projectId!, t?.id ?? null).then(() => {
+      if (disposed || project !== loading) return;
+      fontsMissing = missingFonts(loading);
+      dirty = true;
+      paintAlerts();
+    });
     const targets = listTargets(project!);
     if (!target || !targets.some((x) => targetLabel(x) === targetLabel(target!))) {
       const wanted = opts.target ? parseTarget(opts.target) : t?.target ? parseTarget(t.target) : null;
@@ -82,7 +91,7 @@ export function mountPreview(el: HTMLElement, opts: { target?: string } = {}): (
     scrub.max = String(Math.max(0, total() - 1));
     if (audio) { stopAudio(); audio.key = ""; }
     paintBar();
-    paintInfo();
+    paintAlerts();
     paintTransport();
     dirty = true;
   }
@@ -231,30 +240,21 @@ export function mountPreview(el: HTMLElement, opts: { target?: string } = {}): (
     paintFrameLabel();
   }
 
-  function paintInfo() {
-    if (!project) { clear(info); return; }
+  function paintAlerts() {
     const errs = problems.filter((p) => p.level === "error"), warns = problems.filter((p) => p.level !== "error");
-    const shot = target?.kind === "shot" ? project.shots[target.id] : null;
-    clear(info,
-      h("h3", null, project.project.name),
-      h("div.dim", null, `${project.project.width}×${project.project.height} · ${fps().toFixed(2)} fps · ${Object.keys(project.shots).length} shots`),
-      (() => {
-        const miss = missingFonts(project);
-        return miss.length ? h("div.warn", null, `This browser has no font ${miss.map((f) => `"${f}"`).join(", ")}, so the preview draws that text with another face. Bring the font file into the project with cograph import, and the preview and the render use it.`) : null;
-      })(),
-      errs.length || warns.length ? h("div.problems", null,
-        h("b", null, `${errs.length} errors, ${warns.length} warnings`),
-        problems.slice(0, 30).map((p) => h(`div.${p.level === "error" ? "err" : "warn"}`, null, `${p.file}: ${p.message}`))) : h("div.okline", null, "✓ the source validates"),
-      shot ? h("div", null,
-        h("h3", null, `shot ${shot.id}`),
-        shot.description ? h("p", null, shot.description) : null,
-        h("div.dim", null, `${shot.duration} frames · layers back to front:`),
-        h("ol.layers", null, shot.layers.map((id) => {
-          const l = shot.layerMap[id];
-          return h("li", { title: l ? JSON.stringify(l, null, 1).slice(0, 2000) : "missing" }, h("span.lt", null, l?.type ?? "?"), " ", id, l && (l.in || l.out) ? h("span.dim", null, ` ${l.in ?? 0}–${l.out ?? shot.duration}`) : null);
-        }))) : null,
-      project.brief ? h("details", null, h("summary", null, "brief"), h("pre.brief", null, project.brief)) : null,
-      project.script ? h("details", null, h("summary", null, "script"), h("pre.brief", null, project.script)) : null);
+    const lines = [
+      ...errs.map((p) => h("div.err", null, `${p.file}: ${p.message}`)),
+      ...warns.map((p) => h("div.warn", null, `${p.file}: ${p.message}`)),
+      ...fontsMissing.map((f) => h("div.warn", null, `No font "${f}" in the project or on the render machine, so the preview and the render draw that text with another face. Import the font file with cograph import, or ask the agent to. A font file in the space of a thread is not in the project.`)),
+    ];
+    if (lines.length === 0) { alertsOpen = false; clear(alerts); return; }
+    const n = lines.length;
+    clear(alerts,
+      alertsOpen ? h("div.alerts-list", null, lines.slice(0, 30)) : null,
+      h(`button.alerts-btn${errs.length ? ".bad" : ""}`, {
+        title: `${n} ${errs.length ? "problem" : "warning"}${n > 1 ? "s" : ""}: click to ${alertsOpen ? "close" : "read"}`,
+        onclick: (e: Event) => { e.stopPropagation(); alertsOpen = !alertsOpen; paintAlerts(); },
+      }, "⚠", n > 1 ? h("span.n", null, String(n)) : null));
   }
 
   // Follow the worktree while its agent writes.

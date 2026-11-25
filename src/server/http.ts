@@ -23,6 +23,7 @@ import { describe as describeDrawover, crop as cropDrawover } from "./drawover.j
 import { recordChange, changesForRange, listChanges } from "./changes.js";
 import { git, gitOk, safeRef } from "./git.js";
 import { readManifest, materialize } from "./store.js";
+import { systemFonts } from "../node/fonts.js";
 import { parseTarget } from "../format/types.js";
 import { exportLottie, exportOtio, exportEdl, exportNotesOtio } from "../format/export.js";
 import { canonicalJson } from "../format/canonical.js";
@@ -327,6 +328,21 @@ export async function startHttp(s: Services, hosts: string[]): Promise<Listener>
     const h = decodeURIComponent(c.params[0]);
     if (!app.store.has(h)) throw new HttpError(404, "no such asset");
     return serveFile(c.req, c.res, app.store.pathOf(h), { cache: true });
+  });
+
+  // ------------------------------------------------------------ system fonts
+
+  // The renderer draws with the system fonts of this machine. The browser loads them from here,
+  // so the preview draws the same faces as the render.
+  route("GET", "/api/fonts", (c) => {
+    const faces = systemFonts().get((c.url.searchParams.get("family") ?? "").toLowerCase()) ?? [];
+    return faces.map((f, i) => ({ i, weight: f.weight, italic: f.italic }));
+  });
+  route("GET", "/api/fonts/file", (c) => {
+    const faces = systemFonts().get((c.url.searchParams.get("family") ?? "").toLowerCase()) ?? [];
+    const f = faces[Number(c.url.searchParams.get("i") ?? 0)];
+    if (!f) throw new HttpError(404, "no such system font");
+    return serveFile(c.req, c.res, f.path, { cache: true, type: /\.otf$/i.test(f.path) ? "font/otf" : "font/ttf" });
   });
 
   // ------------------------------------------------------------ threads
@@ -804,8 +820,9 @@ export async function startHttp(s: Services, hosts: string[]): Promise<Listener>
     const pid = c.params[0];
     inProject(app, c.actor, pid);
     const thread = c.url.searchParams.get("thread");
-    const rows = app.db.all("SELECT * FROM approvals WHERE project_id = ? AND decision = 'approve' AND author_kind = 'person' ORDER BY created DESC LIMIT 200", pid)
-      .filter((a) => !thread || a.thread_id === thread);
+    const rows = thread
+      ? app.db.all("SELECT * FROM approvals WHERE project_id = ? AND thread_id = ? AND decision = 'approve' AND author_kind = 'person' ORDER BY created DESC LIMIT 200", pid, thread)
+      : app.db.all("SELECT * FROM approvals WHERE project_id = ? AND decision = 'approve' AND author_kind = 'person' ORDER BY created DESC LIMIT 200", pid);
     return rows.map((a) => {
       const of = a.render_id ? `render:${a.render_id}` : a.board ? `board:${a.board}` : a.thread_id ? `thread:${a.thread_id}` : null;
       return { id: a.id, of, label: ofLabel(of), thread_id: a.thread_id, author: a.author, body: a.body, created: a.created };
@@ -818,13 +835,7 @@ export async function startHttp(s: Services, hosts: string[]): Promise<Listener>
     if (c.actor.kind === "agent" && c.actor.threadId !== t.id) throw new HttpError(403, "an agent may deliver artifacts only in its own thread");
     const q = c.url.searchParams;
     const name = basename(q.get("name") ?? "file").slice(0, 200) || "file";
-    let of = q.get("of")?.trim() || null;
-    const render = of?.match(/^render:([0-9a-f-]{4,36})$/);
-    if (render) {
-      const r = app.db.get("SELECT id FROM renders WHERE project_id = ? AND id LIKE ?", t.project_id, `${render[1]}%`);
-      if (!r) throw new HttpError(400, `no render "${render[1]}" in the project`);
-      of = `render:${r.id}`;
-    }
+    const of = resolveOf(t, q.get("of")?.trim() || null);
     const tmp = await receiveFile(c);
     try {
       const { hash, size } = await recordAsset(app, t.project_id, tmp, name, c.actor);
@@ -856,6 +867,33 @@ export async function startHttp(s: Services, hosts: string[]): Promise<Listener>
     app.hub.emit({ type: "artifacts", projectId: a.project_id });
     return { ok: true };
   });
+
+  /**
+   * The full form of what an artifact delivers. A short render id or thread id
+   * must name one row; a board or a target must be in the source of the thread.
+   */
+  function resolveOf(t: Row, of: string | null): string | null {
+    if (!of) return null;
+    const unique = (table: string, kind: string, id: string) => {
+      if (!/^[0-9a-f-]{4,36}$/.test(id)) throw new HttpError(400, `"${id}" is not a ${kind} id`);
+      const rows = app.db.all(`SELECT id FROM ${table} WHERE project_id = ? AND id LIKE ? LIMIT 2`, t.project_id, `${id}%`);
+      if (rows.length === 0) throw new HttpError(400, `no ${kind} "${id}" in the project`);
+      if (rows.length > 1) throw new HttpError(400, `more than one ${kind} starts with "${id}"; give more of the id`);
+      return `${kind}:${rows[0].id}`;
+    };
+    if (of.startsWith("render:")) return unique("renders", "render", of.slice(7));
+    if (of.startsWith("thread:")) return unique("threads", "thread", of.slice(7));
+    const { project } = app.source(t.project_id, t.id);
+    if (of.startsWith("board:")) {
+      if (!project.boards[of.slice(6)]) throw new HttpError(400, `no board "${of.slice(6)}" in the source of the thread`);
+      return of;
+    }
+    const target = parseTarget(of);
+    if (!target) throw new HttpError(400, `"${of}" is not an item: use render:<id>, board:<id>, thread:<id> or a target`);
+    if (target.kind === "shot" && !project.shots[target.id]) throw new HttpError(400, `no shot "${target.id}" in the source of the thread`);
+    if (target.kind === "sequence" && !project.sequences[target.id]) throw new HttpError(400, `no sequence "${target.id}" in the source of the thread`);
+    return of;
+  }
 
   function artifactRow(id: string): Row {
     const a = app.db.get("SELECT * FROM artifacts WHERE id = ? AND removed = 0", id);

@@ -333,6 +333,11 @@ test("an artifact is a file in any format; it can deliver an approved item, and 
 
   // A render that is not in the project, a directory, and the thread of another agent are refused.
   await assert.rejects(agentCli(t, ["artifact", "script.txt", "--of", "render:deadbeef"]), /no render "deadbeef"/);
+  await assert.rejects(agentCli(t, ["artifact", "script.txt", "--of", "board:nope"]), /no board "nope"/);
+  await assert.rejects(agentCli(t, ["artifact", "script.txt", "--of", "shot:nope"]), /no shot "nope"/);
+  await assert.rejects(agentCli(t, ["artifact", "script.txt", "--of", "thread:0000"]), /no thread "0000"/);
+  await assert.rejects(agentCli(t, ["artifact", "script.txt", "--of", "a typo"]), /is not an item/);
+  assert.match(await agentCli(t, ["artifact", "script.txt", "--of", "shot:title"]), /for shot:title/);
   await assert.rejects(agentCli(t, ["artifact", "shots"]), /is a directory/);
   const res = await fetch(`${base}/api/threads/${other.id}/artifacts?name=x.txt`, { method: "POST", headers: { authorization: `Bearer ${s.app.thread(t.id).token}` }, body: "x" });
   assert.equal(res.status, 403);
@@ -340,7 +345,19 @@ test("an artifact is a file in any format; it can deliver an approved item, and 
   // Only a person removes an artifact from the list.
   await assert.rejects(call("DELETE", `/api/artifacts/${a.id}`, undefined, s.app.thread(t.id).token), (e: any) => e.status === 403);
   await call("DELETE", `/api/artifacts/${a.id}`);
-  assert.deepEqual(await call("GET", `/api/projects/${p.id}/artifacts?thread=${t.id}`), []);
+  assert.ok(!(await call("GET", `/api/projects/${p.id}/artifacts?thread=${t.id}`)).some((x: any) => x.id === a.id));
+});
+
+test("the server serves its system fonts by family, so the preview draws the faces of the render", async () => {
+  const { systemFonts } = await import("../src/node/fonts.ts");
+  const [family] = systemFonts().keys();
+  if (!family) return; // a machine with no system fonts
+  const faces = await call("GET", `/api/fonts?family=${encodeURIComponent(family.toUpperCase())}`);
+  assert.ok(faces.length > 0, "the family matches in any case");
+  const res = await fetch(`${base}/api/fonts/file?family=${encodeURIComponent(family)}&i=${faces[0].i}`, { headers: { authorization: `Bearer ${owner}` } });
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get("content-type") ?? "", /^font\//);
+  assert.deepEqual(await call("GET", "/api/fonts?family=No%20Such%20Font"), []);
 });
 
 test("the space: an agent shows files, a person adds a reference and draws on it, and a video becomes playable", async () => {
