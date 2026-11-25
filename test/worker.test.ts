@@ -96,7 +96,7 @@ test("a worker sends its inventory with a claim, the server keeps it, and GET /a
   const ffmpeg = tools.find((t) => t.app === "org.ffmpeg.ffmpeg");
   assert.ok(ffmpeg, "the server row lists ffmpeg");
   assert.equal(ffmpeg.instances, null);
-  assert.ok((await call("GET", "/api/workers")).some((x: any) => x.id.startsWith("server:")));
+  assert.ok(!(await call("GET", "/api/workers")).some((x: any) => x.id.startsWith("server:")), "the server is not a worker, so the sidebar does not show it two times");
 });
 
 test("the cograph worker renders a job, and the next job of the target compares with the approved render", async () => {

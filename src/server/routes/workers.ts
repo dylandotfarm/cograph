@@ -88,7 +88,8 @@ export const workerRoutes: Route[] = [
   }],
   ["GET", "/api/workers", (c): Worker[] => {
     person(c.actor);
-    return c.s.app.db.all<WorkerRow>("SELECT * FROM workers ORDER BY last_seen DESC").map((w) => ({ ...w, info: JSON.parse(w.info) }));
+    // The row of the server holds only its inventory, for GET /api/tools. The server is not a worker.
+    return c.s.app.db.all<WorkerRow>("SELECT * FROM workers WHERE id NOT LIKE 'server:%' ORDER BY last_seen DESC").map((w) => ({ ...w, info: JSON.parse(w.info) }));
   }],
   // An agent reads the apps of the fleet too, so this route is open to each actor.
   ["GET", "/api/tools", (c): ToolRow[] => fleetTools(c.s.app)],
