@@ -3,7 +3,6 @@
   "ceilings": {
     "src/format/render.ts#drawBody": 92,
     "src/node/renderer.ts#renderPackage": 193,
-    "src/server/main.ts#serve": 84,
     "src/web/board.ts#mountBoard": 387,
     "src/web/board.ts#mountBoard.draw": 97,
     "src/web/fleet.ts#mountFleet": 119,
