@@ -57,14 +57,12 @@ def retarget(
     for node in ed.script.nodes:
         for knob, pairs in (("file", replace if node.cls == "Read" else write_replace if node.cls == "Write" else []),
                             ("proxy", replace if node.cls == "Read" else [])):
-            cur = node.get(knob)
-            if cur is None:
+            cur = node.knob(knob)
+            if cur is None or not pairs:
                 continue
-            new = cur
-            for old, rep in pairs:
-                new = new.replace(old, rep)
-            if new != cur:
-                put(node, knob, new)
+            raw = nk.replace_in_raw(cur.raw, pairs)
+            if raw != cur.raw:
+                put(node, knob, {"raw": raw})
     for path, value in set_file:
         put(ed.script.node(path), "file", value)
     if frames:

@@ -14,7 +14,7 @@ python scripts/nk_retarget.py in.nk -o out.nk \
     [--replace OLD=NEW] [--set-file NODE=PATH] [--write-replace OLD=NEW] \
     [--frames FIRST-LAST [--read-range] [--write-range]]
 python scripts/nk_render.py comp.nk [--frames 1001-1100] [--write Write1] [--interactive] [--dry-run]
-python scripts/nk_render.py --python job.py [args]          runs nuke -t job.py
+python scripts/nk_render.py --python job.py [--dry-run] [-- ARGS]   runs nuke -t job.py ARGS
 ```
 
 `scripts/nk.py` is the library under the four commands: `parse`, `summary`, `build`, `Editor` (knob changes), `encode` and `decode`.
@@ -41,6 +41,7 @@ python scripts/nk_render.py --python job.py [args]          runs nuke -t job.py
 - A node takes `inputs N` nodes from the top of a stack (default 1). The top of the stack is input 0. `push 0` is an empty input. `set N1 [stack 0]` and `push $N1` connect one node to more than one node.
 - The parser follows `Group` ... `end_group`. A node in a group has the name `Group.Node`.
 - The parser does not evaluate Tcl. A path with `[value ...]` or `$env` stays as text, and retargeting changes only the literal text.
+- In a quoted value, Nuke evaluates `[...]` and `$name` when it loads the script. `\[` and `\$` keep them as text in the knob. The build and retarget scripts write these escapes for a string value. Use `{"raw": "..."}` for Tcl that Nuke must evaluate at load.
 - The parser gives a name like `Blur1` to a node with no `name` knob. Nuke can give a different name.
 - `clone` nodes, gizmo contents and `define_window_layout_xml` are kept as text but not read.
 
@@ -49,6 +50,7 @@ python scripts/nk_render.py --python job.py [args]          runs nuke -t job.py
 `nk_retarget.py` changes only the knobs that you name. All other text stays the same, so a diff shows only the changed lines.
 
 - `--replace` changes the `file` and `proxy` knobs of each Read. `--write-replace` changes the `file` of each Write.
+- The retarget keeps the escapes of `[`, `$` and `\` in a quoted path. `file "\[getenv SHOW]/plates/a.exr"` stays an expression that Nuke evaluates at render time.
 - `--frames` sets `first_frame`, `last_frame` and `frame` of the Root. `--read-range` also sets `first`, `last`, `origfirst` and `origlast` of each Read. `--write-range` sets `first`, `last` and `use_limit` of each Write.
 - The script adds a knob that is not in the node. For example, Nuke does not write `last_frame` when it is 100.
 
@@ -60,6 +62,7 @@ python scripts/nk_render.py --python job.py [args]          runs nuke -t job.py
 - `-F` comes before the script name. Repeat `--frames` for more ranges. `1001-1100x2` renders each second frame.
 - `nuke -x` and `nuke -t` take a render license (`nuke_r`). `--interactive` adds `-i` (or `-ti`) to take an interactive license (`nuke_i`) in place of a render license.
 - For `import nuke` in a normal Python, set `NUKE_INTERACTIVE=1` to take an interactive license.
+- `--python FILE` runs `nuke -t FILE`. Put the arguments for FILE after `--`, for example `nk_render.py --python job.py --dry-run -- shot sh010`.
 - Set `NUKE_BIN` or `--nuke` when the executable is not `nuke` (for example `Nuke15.1`).
 - When Nuke is not on PATH, the script stops with code 127. Do not install Nuke on the server. Run the render on a worker with Nuke: find it with `cograph tools`.
 

@@ -149,8 +149,35 @@ def encode(value: Any) -> str:
     s = str(value)
     if s and re.fullmatch(r"[A-Za-z0-9_./:#%@+\-=,]+", s):
         return s
-    s = s.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
-    return f'"{s}"'
+    return f'"{escape(s)}"'
+
+
+def escape(s: str) -> str:
+    """Return s with the escapes of a quoted .nk word.
+
+    Nuke evaluates `[...]` and `$name` in a quoted word when it loads the
+    script. The escape keeps them as text in the knob, as Nuke writes them.
+    """
+    s = s.replace("\\", "\\\\").replace('"', '\\"').replace("[", "\\[").replace("$", "\\$")
+    return s.replace("\n", "\\n").replace("\t", "\\t").replace("\r", "\\r")
+
+
+def replace_in_raw(raw: str, pairs: list[tuple[str, str]]) -> str:
+    """Replace text in the .nk text of one knob value, and keep all escapes.
+
+    For a quoted word, the function replaces the escaped text, so all other
+    characters stay the same. For another word, it returns the encoded value.
+    """
+    if len(raw) >= 2 and raw[0] == '"' and raw[-1] == '"':
+        inner = raw[1:-1]
+        for old, new in pairs:
+            inner = inner.replace(escape(old), escape(new))
+        return f'"{inner}"'
+    cur = decode(raw)
+    new_value = cur
+    for old, new in pairs:
+        new_value = new_value.replace(old, new)
+    return raw if new_value == cur else encode(new_value)
 
 
 def encode_format(fmt: dict[str, Any]) -> str:
@@ -311,10 +338,12 @@ def parse(text: str) -> Script:
             while popped and popped[-1] is None:
                 popped.pop()
             node.inputs = popped
-            frame.stack.append(node.path)
             nodes.append(node)
             if node.cls == "Group":
+                # The Group goes on the stack of its parent at end_group, not here.
                 frames.append(_Frame(node.path, node))
+            else:
+                frame.stack.append(node.path)
     return Script(text, version, root, nodes)
 
 

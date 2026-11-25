@@ -6,8 +6,8 @@ The command is: nuke -x [-i] [-X WRITE] [-m THREADS] [--cont] -F FIRST-LAST scri
   -i  take an interactive license (nuke_i) in place of a render license.
   -X  render only the named Write node.
   -F  the frames. Repeat it for more ranges. 1001-1100x2 renders each second frame.
-With --python FILE the command is `nuke -t [-i] FILE`: Nuke runs a Python file
-with no GUI. For `import nuke` in a normal Python, set NUKE_INTERACTIVE=1 to
+With --python FILE the command is `nuke -t [-i] FILE [ARGS]`: Nuke runs a Python
+file with no GUI. Put the arguments for FILE after `--`. For `import nuke` in a normal Python, set NUKE_INTERACTIVE=1 to
 take an interactive license.
 
 Before the render, the script makes the folder of each Write file.
@@ -15,6 +15,7 @@ Before the render, the script makes the folder of each Write file.
 Examples:
   python nk_render.py comp.nk --frames 1001-1048 --dry-run
   python nk_render.py comp.nk --frames 1001-1048 --write Write_Comp
+  python nk_render.py --python job.py --dry-run -- foo bar
 """
 
 from __future__ import annotations
@@ -81,13 +82,18 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--python", metavar="FILE", help="run FILE with nuke -t, in place of a render")
     ap.add_argument("--nuke", default=os.environ.get("NUKE_BIN", "nuke"), help="the Nuke executable (env NUKE_BIN)")
     ap.add_argument("--dry-run", action="store_true", help="print the command and do not run it")
-    args, rest = ap.parse_known_args(argv)
+    argv = sys.argv[1:] if argv is None else list(argv)
+    rest = argv[argv.index("--") + 1 :] if "--" in argv else []
+    args, extra = ap.parse_known_args(argv[: argv.index("--")] if "--" in argv else argv)
     try:
         if args.python:
+            extra = [args.script, *extra] if args.script else extra
+            if extra:
+                ap.error(f"with --python, put the arguments for {args.python} after --: {' '.join(extra)}")
             cmd = terminal_command(args.python, rest, args.nuke, args.interactive)
         else:
-            if not args.script or rest:
-                ap.error("give one .nk script")
+            if not args.script or extra or rest:
+                ap.error("give one .nk script and only the options of nk_render.py")
             with open(args.script, encoding="utf-8") as f:
                 script = nk.parse(f.read())
             frames = args.frames

@@ -66,6 +66,13 @@ class ParseFixture(unittest.TestCase):
         self.assertEqual(self.s.node("Lift_Group.Grade_Lift").inputs, ["Lift_Group.Input1"])
         self.assertEqual(self.s.node("Text_Slate").inputs, ["Lift_Group"])
 
+    def test_merge_after_group(self):
+        text = ("Constant {\n inputs 0\n name A\n}\nGroup {\n inputs 0\n name G\n}\n"
+                " Output {\n  inputs 0\n  name Output1\n }\nend_group\nMerge2 {\n inputs 2\n name M\n}\n")
+        s = nk.parse(text)
+        self.assertEqual(s.node("M").inputs, ["G", "A"])
+        self.assertEqual(s.node("G").inputs, [])
+
     def test_knob_values(self):
         self.assertEqual(self.s.node("Transform_FG").knob("translate").raw, "{{curve x1001 -40 x1048 25} 12}")
         self.assertEqual(self.s.node("Text_Slate").get("message"), "SH010 COMP V003 {temp}")
@@ -183,6 +190,19 @@ class Retarget(unittest.TestCase):
         self.assertEqual(s.node("R").get("origfirst"), "1")
         self.assertEqual(retarget(out, frames=(1, 50), read_range=True)[0], out)
 
+    def test_keeps_tcl_escapes(self):
+        text = 'Read {\n inputs 0\n file "\\[getenv SHOW]/plates/a.exr"\n proxy "\\$SHOW/plates/p \\\\ x.exr"\n name R\n}\n'
+        out, _ = retarget(text, replace=[("/plates/", "/plates2/")])
+        self.assertEqual(out, text.replace("/plates/", "/plates2/"))
+        self.assertEqual(nk.parse(out).node("R").get("file"), "[getenv SHOW]/plates2/a.exr")
+        out, _ = retarget(text, set_file=[("R", "[getenv SHOW]/b.exr")])
+        self.assertIn(' file "\\[getenv SHOW]/b.exr"\n', out)
+
+    def test_encode_decode_round_trip(self):
+        for value in ("[getenv SHOW]/a.exr", "$SHOW/a.exr", "a\\b", 'say "hi"\nline 2'):
+            self.assertEqual(nk.decode(nk.encode(value)), value)
+        self.assertEqual(nk.encode("[getenv SHOW]/a.exr"), '"\\[getenv SHOW]/a.exr"')
+
     def test_one_knob_two_changes(self):
         out, _ = retarget(self.text, replace=[("sh010", "sh011")], set_file=[("Read_BG", "/x.exr")])
         self.assertEqual(nk.parse(out).node("Read_BG").get("file"), "/x.exr")
@@ -211,6 +231,15 @@ class Cli(unittest.TestCase):
         r = run_cli("nk_render.py", COMP, "--dry-run", "--write", "Write_Comp", "--interactive")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(json.loads(r.stdout)[1:], ["-x", "-i", "-X", "Write_Comp", "-F", "1001-1048", COMP])
+
+    def test_python_arguments_after_dash_dash(self):
+        r = run_cli("nk_render.py", "--python", "job.py", "--dry-run", "--", "foo", "bar", "--x")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(json.loads(r.stdout)[1:], ["-t", "job.py", "foo", "bar", "--x"])
+        r = run_cli("nk_render.py", "--python", "job.py", "foo", "bar", "--dry-run")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("after --: foo bar", r.stderr)
+        self.assertEqual(run_cli("nk_render.py", COMP, "--dry-run", "--", "x").returncode, 2)
 
     def test_commands(self):
         cmd = nk_render.nuke_command("c.nk", ["1-5", "10", "30-50x2"], threads=8, cont=True)
