@@ -260,7 +260,7 @@ export class App {
   async deleteProject(id: string): Promise<void> {
     const threads = this.db.all("SELECT id FROM threads WHERE project_id = ?", id);
     for (const t of threads) await this.onThreadStop?.(t.id);
-    for (const table of ["threads", "renders", "notes", "approvals", "changes", "merges", "project_assets"]) this.db.run(`DELETE FROM ${table} WHERE project_id = ?`, id);
+    for (const table of ["threads", "renders", "notes", "approvals", "changes", "merges", "artifacts", "project_assets"]) this.db.run(`DELETE FROM ${table} WHERE project_id = ?`, id);
     for (const t of threads) this.db.run("DELETE FROM items WHERE thread_id = ?", t.id);
     this.db.run("DELETE FROM projects WHERE id = ?", id);
     rmSync(this.projectDir(id), { recursive: true, force: true });

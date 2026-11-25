@@ -5,7 +5,7 @@
  */
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync, readFileSync, existsSync, lstatSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, lstatSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFile, execFileSync } from "node:child_process";
@@ -304,6 +304,80 @@ test("exports download from the API", async () => {
   assert.equal((await otio.json()).OTIO_SCHEMA, "Timeline.1");
 });
 
+test("an artifact is a file in any format; it can deliver an approved item, and it keeps its file in the store", async () => {
+  const [p] = await call("GET", "/api/projects");
+  const t = await call("POST", `/api/projects/${p.id}/threads`, { title: "script as text", kind: "script" });
+  const other = await call("POST", `/api/projects/${p.id}/threads`, { title: "other", kind: "script" });
+  await call("POST", `/api/threads/${t.id}/approve`, { body: "the script is good" });
+  const approved = await call("GET", `/api/projects/${p.id}/approved?thread=${t.id}`);
+  assert.equal(approved[0].of, `thread:${t.id}`);
+  assert.equal(approved[0].label, `the thread "script as text"`);
+
+  // The person approved the thread; the artifact is the script as a plain text file.
+  writeFileSync(join(t.worktree, "script.txt"), "INT. STUDIO - NIGHT\n");
+  const out = await agentCli(t, ["artifact", "script.txt", "--of", `thread:${t.id}`, "--request", "the script as a text file", "--note", "draft two"]);
+  assert.match(out, /delivered the artifact script\.txt for the thread "script as text"/);
+  const [a] = await call("GET", `/api/projects/${p.id}/artifacts?thread=${t.id}`);
+  assert.equal(a.name, "script.txt");
+  assert.equal(a.request, "the script as a text file");
+  assert.equal(a.note, "draft two");
+  assert.equal(a.author_kind, "agent");
+  const file = await fetch(`${base}/api/artifacts/${a.id}/file`, { headers: { authorization: `Bearer ${owner}` } });
+  assert.match(file.headers.get("content-disposition") ?? "", /filename="script\.txt"/);
+  assert.equal(await file.text(), "INT. STUDIO - NIGHT\n");
+  assert.match(await agentCli(t, ["artifacts"]), /script\.txt for the thread "script as text" \(asked: the script as a text file\)/);
+
+  // The asset store counts the file as used, so cleanup keeps it.
+  const assets = await call("GET", `/api/projects/${p.id}/assets`);
+  assert.deepEqual(assets.find((x: any) => x.hash === a.hash).branches, [{ branch: "artifacts", path: "script.txt" }]);
+
+  // A render that is not in the project, a directory, and the thread of another agent are refused.
+  await assert.rejects(agentCli(t, ["artifact", "script.txt", "--of", "render:deadbeef"]), /no render "deadbeef"/);
+  await assert.rejects(agentCli(t, ["artifact", "script.txt", "--of", "board:nope"]), /no board "nope"/);
+  await assert.rejects(agentCli(t, ["artifact", "script.txt", "--of", "shot:nope"]), /no shot "nope"/);
+  await assert.rejects(agentCli(t, ["artifact", "script.txt", "--of", "thread:0000"]), /no thread "0000"/);
+  await assert.rejects(agentCli(t, ["artifact", "script.txt", "--of", "a typo"]), /is not an item/);
+  assert.match(await agentCli(t, ["artifact", "script.txt", "--of", "shot:title"]), /for shot:title/);
+  await assert.rejects(agentCli(t, ["artifact", "shots"]), /is a directory/);
+  const res = await fetch(`${base}/api/threads/${other.id}/artifacts?name=x.txt`, { method: "POST", headers: { authorization: `Bearer ${s.app.thread(t.id).token}` }, body: "x" });
+  assert.equal(res.status, 403);
+
+  // Only a person removes an artifact from the list.
+  await assert.rejects(call("DELETE", `/api/artifacts/${a.id}`, undefined, s.app.thread(t.id).token), (e: any) => e.status === 403);
+  await call("DELETE", `/api/artifacts/${a.id}`);
+  assert.ok(!(await call("GET", `/api/projects/${p.id}/artifacts?thread=${t.id}`)).some((x: any) => x.id === a.id));
+});
+
+test("the server serves its system fonts by family, so the preview draws the faces of the render", async () => {
+  const { systemFonts } = await import("../src/node/fonts.ts");
+  const [family] = systemFonts().keys();
+  if (!family) return; // a machine with no system fonts
+  const faces = await call("GET", `/api/fonts?family=${encodeURIComponent(family.toUpperCase())}`);
+  assert.ok(faces.length > 0, "the family matches in any case");
+  const res = await fetch(`${base}/api/fonts/file?family=${encodeURIComponent(family)}&i=${faces[0].i}`, { headers: { authorization: `Bearer ${owner}` } });
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get("content-type") ?? "", /^font\//);
+  assert.deepEqual(await call("GET", "/api/fonts?family=No%20Such%20Font"), []);
+});
+
+test("the main view plays the render of the commit of main, or the last approved render", async () => {
+  const [p] = await call("GET", "/api/projects");
+  let main = await call("GET", `/api/projects/${p.id}/main`);
+  assert.match(main.head, /^[0-9a-f]{40}$/);
+  const title = main.targets.find((x: any) => x.target === "shot:title");
+  assert.ok(title, "each target of main is listed");
+  // The whole-loop test approved a render of shot:title and merged it; main moved after it.
+  assert.equal(title.approved?.review, "approved");
+  // A person renders main; that render is the current one.
+  const r = await call("POST", `/api/projects/${p.id}/renders`, { target: "shot:logo" });
+  assert.equal(r.thread_id, null);
+  await waitRender(r.id);
+  main = await call("GET", `/api/projects/${p.id}/main`);
+  const logo = main.targets.find((x: any) => x.target === "shot:logo");
+  assert.equal(logo.current.id, r.id);
+  assert.equal(logo.current.commit_sha, main.head);
+});
+
 test("the space: an agent shows files, a person adds a reference and draws on it, and a video becomes playable", async () => {
   const [p] = await call("GET", "/api/projects");
   const t = await call("POST", `/api/projects/${p.id}/threads`, { title: "space", kind: "general" });
@@ -312,23 +386,27 @@ test("the space: an agent shows files, a person adds a reference and draws on it
   assert.match(await agentCli(t, ["show", still, "--title", "option A", "--note", "the warm one"]), /put "option A" in the space/);
   await agentCli(t, ["show", "--text", "Which one do you like?"]);
   await agentCli(t, ["show", "board:main"]);
+  // A preview is a draft render that the server makes, so each machine shows the same pixels.
   await agentCli(t, ["show", "preview:shot:logo"]);
   let items = await call("GET", `/api/threads/${t.id}/space`);
-  assert.deepEqual(items.map((i: any) => i.kind), ["media", "text", "board", "preview"]);
+  assert.deepEqual(items.map((i: any) => i.kind), ["media", "text", "board", "render"]);
+  assert.equal(items[3].render.draft, true);
+  assert.equal(items[3].render.target, "shot:logo");
   assert.equal(items[0].meta.class, "image");
   assert.equal(items[0].meta.note, "the warm one");
   // A render of the thread goes into the space by itself; a draft does not.
   await agentCli(t, ["render", "shot:logo", "--draft"]);
   items = await call("GET", `/api/threads/${t.id}/space`);
-  assert.ok(!items.some((i: any) => i.kind === "render"), "a draft gets no card");
+  assert.equal(items.filter((i: any) => i.kind === "render").length, 1, "a draft gets no card");
   await agentCli(t, ["render", "shot:logo"]);
   items = await call("GET", `/api/threads/${t.id}/space`);
-  const card = items.find((i: any) => i.kind === "render");
+  // The draft card of the preview stays; the full render gets a card of its own.
+  const card = items.find((i: any) => i.kind === "render" && !i.render.draft);
   assert.equal(card.render.status, "done");
   // A new version of the target takes the same card.
   await agentCli(t, ["render", "shot:logo"]);
   items = await call("GET", `/api/threads/${t.id}/space`);
-  const cards = items.filter((i: any) => i.kind === "render");
+  const cards = items.filter((i: any) => i.kind === "render" && !i.render.draft);
   assert.equal(cards.length, 1, "one card for one target");
   assert.equal(cards[0].id, card.id);
   assert.equal(cards[0].render.version, card.render.version + 1);
@@ -426,8 +504,14 @@ test("a chat message carries its files to the agent, into the asset store and in
   assert.equal(got.length, 1);
   const [m] = got;
   assert.match(m.text, /^match this frame/);
-  assert.match(m.text, /\.cograph\/files\/\d+-ref_shot\.png/, "the agent gets the path of each file");
-  assert.match(m.text, /\.cograph\/files\/\d+-notes\.txt/);
+  // Each file is part of the project before the agent reads the message: a person supplied it.
+  assert.match(m.text, /ref_shot\.png — added to the project as assets\/images\/ref_shot\.png/, "the agent gets the project path of each file");
+  assert.match(m.text, /notes\.txt — added to the project as assets\/files\/notes\.txt/);
+  const manifest = JSON.parse(execFileSync("git", ["show", "HEAD:assets.json"], { cwd: t.worktree, encoding: "utf8" }));
+  assert.ok(manifest.assets["assets/images/ref_shot.png"] && manifest.assets["assets/files/notes.txt"], "the manifest is committed");
+  assert.equal(readFileSync(join(t.worktree, "assets/files/notes.txt"), "utf8"), "warmer", "the file is in place in the worktree");
+  const changes = await call("GET", `/api/projects/${p.id}/changes?thread=${t.id}`);
+  assert.equal(changes.filter((c: any) => c.kind === "import").length, 2, "each import has a change record");
   assert.equal(m.images.length, 1, "only the picture goes as an image");
   assert.equal(m.images[0].mime, "image/png");
   assert.ok(existsSync(m.images[0].path));
@@ -438,6 +522,40 @@ test("a chat message carries its files to the agent, into the asset store and in
   assert.ok(cards.every((i: any) => i.sent), "the message carried them, so they are sent");
   const assets = await call("GET", `/api/projects/${p.id}/assets`);
   for (const c of cards) assert.ok(assets.some((a: any) => a.hash === c.ref), "each file is an asset of the project");
+  assert.deepEqual(cards.map((i: any) => i.meta.path).sort(), ["assets/files/notes.txt", "assets/images/ref_shot.png"]);
+
+  // A file that a person drops into the space is part of the project too; the same file again is not a second asset.
+  const drop = async (name: string, body: string) => (await fetch(`${base}/api/threads/${t.id}/space/file?name=${encodeURIComponent(name)}`, { method: "POST", headers: { authorization: `Bearer ${owner}` }, body })).json();
+  const d1 = await drop("someFont.ttf", "not really a font");
+  assert.equal(d1.meta.path, "assets/fonts/someFont.ttf");
+  const d2 = await drop("copy.ttf", "not really a font");
+  assert.equal(d2.meta.path, "assets/fonts/someFont.ttf", "the same file keeps its one path");
+  const d3 = await drop("someFont.ttf", "another font");
+  assert.equal(d3.meta.path, "assets/fonts/someFont-2.ttf", "a new file never replaces an asset");
+  // A file that the agent shows is its own output; it does not go into the manifest.
+  writeFileSync(join(t.worktree, "out.png"), "an output");
+  await agentCli(t, ["show", "out.png"]);
+  assert.ok(!Object.keys(JSON.parse(readFileSync(join(t.worktree, "assets.json"), "utf8")).assets).some((k) => k.endsWith("out.png")));
+});
+
+test("cograph files lists the notes of the agents, the assets with the family of each font, and the source", async () => {
+  const [p] = await call("GET", "/api/projects");
+  const t = await call("POST", `/api/projects/${p.id}/threads`, { title: "find the font" });
+  const { systemFonts } = await import("../src/node/fonts.ts");
+  const face = [...systemFonts().values()][0]?.[0];
+  if (face) {
+    // A person drops a font with a file name that is not its family.
+    const res = await fetch(`${base}/api/threads/${t.id}/space/file?name=someFont.ttf`, { method: "POST", headers: { authorization: `Bearer ${owner}` }, body: readFileSync(face.path) });
+    assert.equal((await res.json()).meta.path, "assets/fonts/someFont.ttf");
+  }
+  mkdirSync(join(t.worktree, "docs"), { recursive: true });
+  writeFileSync(join(t.worktree, "docs/style-guide.md"), "# Style guide\n\nThe brand colour is purple.\n");
+  await agentCli(t, ["change", "-m", "Write down the brand colour"]);
+  const out = await agentCli(t, ["files"]);
+  assert.match(out, /docs\/style-guide\.md  — Style guide/);
+  assert.match(out, /brief\.md/);
+  if (face) assert.match(out, /assets\/fonts\/someFont\.ttf  — font "[^"]+"/, "the agent sees the family inside the font file");
+  assert.match(out, /\d+ shots?: /);
 });
 
 test("a new thread starts with no title, and a drawover describes its shapes and crops them at full size", async () => {

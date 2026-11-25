@@ -1,9 +1,9 @@
 /**
  * The smaller tabs: the changes of a thread, the asset store, the merge queue,
- * and exports.
+ * and artifacts.
  */
 import { h, clear, act, toast, box, ago } from "./dom.js";
-import { get, post, mediaUrl } from "./api.js";
+import { api, get, post, mediaUrl } from "./api.js";
 import { state, onEvent, currentThread } from "./state.js";
 import { selectThread } from "./main.js";
 import { colorDiff } from "./review.js";
@@ -127,25 +127,90 @@ export function mountMerge(el: HTMLElement): () => void {
   return () => { disposed = true; off(); };
 }
 
-// ------------------------------------------------------------ exports
+// ------------------------------------------------------------ artifacts
 
-export function mountExport(el: HTMLElement): () => void {
+/**
+ * The artifacts tab: the files that the threads deliver, in any format that a
+ * person asks for, and the approved items that an artifact can deliver.
+ */
+export function mountArtifacts(el: HTMLElement): () => void {
   let disposed = false;
-  (async () => {
+  let draft = "", draftOf = "";
+  const load = async () => {
     const t = currentThread();
-    const src = await get(`/api/projects/${state.projectId}/source${t ? `?thread=${t.id}` : ""}`);
+    const q = t ? `?thread=${t.id}` : "";
+    const [artifacts, approved, src] = await Promise.all([
+      get(`/api/projects/${state.projectId}/artifacts${q}`),
+      get(`/api/projects/${state.projectId}/approved${q}`),
+      get(`/api/projects/${state.projectId}/source${q}`),
+    ]);
     if (disposed) return;
+    const title = (id: string) => state.threads.find((x) => x.id === id)?.title ?? id.slice(0, 8);
+    const openThread = (id: string) => h("a", { href: "#", onclick: (e: Event) => { e.preventDefault(); selectThread(id); } }, title(id));
+    const forOf = (of: string | null) => artifacts.filter((a: any) => a.of === of);
+
+    // The request goes to the agent of the open thread as a message from the person.
+    let ask: HTMLElement | null = null;
+    if (t) {
+      const ta = h("textarea.input", { rows: 3, placeholder: "What do you want as the artifact? For example: a layered PSD of the approved frame, an After Effects collect as a zip, the shot as p5.js code, the script as a text file.", value: draft, oninput: (e: Event) => { draft = (e.target as HTMLTextAreaElement).value; } }) as HTMLTextAreaElement;
+      const of = h("select", { onchange: (e: Event) => { draftOf = (e.target as HTMLSelectElement).value; } },
+        h("option", { value: "" }, "of no approved item"),
+        approved.filter((a: any) => a.of).map((a: any) => h("option", { value: a.of, selected: a.of === draftOf }, `of ${a.label}`))) as HTMLSelectElement;
+      const send = () => {
+        const want = ta.value.trim();
+        if (!want) return toast("write what you want as the artifact", "error");
+        const label = approved.find((a: any) => a.of === of.value)?.label;
+        const text = [
+          `Make an artifact: ${want}`,
+          label ? `It delivers ${label}, which a person approved.` : "",
+          `Make it in the format that this asks for, with any tool you have. Then deliver it with \`cograph artifact <file>${of.value ? ` --of ${of.value}` : ""} --request "<this request in a few words>"\`. Put a directory into one file first, for example a zip.`,
+        ].filter(Boolean).join("\n");
+        act(async () => { await post(`/api/threads/${t.id}/messages`, { text }); draft = ""; ta.value = ""; }, `asked the agent of "${t.title}"`);
+      };
+      ask = box(`ask "${t.title}" for an artifact`, [
+        ta, h("div.btns", null, of, h("button", { onclick: send }, "ask the agent")),
+      ]);
+    }
+
     const targets = listTargets(src.project);
     const link = (kind: string, target: string, label: string) => h("a.button.small", { href: mediaUrl(`/api/projects/${state.projectId}/export?kind=${kind}&target=${encodeURIComponent(target)}${t ? `&thread=${t.id}` : ""}`) }, label);
-    clear(el, h("div.scroll", null, box(`exports from ${t ? `the thread "${t.title}"` : "main"}`, [
-      h("p.dim", null, "Lottie plays a shot on the web and in apps. OpenTimelineIO (OTIO) opens a sequence or the edit in an editor, and the OTIO adapters convert it to FCPXML, AAF or EDL. Each export lists what it could not carry in the response header."),
-      h("table.log", null, targets.map((x) => {
-        const l = targetLabel(x);
-        return h("tr", null, h("td", null, h("b", null, l)), h("td", null,
-          x.kind === "shot" ? link("lottie", l, "⇩ Lottie") : [link("otio", l, "⇩ OTIO"), " ", link("edl", l, "⇩ EDL")]));
-      })),
-      h("p.dim", null, "Review notes export from the review tab, as OTIO markers with the drawings in the metadata."),
-    ])));
-  })().catch((e) => toast(e.message, "error"));
-  return () => { disposed = true; };
+
+    clear(el, h("div.scroll", null,
+      box(t ? `artifacts of the thread "${t.title}"` : "artifacts of the project", [
+        h("p.dim", null, "An artifact is a file in any format that you ask an agent for: a PSD, an SVG, a zip of an After Effects collect, p5.js code, a script as text. It can deliver an approved item in another form: you approve a PNG, and the artifact is a layered PSD."),
+        artifacts.length ? h("table.log", null,
+          h("tr", null, h("th", null, "file"), h("th", null, "of"), h("th", null, "asked for"), t ? null : h("th", null, "thread"), h("th", null, "by"), h("th", null, "")),
+          artifacts.map((a: any) => h("tr", null,
+            h("td", null, /^image\//.test(a.mime ?? "") && a.mime !== "image/svg+xml" ? [h("img.thumb", { src: mediaUrl(`/api/artifacts/${a.id}/file`) }), " "] : null,
+              h("a", { href: mediaUrl(`/api/artifacts/${a.id}/file`) }, `⇩ ${a.name}`), h("div.dim", null, size(a.size)), a.note ? h("div.dim", null, a.note) : null),
+            h("td", null, a.ofLabel ?? h("span.dim", null, "-")),
+            h("td", null, a.request ?? h("span.dim", null, "-")),
+            t ? null : h("td", null, a.thread_id ? openThread(a.thread_id) : null),
+            h("td.dim", null, `${a.author} · ${ago(a.created)}`),
+            h("td", null, h("button.small", { title: "remove the artifact from this list; the file stays in the asset store", onclick: () => {
+              if (confirm(`Remove the artifact ${a.name}?`)) act(() => api("DELETE", `/api/artifacts/${a.id}`), "removed");
+            } }, "remove"))))) : h("div.dim", null, t ? "This thread has no artifacts yet. Ask its agent for one below." : "No artifacts yet. Open a thread to ask its agent for one."),
+      ]),
+      ask,
+      box("approved", approved.length ? h("table.log", null,
+        h("tr", null, h("th", null, "item"), t ? null : h("th", null, "thread"), h("th", null, "approved by"), h("th", null, "artifacts"), h("th", null, "")),
+        approved.map((a: any) => h("tr", null,
+          h("td", null, h("b", null, a.label ?? "-"), a.body ? h("div.dim", null, a.body) : null),
+          t ? null : h("td", null, a.thread_id ? openThread(a.thread_id) : null),
+          h("td.dim", null, `${a.author} · ${ago(a.created)}`),
+          h("td", null, forOf(a.of).length ? forOf(a.of).map((x: any) => h("div", null, h("a", { href: mediaUrl(`/api/artifacts/${x.id}/file`) }, `⇩ ${x.name}`))) : h("span.dim", null, "none")),
+          h("td", null, t && a.thread_id === t.id && a.of ? h("button.small", { onclick: () => { draftOf = a.of; load(); } }, "ask for an artifact") : null)))) : h("div.dim", null, "Nothing is approved yet.")),
+      box("built-in converters", [
+        h("p.dim", null, "The agent can use these converters to make an artifact, and so can you. Lottie plays a shot on the web and in apps. OpenTimelineIO (OTIO) opens a sequence or the edit in an editor. Review notes export from the review tab, as OTIO markers."),
+        h("table.log", null, targets.map((x) => {
+          const l = targetLabel(x);
+          return h("tr", null, h("td", null, l), h("td", null,
+            x.kind === "shot" ? link("lottie", l, "⇩ Lottie") : [link("otio", l, "⇩ OTIO"), " ", link("edl", l, "⇩ EDL")]));
+        })),
+      ]),
+    ));
+  };
+  const off = onEvent((e) => { if (["artifacts", "thread", "merge"].includes(e.type) && e.projectId === state.projectId) load().catch(() => {}); });
+  load().catch((e) => toast(e.message, "error"));
+  return () => { disposed = true; off(); };
 }

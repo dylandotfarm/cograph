@@ -116,7 +116,10 @@ export function mountReview(el: HTMLElement, opts: ReviewOptions = {}): () => vo
   const notesEl = h("div.notes");
   const bottom = h("div.review-bottom");
   const actions = h("span.review-actions");
-  const stage = h("div.stage", null, canvas);
+  // The checks of the render that did not pass: a warning button in the player, and a list that it opens.
+  const alerts = h("div.preview-alerts");
+  let alertsOpen = false;
+  const stage = h("div.stage", null, canvas, alerts);
 
   const root = h("div.review", null,
     head,
@@ -469,8 +472,20 @@ export function mountReview(el: HTMLElement, opts: ReviewOptions = {}): () => vo
   // ------------------------------------------------------------ the panels
 
   function paintAll() {
-    paintHead(); paintTransport(); paintTools(); paintNoteForm(); paintNotes(); paintActions(); paintBottom();
+    paintHead(); paintTransport(); paintTools(); paintNoteForm(); paintNotes(); paintActions(); paintBottom(); paintAlerts();
     dirty = true;
+  }
+
+  function paintAlerts() {
+    const bad = (render?.checks?.checks ?? []).filter((x: any) => x.status === "warn" || x.status === "fail");
+    if (bad.length === 0) { alertsOpen = false; clear(alerts); return; }
+    const fail = bad.some((x: any) => x.status === "fail");
+    clear(alerts,
+      alertsOpen ? h("div.alerts-list", null, bad.map((x: any) => h(`div.${x.status === "fail" ? "err" : "warn"}`, null, h("b", null, `${x.title}: `), x.detail))) : null,
+      h(`button.alerts-btn${fail ? ".bad" : ""}`, {
+        title: `${bad.length} check${bad.length > 1 ? "s" : ""} of this render did not pass: click to ${alertsOpen ? "close" : "read"}`,
+        onclick: (e: Event) => { e.stopPropagation(); alertsOpen = !alertsOpen; paintAlerts(); },
+      }, "⚠", bad.length > 1 ? h("span.n", null, String(bad.length)) : null));
   }
 
   function paintHead() {
@@ -636,7 +651,7 @@ export function mountReview(el: HTMLElement, opts: ReviewOptions = {}): () => vo
         const wasDone = render.status === "done";
         render = r;
         if (!wasDone && r.status === "done") await open(r.id);
-        else { paintHead(); paintActions(); paintBottom(); dirty = true; }
+        else { paintHead(); paintActions(); paintBottom(); paintAlerts(); dirty = true; }
       } else if (!render) await open(r.id);
       else paintHead();
     }

@@ -13,7 +13,7 @@ export interface Me {
 }
 
 /** What the right column shows: the space of the open thread, or a view of the project. */
-export type Pane = "space" | "main" | "changes" | "assets" | "merge" | "fleet" | "export";
+export type Pane = "space" | "main" | "changes" | "assets" | "merge" | "fleet" | "artifacts";
 
 export interface State {
   me: Me | null;
@@ -101,7 +101,7 @@ export function currentProject(): any | null {
   return state.projects.find((p) => p.id === state.projectId) ?? null;
 }
 
-const PANES: Pane[] = ["space", "main", "changes", "assets", "merge", "fleet", "export"];
+const PANES: Pane[] = ["space", "main", "changes", "assets", "merge", "fleet", "artifacts"];
 
 /** The address in the location bar: #/<project>/<thread>/<pane>. */
 export function writeHash() {

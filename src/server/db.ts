@@ -3,7 +3,7 @@
  *
  * The rows hold what is not in git: the clients of the fleet and their
  * logins, threads and their timelines, renders, notes, approvals, the change
- * log, the merge queue, the fleet settings and the fleet chat.
+ * log, the merge queue, the artifacts, the fleet settings and the fleet chat.
  */
 import { DatabaseSync } from "node:sqlite";
 import { mkdirSync } from "node:fs";
@@ -164,6 +164,23 @@ CREATE TABLE IF NOT EXISTS space_items (
   removed INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS space_thread ON space_items (thread_id);
+CREATE TABLE IF NOT EXISTS artifacts (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL,
+  thread_id TEXT,
+  name TEXT NOT NULL,
+  hash TEXT NOT NULL,
+  size INTEGER NOT NULL,
+  mime TEXT,
+  of TEXT,
+  request TEXT,
+  note TEXT,
+  author TEXT NOT NULL,
+  author_kind TEXT NOT NULL,
+  created TEXT NOT NULL,
+  removed INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS artifacts_project ON artifacts (project_id, created);
 CREATE TABLE IF NOT EXISTS logins (
   token_hash TEXT PRIMARY KEY,
   user_id TEXT NOT NULL,

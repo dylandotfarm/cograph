@@ -6,6 +6,8 @@ import { validateProject } from "../src/format/validate.ts";
 import { loadProject } from "../src/node/load.ts";
 import { parseTarget } from "../src/format/types.ts";
 import { buildTarget } from "../src/format/timeline.ts";
+import { fontInfo } from "../src/format/fontname.ts";
+import { fileKind, ASSET_FOLDERS } from "../src/format/filekind.ts";
 
 test("canonical JSON has a fixed key order, short numbers, and one keyframe on each line", () => {
   const a = canonicalJson({ type: "rect", id: "a", transform: { opacity: { keys: [{ v: 0, t: 0, ease: "linear" }, { t: 10, v: 100.123456 }] } }, zeta: 1, alpha: -0 });
@@ -80,4 +82,45 @@ test("validation refuses a path with bad points and a gradient with no stops", (
   const errs = validateProject(project).filter((p) => p.level === "error").map((p) => p.message);
   assert.ok(errs.some((m) => m.startsWith("props.points")), errs.join("\n"));
   assert.ok(errs.some((m) => m.startsWith("background")), errs.join("\n"));
+});
+
+/** A small TrueType file with only a `name` table and an `OS/2` table. */
+function tinyFont(names: [number, number, string][], weight: number, italic: boolean): Buffer {
+  const enc = names.map(([platform, id, text]) => [platform, id, platform === 1 ? Buffer.from(text, "latin1") : Buffer.from(text, "utf16le").swap16()] as const);
+  const strings = Buffer.concat(enc.map((e) => e[2]));
+  const name = Buffer.alloc(6 + enc.length * 12);
+  name.writeUInt16BE(enc.length, 2);
+  name.writeUInt16BE(name.length, 4);
+  let off = 0;
+  enc.forEach(([platform, id, bytes], i) => {
+    const r = 6 + i * 12;
+    name.writeUInt16BE(platform, r); name.writeUInt16BE(platform === 3 ? 1 : 0, r + 2); name.writeUInt16BE(platform === 3 ? 0x409 : 0, r + 4);
+    name.writeUInt16BE(id, r + 6); name.writeUInt16BE(bytes.length, r + 8); name.writeUInt16BE(off, r + 10);
+    off += bytes.length;
+  });
+  const nameTable = Buffer.concat([name, strings]);
+  const os2 = Buffer.alloc(78);
+  os2.writeUInt16BE(weight, 4);
+  os2.writeUInt16BE(italic ? 1 : 0, 62);
+  const head = Buffer.alloc(12 + 2 * 16);
+  head.writeUInt32BE(0x00010000, 0);
+  head.writeUInt16BE(2, 4);
+  head.write("name", 12, "latin1"); head.writeUInt32BE(head.length, 20); head.writeUInt32BE(nameTable.length, 24);
+  head.write("OS/2", 28, "latin1"); head.writeUInt32BE(head.length + nameTable.length, 36); head.writeUInt32BE(os2.length, 40);
+  return Buffer.concat([head, nameTable, os2]);
+}
+
+test("a font file names its family, its weight and its style; the file name may differ", () => {
+  assert.deepEqual(fontInfo(tinyFont([[3, 1, "DejaVu Sans"]], 700, false)), { families: ["DejaVu Sans"], weight: 700, italic: false });
+  // The typographic family comes first; a Mac name is read too.
+  assert.deepEqual(fontInfo(tinyFont([[1, 1, "Inter Display"], [3, 16, "Inter"]], 400, true)), { families: ["Inter", "Inter Display"], weight: 400, italic: true });
+  assert.deepEqual(fontInfo(Buffer.from("wOF2 not a ttf")).families, []);
+});
+
+test("the kind of a file picks its folder under assets/", () => {
+  assert.equal(fileKind("someFont.TTF"), "font");
+  assert.equal(ASSET_FOLDERS[fileKind("ref.psd")], "images");
+  assert.equal(ASSET_FOLDERS[fileKind("vo.wav")], "sound");
+  assert.equal(ASSET_FOLDERS[fileKind("collect.zip")], "files");
+  assert.equal(fileKind("no-extension"), "file");
 });
