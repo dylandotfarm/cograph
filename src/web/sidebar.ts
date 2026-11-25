@@ -6,6 +6,7 @@ import { h, clear, box, act, ago } from "./dom.js";
 import { get, post } from "./api.js";
 import { state, refreshProjects, refreshThreads, threadsByProject } from "./state.js";
 import { selectProject, selectThread, rerender } from "./main.js";
+import type { ProjectInfo, Thread, Worker } from "../api/types.js";
 
 const GLYPH: Record<string, string> = { running: "◐", idle: "○", error: "✕", starting: "◌" };
 const STATE_GLYPH: Record<string, string> = { approved: "✓", merged: "⇢", archived: "·", active: "" };
@@ -65,7 +66,7 @@ export function renderSidebar(el: HTMLElement) {
   clear(el, h("div.sidebar-tree", null, projects), machinesBox());
 }
 
-function threadRow(projectId: string, t: any, deep = false): HTMLElement {
+function threadRow(projectId: string, t: Thread, deep = false): HTMLElement {
   return h(`div.row.thread.sub${deep ? ".deep" : ""}${t.id === state.threadId ? ".on" : ""}.st-${t.status}`, {
     onclick: async () => { if (projectId !== state.projectId) selectProject(projectId); await selectThread(t.id); },
     title: `${t.branch} · ${t.state}`,
@@ -78,14 +79,14 @@ function threadRow(projectId: string, t: any, deep = false): HTMLElement {
 // ------------------------------------------------------------ machines
 
 /** The remote render workers, read again each half minute. The server itself is always the first machine. */
-let workers: any[] = [];
+let workers: Worker[] = [];
 let workersAt = 0;
 const machinesEl = h("div");
 
 function machinesBox(): HTMLElement {
   if (Date.now() - workersAt > 30_000) {
     workersAt = Date.now();
-    get("/api/workers").then((w) => { workers = w; paintMachines(); }).catch(() => {});
+    get<Worker[]>("/api/workers").then((w) => { workers = w; paintMachines(); }).catch(() => {});
   }
   paintMachines();
   return box("machines", machinesEl, "machines");
@@ -113,7 +114,7 @@ function newProjectForm(): HTMLElement {
   const tpl = h("select.input", null, h("option", { value: "empty" }, "empty project"), h("option", { value: "demo" }, "demo: a sting with a board")) as HTMLSelectElement;
   const go = async () => {
     if (!name.value.trim()) return;
-    const p = await act(() => post("/api/projects", { name: name.value.trim(), template: tpl.value }));
+    const p = await act(() => post<ProjectInfo>("/api/projects", { name: name.value.trim(), template: tpl.value }));
     if (!p) return;
     showNewProject = false;
     await refreshProjects();
@@ -127,7 +128,7 @@ function newProjectForm(): HTMLElement {
 
 /** A new thread starts empty, as in covey. The first message names it. */
 async function newThread(projectId: string) {
-  const t = await act(() => post(`/api/projects/${projectId}/threads`, { kind: "general" }));
+  const t = await act(() => post<Thread>(`/api/projects/${projectId}/threads`, { kind: "general" }));
   if (!t) return;
   toggle(projectId, true);
   if (projectId !== state.projectId) selectProject(projectId);

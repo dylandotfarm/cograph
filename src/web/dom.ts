@@ -1,7 +1,15 @@
 /** A small helper to make DOM elements. */
+import { errorMessage } from "../node/errors.js";
 
 type Child = Node | string | number | null | undefined | false | Child[];
-type Attrs = Record<string, any>;
+/** A handler of an event. The parameter is never, so a handler for any type of event fits. */
+type AnyHandler = (e: never) => unknown;
+/** "onclick" and the other known events: TypeScript knows the type of the event. */
+type Handlers = { [K in keyof HTMLElementEventMap as `on${K}`]?: ((e: HTMLElementEventMap[K]) => unknown) | null };
+type Style = Partial<Record<keyof CSSStyleDeclaration, string>>;
+/** null, undefined and false give no attribute; true gives an empty attribute. */
+type Value = string | number | boolean | null | undefined;
+type Attrs = Handlers & { style?: Style | string; [name: string]: Value | AnyHandler | Style };
 
 export function h(tag: string, attrs: Attrs | null = null, ...children: Child[]): HTMLElement {
   const [name, ...classes] = tag.split(".");
@@ -9,11 +17,12 @@ export function h(tag: string, attrs: Attrs | null = null, ...children: Child[])
   if (classes.length) el.className = classes.join(" ");
   for (const [k, v] of Object.entries(attrs ?? {})) {
     if (v === undefined || v === null || v === false) continue;
-    if (k.startsWith("on") && typeof v === "function") el.addEventListener(k.slice(2).toLowerCase(), v);
+    // The DOM gives the handler the event of its name, so the cast is safe.
+    if (k.startsWith("on") && typeof v === "function") el.addEventListener(k.slice(2).toLowerCase(), v as EventListener);
     else if (k === "class") el.className += (el.className ? " " : "") + v;
     else if (k === "style" && typeof v === "object") Object.assign(el.style, v);
-    else if (k === "value") (el as any).value = v;
-    else if (k === "checked") (el as any).checked = !!v;
+    else if (k === "value") Object.assign(el, { value: v });
+    else if (k === "checked") Object.assign(el, { checked: !!v });
     else el.setAttribute(k, v === true ? "" : String(v));
   }
   append(el, children);
@@ -62,8 +71,8 @@ export async function act<T>(f: () => Promise<T>, ok?: string): Promise<T | unde
     const r = await f();
     if (ok) toast(ok);
     return r;
-  } catch (e: any) {
-    toast(e?.message ?? String(e), "error");
+  } catch (e) {
+    toast(errorMessage(e), "error");
     return undefined;
   }
 }
