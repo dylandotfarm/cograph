@@ -6,6 +6,7 @@
 import * as z from "zod/mini";
 import { checkAnswer } from "../src/api/check.ts";
 import * as T from "../src/api/types.ts";
+import { ToolRow } from "../src/api/inventory.ts";
 
 const sent = z.object({ sent: z.number() });
 
@@ -20,6 +21,7 @@ const ROUTES: [string, string, z.ZodMiniType][] = [
   ["GET", "/api/fleet/chat", T.FleetChatLog],
   ["POST", "/api/fleet/chat", T.Ok],
   ["GET", "/api/workers", z.array(T.Worker)],
+  ["GET", "/api/tools", z.array(ToolRow)],
   ["GET", "/api/projects", z.array(T.ProjectInfo)],
   ["POST", "/api/projects", T.ProjectInfo],
   ["GET", "/api/projects/:id", T.ProjectDetail],

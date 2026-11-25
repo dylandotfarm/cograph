@@ -1,0 +1,23 @@
+
+HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{3D2B8A1C-5E2F-4C7A-9B31-7A1E2C4D6F80}
+    DisplayName    REG_SZ    Blender 4.2
+    DisplayVersion    REG_SZ    4.2.3
+    InstallLocation    REG_SZ    C:\Program Files\Blender Foundation\Blender 4.2\
+    Publisher    REG_SZ    Blender Foundation
+    EstimatedSize    REG_DWORD    0x1b2c4
+
+HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\AEFT_26_0
+    DisplayName    REG_SZ    Adobe After Effects 2026
+    DisplayVersion    REG_SZ    26.0.1
+    InstallLocation    REG_SZ    C:\Program Files\Adobe\Adobe After Effects 2026
+    Publisher    REG_SZ    Adobe Inc.
+
+HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Notepad++
+    DisplayName    REG_SZ    Notepad++ (64-bit x64)
+    DisplayVersion    REG_SZ    8.7
+
+HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\DaVinci Resolve
+    DisplayName    REG_SZ    DaVinci Resolve
+    DisplayVersion    REG_SZ    20.2.1
+    InstallLocation    REG_SZ    C:\Program Files\Blackmagic Design\DaVinci Resolve\
+

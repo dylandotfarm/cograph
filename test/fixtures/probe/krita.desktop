@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Krita
+Name[de]=Krita
+Exec=krita %F
+Icon=krita
+
+[Desktop Action New]
+Name=New Document
+Exec=krita --new-image

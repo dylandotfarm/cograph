@@ -26,6 +26,7 @@ import { fileKind } from "../format/filekind.js";
 import type { ExportResult } from "../format/export.js";
 import { errorMessage } from "../node/errors.js";
 import { api, clientConfig, die, download, joinFleet } from "./api.js";
+import { InventoryFeed, cmdProbe, cmdTools } from "./tools.js";
 import { Artifact, Change, Drawover, FleetInfo, Materialized, Note, Ok, Render, RenderWait, SpaceCard, SpaceItem, Thread, Uploaded, WorkerJob } from "../api/types.js";
 
 const HELP = `cograph — motion-graphics work with many agents and many people
@@ -38,7 +39,10 @@ For people:
   cograph join --server URL --token T
                                    join a fleet from this terminal; the other commands then use it
   cograph worker --server URL --token T
-                                   join a fleet as a render worker, and render its jobs on this machine
+                                   join a fleet as a render worker, and render its jobs on this machine.
+                                   It sends the inventory of \`cograph probe\` at the start and each hour
+  cograph probe [--fresh]          find the creative apps, plug-ins, fonts, licenses and capacity of this machine,
+                                   and print them as JSON. --fresh does not use the cache of system_profiler (macOS)
 
 In a project directory (also for agents):
   cograph files                    everything in the project, to find a file that a person names: the notes of the
@@ -54,6 +58,8 @@ In a project directory (also for agents):
   cograph schema                   print the format reference
 
 In a thread (agents):
+  cograph tools [--app ID] [--json]
+                                   the apps of the fleet: each machine, its version, its routes and its free instances
   cograph status                   the thread, its renders and its open notes
   cograph change -m "<why>" [--note ID]... [--kind edit|import|merge] [-- <command>...]
                                    run a command (optional), then commit with a change record
@@ -95,7 +101,7 @@ function parseArgs(argv: string[]): Args {
     if (a === "--") { out.rest = argv.slice(i + 1); break; }
     if (a.startsWith("--")) {
       const [k, v] = a.slice(2).split("=", 2);
-      const takesValue = v === undefined && i + 1 < argv.length && !argv[i + 1].startsWith("-") && !["draft", "check", "all", "no-wait", "no-agents", "no-review", "demo", "force", "quiet"].includes(k);
+      const takesValue = v === undefined && i + 1 < argv.length && !argv[i + 1].startsWith("-") && !["draft", "check", "all", "no-wait", "no-agents", "no-review", "demo", "force", "quiet", "fresh", "json"].includes(k);
       const val = v ?? (takesValue ? argv[++i] : true);
       if (multi.has(k)) out.flags[k] = [...((out.flags[k] as string[]) ?? []), String(val)];
       else out.flags[k] = val;
@@ -686,8 +692,11 @@ async function cmdWorker(a: Args): Promise<number> {
   mkdirSync(cache, { recursive: true });
   const { renderPackage } = await import("../node/renderer.js");
   console.log(`worker ${name}: waiting for render jobs from ${server}`);
+  const feed = new InventoryFeed();
   for (;;) {
-    const { job } = await api("POST", "/api/worker/claim", z.object({ job: z.nullable(WorkerJob) }), { name, info: { cpus: cpus().length, platform: process.platform, tools: ["cograph-render", "ffmpeg"] } });
+    const inventory = feed.take();
+    const { job } = await api("POST", "/api/worker/claim", z.object({ job: z.nullable(WorkerJob) }), { name, info: { cpus: cpus().length, platform: process.platform, tools: ["cograph-render", "ffmpeg"], inventory } });
+    if (inventory) feed.sent();
     if (!job) { await new Promise((r) => setTimeout(r, 3000)); continue; }
     console.log(`render ${job.id.slice(0, 8)}: ${job.target}${job.draft ? " (draft)" : ` v${job.version}`}`);
     const work = join(tmpdir(), `cograph-job-${job.id}`);
@@ -724,6 +733,8 @@ export async function main(argv: string[]): Promise<number> {
     case "join": return cmdJoin(a);
     case "fleet": return cmdFleet();
     case "worker": return cmdWorker(a);
+    case "probe": return cmdProbe(a.flags.fresh === true);
+    case "tools": return cmdTools(str(a.flags.app), a.flags.json === true);
     case "validate": return cmdValidate();
     case "fmt": return cmdFmt(a);
     case "still": return cmdStill(a);

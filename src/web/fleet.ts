@@ -149,7 +149,7 @@ function machines(clients: Client[], workers: Worker[]): HTMLElement {
       h("td.dim", null, c.host ?? ""),
       h("td.dim.r", null, `joined ${ago(c.created)} ago`))),
     workers.map((w) => h("tr", null,
-      h("td", null, w.name, h("span.dim", null, " (render worker)")),
+      h("td", null, w.name, h("span.dim", null, w.id.startsWith("server:") ? " (server)" : " (render worker)")),
       h("td.dim", null, `${w.info?.cpus ?? "?"} CPUs · ${w.info?.platform ?? "?"}`),
       h("td.dim.r", null, `seen ${ago(w.last_seen)} ago`))));
 }

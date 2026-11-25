@@ -1,0 +1,4 @@
+org.blender.Blender	4.5.3	Blender
+org.inkscape.Inkscape	1.4	Inkscape
+org.mozilla.firefox	133.0	Firefox
+fm.reaper.Reaper	7.22	REAPER
