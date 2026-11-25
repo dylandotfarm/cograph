@@ -145,7 +145,7 @@ export function mountFleet(el: HTMLElement): () => void {
         ]),
       ),
       // The chat with the fleet agent is the last box, at the bottom of the pane.
-      box("fleet agent", [chatLog, chatEl], "fleet-agent", state.me?.server.agents ? h("span.dim", null, "changes these settings when you ask") : null),
+      box("fleet agent", [chatLog, chatEl], "fleet-agent"),
     ));
     paintChat();
     paintComposer();
