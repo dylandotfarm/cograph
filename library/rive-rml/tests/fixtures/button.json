@@ -1,0 +1,27 @@
+{
+  "name": "button",
+  "artboard": {"name": "Button", "width": 400, "height": 200, "background": "1D1D1D"},
+  "shapes": [
+    {"name": "Pill", "type": "rectangle", "x": 200, "y": 100, "width": 240, "height": 72,
+     "cornerRadius": 36, "fill": "57A5E0", "stroke": {"color": "FFFFFFFF", "thickness": 3}},
+    {"name": "Dot", "type": "ellipse", "x": 120, "y": 100, "width": 24, "height": 24, "fill": "#FFFF5A3C"}
+  ],
+  "animations": [
+    {"name": "Idle", "fps": 60, "duration": 120, "loop": "pingPong",
+     "keys": [{"shape": "Dot", "property": "x", "frames": [{"frame": 0, "value": 120}, {"frame": 120, "value": 280}]}]},
+    {"name": "Press", "loop": "oneShot",
+     "keys": [{"shape": "Pill", "property": "scaleX", "frames": [{"frame": 0, "value": 1}, {"frame": 12, "value": 0.92}]},
+              {"shape": "Pill", "property": "rotation", "frames": [{"frame": 0, "value": 0}, {"frame": 12, "value": 90, "ease": "hold"}]}]}
+  ],
+  "stateMachine": {
+    "name": "Main",
+    "inputs": [{"name": "pressed", "type": "boolean"}, {"name": "level", "type": "number", "value": 2},
+               {"name": "reset", "type": "trigger"}],
+    "entry": "Idle",
+    "transitions": [
+      {"from": "Idle", "to": "Press", "duration": 150, "when": [{"input": "pressed", "value": true}]},
+      {"from": "Press", "to": "Idle", "when": [{"input": "pressed", "value": false}, {"input": "level", "op": "lessThan", "value": 5}]},
+      {"from": "any", "to": "Idle", "when": [{"input": "reset"}]}
+    ]
+  }
+}

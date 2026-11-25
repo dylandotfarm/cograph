@@ -1,0 +1,10 @@
+{
+  "apps": ["app.rive.Rive"],
+  "routes": ["file", "headless"],
+  "runsOn": "server",
+  "os": [],
+  "source": {
+    "kind": "cograph",
+    "notes": "RML and CLI behavior from rive.app/docs (RML, CLI command reference, project configuration, .riv format), November 2026. scripts/riv_core_keys.json is generated from rive-app/rive-runtime (MIT) commit f2b8dc49883d837db46b3d04c069579ff3e95992. The .riv test fixtures are unit-test assets of rive-runtime, and tests/fixtures/settle_probe.rml is from rive-app/rive-nitro-react-native."
+  }
+}

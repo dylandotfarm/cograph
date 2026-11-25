@@ -1,0 +1,4908 @@
+{
+ "source": "https://github.com/rive-app/rive-runtime",
+ "commit": "f2b8dc49883d837db46b3d04c069579ff3e95992",
+ "types": {
+  "1": {
+   "name": "Artboard",
+   "parent": "LayoutComponent"
+  },
+  "2": {
+   "name": "Node",
+   "parent": "TransformComponent"
+  },
+  "3": {
+   "name": "Shape",
+   "parent": "Drawable"
+  },
+  "4": {
+   "name": "Ellipse",
+   "parent": "ParametricPath"
+  },
+  "5": {
+   "name": "StraightVertex",
+   "parent": "PathVertex"
+  },
+  "6": {
+   "name": "CubicDetachedVertex",
+   "parent": "CubicVertex"
+  },
+  "7": {
+   "name": "Rectangle",
+   "parent": "ParametricPath"
+  },
+  "8": {
+   "name": "Triangle",
+   "parent": "ParametricPath"
+  },
+  "9": {
+   "name": "BindableProperty",
+   "parent": "Core"
+  },
+  "10": {
+   "name": "Component",
+   "parent": "Core"
+  },
+  "11": {
+   "name": "ContainerComponent",
+   "parent": "Component"
+  },
+  "12": {
+   "name": "Path",
+   "parent": "Node"
+  },
+  "13": {
+   "name": "Drawable",
+   "parent": "Node"
+  },
+  "14": {
+   "name": "PathVertex",
+   "parent": "Vertex"
+  },
+  "15": {
+   "name": "ParametricPath",
+   "parent": "Path"
+  },
+  "16": {
+   "name": "PointsPath",
+   "parent": "PointsCommonPath"
+  },
+  "17": {
+   "name": "RadialGradient",
+   "parent": "LinearGradient"
+  },
+  "18": {
+   "name": "SolidColor",
+   "parent": "Component"
+  },
+  "19": {
+   "name": "GradientStop",
+   "parent": "Component"
+  },
+  "20": {
+   "name": "Fill",
+   "parent": "ShapePaint"
+  },
+  "21": {
+   "name": "ShapePaint",
+   "parent": "ContainerComponent"
+  },
+  "22": {
+   "name": "LinearGradient",
+   "parent": "ContainerComponent"
+  },
+  "23": {
+   "name": "Backboard",
+   "parent": "Core"
+  },
+  "24": {
+   "name": "Stroke",
+   "parent": "ShapePaint"
+  },
+  "25": {
+   "name": "KeyedObject",
+   "parent": "Core"
+  },
+  "26": {
+   "name": "KeyedProperty",
+   "parent": "Core"
+  },
+  "27": {
+   "name": "Animation",
+   "parent": "Core"
+  },
+  "28": {
+   "name": "CubicEaseInterpolator",
+   "parent": "CubicInterpolator"
+  },
+  "29": {
+   "name": "KeyFrame",
+   "parent": "Core"
+  },
+  "30": {
+   "name": "KeyFrameDouble",
+   "parent": "InterpolatingKeyFrame"
+  },
+  "31": {
+   "name": "LinearAnimation",
+   "parent": "Animation"
+  },
+  "34": {
+   "name": "CubicAsymmetricVertex",
+   "parent": "CubicVertex"
+  },
+  "35": {
+   "name": "CubicMirroredVertex",
+   "parent": "CubicVertex"
+  },
+  "36": {
+   "name": "CubicVertex",
+   "parent": "PathVertex"
+  },
+  "37": {
+   "name": "KeyFrameColor",
+   "parent": "InterpolatingKeyFrame"
+  },
+  "38": {
+   "name": "TransformComponent",
+   "parent": "WorldTransformComponent"
+  },
+  "39": {
+   "name": "SkeletalComponent",
+   "parent": "TransformComponent"
+  },
+  "40": {
+   "name": "Bone",
+   "parent": "SkeletalComponent"
+  },
+  "41": {
+   "name": "RootBone",
+   "parent": "Bone"
+  },
+  "42": {
+   "name": "ClippingShape",
+   "parent": "Component"
+  },
+  "43": {
+   "name": "Skin",
+   "parent": "ContainerComponent"
+  },
+  "44": {
+   "name": "Tendon",
+   "parent": "Component"
+  },
+  "45": {
+   "name": "Weight",
+   "parent": "Component"
+  },
+  "46": {
+   "name": "CubicWeight",
+   "parent": "Weight"
+  },
+  "47": {
+   "name": "TrimPath",
+   "parent": "Component"
+  },
+  "48": {
+   "name": "DrawTarget",
+   "parent": "Component"
+  },
+  "49": {
+   "name": "DrawRules",
+   "parent": "ContainerComponent"
+  },
+  "50": {
+   "name": "KeyFrameId",
+   "parent": "InterpolatingKeyFrame"
+  },
+  "51": {
+   "name": "Polygon",
+   "parent": "ParametricPath"
+  },
+  "52": {
+   "name": "Star",
+   "parent": "Polygon"
+  },
+  "53": {
+   "name": "StateMachine",
+   "parent": "Animation"
+  },
+  "54": {
+   "name": "StateMachineComponent",
+   "parent": "Core"
+  },
+  "55": {
+   "name": "StateMachineInput",
+   "parent": "StateMachineComponent"
+  },
+  "56": {
+   "name": "StateMachineNumber",
+   "parent": "StateMachineInput"
+  },
+  "57": {
+   "name": "StateMachineLayer",
+   "parent": "StateMachineComponent"
+  },
+  "58": {
+   "name": "StateMachineTrigger",
+   "parent": "StateMachineInput"
+  },
+  "59": {
+   "name": "StateMachineBool",
+   "parent": "StateMachineInput"
+  },
+  "60": {
+   "name": "LayerState",
+   "parent": "StateMachineLayerComponent"
+  },
+  "61": {
+   "name": "AnimationState",
+   "parent": "AdvanceableState"
+  },
+  "62": {
+   "name": "AnyState",
+   "parent": "LayerState"
+  },
+  "63": {
+   "name": "EntryState",
+   "parent": "LayerState"
+  },
+  "64": {
+   "name": "ExitState",
+   "parent": "LayerState"
+  },
+  "65": {
+   "name": "StateTransition",
+   "parent": "StateMachineLayerComponent"
+  },
+  "66": {
+   "name": "StateMachineLayerComponent",
+   "parent": "Core"
+  },
+  "67": {
+   "name": "TransitionInputCondition",
+   "parent": "TransitionCondition"
+  },
+  "68": {
+   "name": "TransitionTriggerCondition",
+   "parent": "TransitionInputCondition"
+  },
+  "69": {
+   "name": "TransitionValueCondition",
+   "parent": "TransitionInputCondition"
+  },
+  "70": {
+   "name": "TransitionNumberCondition",
+   "parent": "TransitionValueCondition"
+  },
+  "71": {
+   "name": "TransitionBoolCondition",
+   "parent": "TransitionValueCondition"
+  },
+  "72": {
+   "name": "BlendState",
+   "parent": "LayerState"
+  },
+  "73": {
+   "name": "BlendStateDirect",
+   "parent": "BlendState"
+  },
+  "74": {
+   "name": "BlendAnimation",
+   "parent": "Core"
+  },
+  "75": {
+   "name": "BlendAnimation1D",
+   "parent": "BlendAnimation"
+  },
+  "76": {
+   "name": "BlendState1DInput",
+   "parent": "BlendState1D"
+  },
+  "77": {
+   "name": "BlendAnimationDirect",
+   "parent": "BlendAnimation"
+  },
+  "78": {
+   "name": "BlendStateTransition",
+   "parent": "StateTransition"
+  },
+  "79": {
+   "name": "Constraint",
+   "parent": "Component"
+  },
+  "80": {
+   "name": "TargetedConstraint",
+   "parent": "Constraint"
+  },
+  "81": {
+   "name": "IKConstraint",
+   "parent": "TargetedConstraint"
+  },
+  "82": {
+   "name": "DistanceConstraint",
+   "parent": "TargetedConstraint"
+  },
+  "83": {
+   "name": "TransformConstraint",
+   "parent": "TransformSpaceConstraint"
+  },
+  "84": {
+   "name": "KeyFrameBool",
+   "parent": "InterpolatingKeyFrame"
+  },
+  "85": {
+   "name": "TransformComponentConstraint",
+   "parent": "TransformSpaceConstraint"
+  },
+  "86": {
+   "name": "TransformComponentConstraintY",
+   "parent": "TransformComponentConstraint"
+  },
+  "87": {
+   "name": "TranslationConstraint",
+   "parent": "TransformComponentConstraintY"
+  },
+  "88": {
+   "name": "ScaleConstraint",
+   "parent": "TransformComponentConstraintY"
+  },
+  "89": {
+   "name": "RotationConstraint",
+   "parent": "TransformComponentConstraint"
+  },
+  "90": {
+   "name": "TransformSpaceConstraint",
+   "parent": "TargetedConstraint"
+  },
+  "91": {
+   "name": "WorldTransformComponent",
+   "parent": "ContainerComponent"
+  },
+  "92": {
+   "name": "NestedArtboard",
+   "parent": "Drawable"
+  },
+  "93": {
+   "name": "NestedAnimation",
+   "parent": "ContainerComponent"
+  },
+  "95": {
+   "name": "NestedStateMachine",
+   "parent": "NestedAnimation"
+  },
+  "96": {
+   "name": "NestedSimpleAnimation",
+   "parent": "NestedLinearAnimation"
+  },
+  "97": {
+   "name": "NestedLinearAnimation",
+   "parent": "NestedAnimation"
+  },
+  "98": {
+   "name": "NestedRemapAnimation",
+   "parent": "NestedLinearAnimation"
+  },
+  "99": {
+   "name": "Asset",
+   "parent": "Core"
+  },
+  "100": {
+   "name": "Image",
+   "parent": "Drawable"
+  },
+  "103": {
+   "name": "FileAsset",
+   "parent": "Asset"
+  },
+  "104": {
+   "name": "DrawableAsset",
+   "parent": "FileAsset"
+  },
+  "105": {
+   "name": "ImageAsset",
+   "parent": "DrawableAsset"
+  },
+  "106": {
+   "name": "FileAssetContents",
+   "parent": "Core"
+  },
+  "107": {
+   "name": "Vertex",
+   "parent": "ContainerComponent"
+  },
+  "108": {
+   "name": "MeshVertex",
+   "parent": "Vertex"
+  },
+  "109": {
+   "name": "Mesh",
+   "parent": "ContainerComponent"
+  },
+  "110": {
+   "name": "ScriptedTransition",
+   "parent": "ScriptedDrawable"
+  },
+  "111": {
+   "name": "ContourMeshVertex",
+   "parent": "MeshVertex"
+  },
+  "113": {
+   "name": "PaintImage",
+   "parent": "Component"
+  },
+  "114": {
+   "name": "StateMachineListenerSingle",
+   "parent": "StateMachineListener"
+  },
+  "115": {
+   "name": "ListenerTriggerChange",
+   "parent": "ListenerInputChange"
+  },
+  "116": {
+   "name": "ListenerInputChange",
+   "parent": "ListenerAction"
+  },
+  "117": {
+   "name": "ListenerBoolChange",
+   "parent": "ListenerInputChange"
+  },
+  "118": {
+   "name": "ListenerNumberChange",
+   "parent": "ListenerInputChange"
+  },
+  "121": {
+   "name": "NestedInput",
+   "parent": "Component"
+  },
+  "122": {
+   "name": "NestedTrigger",
+   "parent": "NestedInput"
+  },
+  "123": {
+   "name": "NestedBool",
+   "parent": "NestedInput"
+  },
+  "124": {
+   "name": "NestedNumber",
+   "parent": "NestedInput"
+  },
+  "125": {
+   "name": "ListenerAction",
+   "parent": "Core"
+  },
+  "126": {
+   "name": "ListenerAlignTarget",
+   "parent": "ListenerAction"
+  },
+  "127": {
+   "name": "CustomPropertyNumber",
+   "parent": "CustomProperty"
+  },
+  "128": {
+   "name": "Event",
+   "parent": "CustomPropertyGroup"
+  },
+  "129": {
+   "name": "CustomPropertyBoolean",
+   "parent": "CustomProperty"
+  },
+  "130": {
+   "name": "CustomPropertyString",
+   "parent": "CustomProperty"
+  },
+  "131": {
+   "name": "OpenUrlEvent",
+   "parent": "Event"
+  },
+  "134": {
+   "name": "Text",
+   "parent": "Drawable"
+  },
+  "135": {
+   "name": "TextValueRun",
+   "parent": "Component"
+  },
+  "136": {
+   "name": "BitmapCache",
+   "parent": "Component"
+  },
+  "137": {
+   "name": "TextStylePaint",
+   "parent": "TextStyle"
+  },
+  "138": {
+   "name": "CubicValueInterpolator",
+   "parent": "CubicInterpolator"
+  },
+  "139": {
+   "name": "CubicInterpolator",
+   "parent": "KeyFrameInterpolator"
+  },
+  "141": {
+   "name": "FontAsset",
+   "parent": "FileAsset"
+  },
+  "142": {
+   "name": "KeyFrameString",
+   "parent": "InterpolatingKeyFrame"
+  },
+  "144": {
+   "name": "TextStyleAxis",
+   "parent": "Component"
+  },
+  "145": {
+   "name": "AdvanceableState",
+   "parent": "LayerState"
+  },
+  "147": {
+   "name": "Solo",
+   "parent": "Node"
+  },
+  "148": {
+   "name": "Joystick",
+   "parent": "Component"
+  },
+  "153": {
+   "name": "SelectionStyle",
+   "parent": "Core"
+  },
+  "154": {
+   "name": "LayerMask",
+   "parent": "Component"
+  },
+  "155": {
+   "name": "ListenerInputTypePointerButton",
+   "parent": "ListenerInputType"
+  },
+  "156": {
+   "name": "StringTemplateArgument",
+   "parent": "Core"
+  },
+  "157": {
+   "name": "StringTemplateArgumentString",
+   "parent": "StringTemplateArgument"
+  },
+  "158": {
+   "name": "TextModifierRange",
+   "parent": "ContainerComponent"
+  },
+  "159": {
+   "name": "TextModifierGroup",
+   "parent": "ContainerComponent"
+  },
+  "160": {
+   "name": "TextModifier",
+   "parent": "Component"
+  },
+  "161": {
+   "name": "TextShapeModifier",
+   "parent": "TextModifier"
+  },
+  "162": {
+   "name": "TextVariationModifier",
+   "parent": "TextShapeModifier"
+  },
+  "163": {
+   "name": "CubicInterpolatorComponent",
+   "parent": "Component"
+  },
+  "164": {
+   "name": "TextStyleFeature",
+   "parent": "Component"
+  },
+  "165": {
+   "name": "FollowPathConstraint",
+   "parent": "TransformSpaceConstraint"
+  },
+  "167": {
+   "name": "CustomProperty",
+   "parent": "Component"
+  },
+  "168": {
+   "name": "ListenerFireEvent",
+   "parent": "ListenerAction"
+  },
+  "169": {
+   "name": "StateMachineFireEvent",
+   "parent": "StateMachineFireAction"
+  },
+  "170": {
+   "name": "InterpolatingKeyFrame",
+   "parent": "KeyFrame"
+  },
+  "171": {
+   "name": "KeyFrameCallback",
+   "parent": "KeyFrame"
+  },
+  "174": {
+   "name": "ElasticInterpolator",
+   "parent": "KeyFrameInterpolator"
+  },
+  "175": {
+   "name": "KeyFrameInterpolator",
+   "parent": "Core"
+  },
+  "176": {
+   "name": "StringTemplateArgumentNumber",
+   "parent": "StringTemplateArgument"
+  },
+  "177": {
+   "name": "DataConverterStringTemplate",
+   "parent": "DataConverter"
+  },
+  "199": {
+   "name": "ScriptInputComponent",
+   "parent": "CustomProperty"
+  },
+  "207": {
+   "name": "TextStyleDecoration",
+   "parent": "ContainerComponent"
+  },
+  "406": {
+   "name": "AudioAsset",
+   "parent": "ExportAudio"
+  },
+  "407": {
+   "name": "AudioEvent",
+   "parent": "Event"
+  },
+  "409": {
+   "name": "LayoutComponent",
+   "parent": "Drawable"
+  },
+  "420": {
+   "name": "LayoutComponentStyle",
+   "parent": "LayoutSizingStyle"
+  },
+  "422": {
+   "name": "ExportAudio",
+   "parent": "FileAsset"
+  },
+  "426": {
+   "name": "ViewModelInstanceColor",
+   "parent": "ViewModelInstanceValue"
+  },
+  "427": {
+   "name": "ViewModelInstanceListItem",
+   "parent": "Core"
+  },
+  "428": {
+   "name": "ViewModelInstanceValue",
+   "parent": "Component"
+  },
+  "429": {
+   "name": "ViewModelComponent",
+   "parent": "Core"
+  },
+  "430": {
+   "name": "ViewModelProperty",
+   "parent": "ViewModelComponent"
+  },
+  "431": {
+   "name": "ViewModelPropertyNumber",
+   "parent": "ViewModelProperty"
+  },
+  "432": {
+   "name": "ViewModelInstanceEnum",
+   "parent": "ViewModelInstanceValue"
+  },
+  "433": {
+   "name": "ViewModelInstanceString",
+   "parent": "ViewModelInstanceValue"
+  },
+  "434": {
+   "name": "ViewModelPropertyList",
+   "parent": "ViewModelProperty"
+  },
+  "435": {
+   "name": "ViewModel",
+   "parent": "ViewModelComponent"
+  },
+  "436": {
+   "name": "ViewModelPropertyViewModel",
+   "parent": "ViewModelProperty"
+  },
+  "437": {
+   "name": "ViewModelInstance",
+   "parent": "ContainerComponent"
+  },
+  "438": {
+   "name": "DataEnumCustom",
+   "parent": "DataEnum"
+  },
+  "439": {
+   "name": "ViewModelPropertyEnumCustom",
+   "parent": "ViewModelPropertyEnum"
+  },
+  "440": {
+   "name": "ViewModelPropertyColor",
+   "parent": "ViewModelProperty"
+  },
+  "441": {
+   "name": "ViewModelInstanceList",
+   "parent": "ViewModelInstanceValue"
+  },
+  "442": {
+   "name": "ViewModelInstanceNumber",
+   "parent": "ViewModelInstanceValue"
+  },
+  "443": {
+   "name": "ViewModelPropertyString",
+   "parent": "ViewModelProperty"
+  },
+  "444": {
+   "name": "ViewModelInstanceViewModel",
+   "parent": "ViewModelInstanceValue"
+  },
+  "445": {
+   "name": "DataEnumValue",
+   "parent": "Core"
+  },
+  "446": {
+   "name": "DataBind",
+   "parent": "Core"
+  },
+  "447": {
+   "name": "DataBindContext",
+   "parent": "DataBind"
+  },
+  "448": {
+   "name": "ViewModelPropertyBoolean",
+   "parent": "ViewModelProperty"
+  },
+  "449": {
+   "name": "ViewModelInstanceBoolean",
+   "parent": "ViewModelInstanceValue"
+  },
+  "450": {
+   "name": "KeyFrameUint",
+   "parent": "InterpolatingKeyFrame"
+  },
+  "451": {
+   "name": "NestedArtboardLeaf",
+   "parent": "NestedArtboard"
+  },
+  "452": {
+   "name": "NestedArtboardLayout",
+   "parent": "NestedArtboard"
+  },
+  "471": {
+   "name": "BindablePropertyString",
+   "parent": "BindableProperty"
+  },
+  "472": {
+   "name": "BindablePropertyBoolean",
+   "parent": "BindableProperty"
+  },
+  "473": {
+   "name": "BindablePropertyNumber",
+   "parent": "BindableProperty"
+  },
+  "474": {
+   "name": "BindablePropertyEnum",
+   "parent": "BindableProperty"
+  },
+  "475": {
+   "name": "BindablePropertyColor",
+   "parent": "BindableProperty"
+  },
+  "476": {
+   "name": "TransitionCondition",
+   "parent": "Core"
+  },
+  "477": {
+   "name": "TransitionComparator",
+   "parent": "Core"
+  },
+  "478": {
+   "name": "TransitionPropertyComparator",
+   "parent": "TransitionComparator"
+  },
+  "479": {
+   "name": "TransitionPropertyViewModelComparator",
+   "parent": "TransitionPropertyComparator"
+  },
+  "480": {
+   "name": "TransitionValueComparator",
+   "parent": "TransitionComparator"
+  },
+  "481": {
+   "name": "TransitionValueBooleanComparator",
+   "parent": "TransitionValueComparator"
+  },
+  "482": {
+   "name": "TransitionViewModelCondition",
+   "parent": "TransitionCondition"
+  },
+  "483": {
+   "name": "TransitionValueColorComparator",
+   "parent": "TransitionValueComparator"
+  },
+  "484": {
+   "name": "TransitionValueNumberComparator",
+   "parent": "TransitionValueComparator"
+  },
+  "485": {
+   "name": "TransitionValueEnumComparator",
+   "parent": "TransitionValueIdComparator"
+  },
+  "486": {
+   "name": "TransitionValueStringComparator",
+   "parent": "TransitionValueComparator"
+  },
+  "487": {
+   "name": "ListenerViewModelChange",
+   "parent": "ListenerAction"
+  },
+  "488": {
+   "name": "DataConverter",
+   "parent": "Core"
+  },
+  "489": {
+   "name": "DataConverterRounder",
+   "parent": "DataConverter"
+  },
+  "490": {
+   "name": "DataConverterToString",
+   "parent": "DataConverter"
+  },
+  "491": {
+   "name": "NSlicerTileMode",
+   "parent": "Component"
+  },
+  "492": {
+   "name": "Axis",
+   "parent": "Component"
+  },
+  "493": {
+   "name": "NSlicer",
+   "parent": "ContainerComponent"
+  },
+  "494": {
+   "name": "AxisY",
+   "parent": "Axis"
+  },
+  "495": {
+   "name": "AxisX",
+   "parent": "Axis"
+  },
+  "496": {
+   "name": "TransitionPropertyArtboardComparator",
+   "parent": "TransitionPropertyComparator"
+  },
+  "497": {
+   "name": "TransitionArtboardCondition",
+   "parent": "TransitionViewModelCondition"
+  },
+  "498": {
+   "name": "DataConverterGroupItem",
+   "parent": "Core"
+  },
+  "499": {
+   "name": "DataConverterGroup",
+   "parent": "DataConverter"
+  },
+  "500": {
+   "name": "DataConverterOperationValue",
+   "parent": "DataConverterOperation"
+  },
+  "501": {
+   "name": "ViewModelInstanceTrigger",
+   "parent": "ViewModelInstanceValue"
+  },
+  "502": {
+   "name": "ViewModelPropertyTrigger",
+   "parent": "ViewModelProperty"
+  },
+  "503": {
+   "name": "BindablePropertyTrigger",
+   "parent": "BindablePropertyInteger"
+  },
+  "504": {
+   "name": "DataConverterTrigger",
+   "parent": "DataConverter"
+  },
+  "505": {
+   "name": "TransitionValueTriggerComparator",
+   "parent": "TransitionValueComparator"
+  },
+  "506": {
+   "name": "DashPath",
+   "parent": "ContainerComponent"
+  },
+  "507": {
+   "name": "Dash",
+   "parent": "Component"
+  },
+  "508": {
+   "name": "NSlicedNode",
+   "parent": "Node"
+  },
+  "509": {
+   "name": "ViewModelPropertyEnum",
+   "parent": "ViewModelProperty"
+  },
+  "510": {
+   "name": "DataEnum",
+   "parent": "Core"
+  },
+  "511": {
+   "name": "ViewModelPropertyEnumSystem",
+   "parent": "ViewModelPropertyEnum"
+  },
+  "512": {
+   "name": "DataEnumSystem",
+   "parent": "DataEnum"
+  },
+  "513": {
+   "name": "ForegroundLayoutDrawable",
+   "parent": "Drawable"
+  },
+  "514": {
+   "name": "DataConverterSystemDegsToRads",
+   "parent": "DataConverterOperationValue"
+  },
+  "515": {
+   "name": "DataConverterSystemNormalizer",
+   "parent": "DataConverterOperationValue"
+  },
+  "516": {
+   "name": "DataConverterOperation",
+   "parent": "DataConverter"
+  },
+  "517": {
+   "name": "DataConverterOperationViewModel",
+   "parent": "DataConverterOperation"
+  },
+  "519": {
+   "name": "DataConverterRangeMapper",
+   "parent": "DataConverter"
+  },
+  "520": {
+   "name": "DraggableConstraint",
+   "parent": "Constraint"
+  },
+  "521": {
+   "name": "ScrollConstraint",
+   "parent": "DraggableConstraint"
+  },
+  "522": {
+   "name": "ScrollBarConstraint",
+   "parent": "DraggableConstraint"
+  },
+  "523": {
+   "name": "ScrollPhysics",
+   "parent": "Component"
+  },
+  "524": {
+   "name": "ClampedScrollPhysics",
+   "parent": "ScrollPhysics"
+  },
+  "525": {
+   "name": "ElasticScrollPhysics",
+   "parent": "ScrollPhysics"
+  },
+  "527": {
+   "name": "BlendState1D",
+   "parent": "BlendState"
+  },
+  "528": {
+   "name": "BlendState1DViewModel",
+   "parent": "BlendState1D"
+  },
+  "529": {
+   "name": "ScriptAsset",
+   "parent": "TextAsset"
+  },
+  "530": {
+   "name": "DataConverterStringPad",
+   "parent": "DataConverter"
+  },
+  "531": {
+   "name": "DataConverterStringRemoveZeros",
+   "parent": "DataConverter"
+  },
+  "532": {
+   "name": "DataConverterStringTrim",
+   "parent": "DataConverter"
+  },
+  "533": {
+   "name": "Feather",
+   "parent": "ContainerComponent"
+  },
+  "534": {
+   "name": "DataConverterInterpolator",
+   "parent": "DataConverter"
+  },
+  "535": {
+   "name": "DataConverterBooleanNegate",
+   "parent": "DataConverter"
+  },
+  "536": {
+   "name": "DataConverterFormula",
+   "parent": "DataConverter"
+  },
+  "537": {
+   "name": "FormulaToken",
+   "parent": "Core"
+  },
+  "538": {
+   "name": "FormulaTokenArgumentSeparator",
+   "parent": "FormulaToken"
+  },
+  "539": {
+   "name": "FormulaTokenParenthesis",
+   "parent": "FormulaToken"
+  },
+  "540": {
+   "name": "FormulaTokenParenthesisClose",
+   "parent": "FormulaTokenParenthesis"
+  },
+  "541": {
+   "name": "FormulaTokenOperation",
+   "parent": "FormulaToken"
+  },
+  "542": {
+   "name": "FormulaTokenFunction",
+   "parent": "FormulaTokenParenthesis"
+  },
+  "543": {
+   "name": "FormulaTokenValue",
+   "parent": "FormulaToken"
+  },
+  "544": {
+   "name": "FormulaTokenParenthesisOpen",
+   "parent": "FormulaTokenParenthesis"
+  },
+  "545": {
+   "name": "FormulaTokenInput",
+   "parent": "FormulaToken"
+  },
+  "546": {
+   "name": "TextTargetModifier",
+   "parent": "TextModifier"
+  },
+  "547": {
+   "name": "TextFollowPathModifier",
+   "parent": "TextTargetModifier"
+  },
+  "548": {
+   "name": "CustomPropertyGroup",
+   "parent": "ContainerComponent"
+  },
+  "559": {
+   "name": "ArtboardComponentList",
+   "parent": "Drawable"
+  },
+  "563": {
+   "name": "ViewModelPropertySymbol",
+   "parent": "ViewModelProperty"
+  },
+  "564": {
+   "name": "ViewModelPropertySymbolListIndex",
+   "parent": "ViewModelPropertySymbol"
+  },
+  "565": {
+   "name": "ViewModelInstanceSymbol",
+   "parent": "ViewModelInstanceValue"
+  },
+  "566": {
+   "name": "ViewModelInstanceSymbolListIndex",
+   "parent": "ViewModelInstanceSymbol"
+  },
+  "567": {
+   "name": "BindablePropertyInteger",
+   "parent": "BindableProperty"
+  },
+  "568": {
+   "name": "DataConverterNumberToList",
+   "parent": "DataConverter"
+  },
+  "569": {
+   "name": "TextInput",
+   "parent": "Drawable"
+  },
+  "570": {
+   "name": "TextInputDrawable",
+   "parent": "Drawable"
+  },
+  "571": {
+   "name": "TextInputCursor",
+   "parent": "TextInputDrawable"
+  },
+  "572": {
+   "name": "TextInputText",
+   "parent": "TextInputDrawable"
+  },
+  "573": {
+   "name": "TextStyle",
+   "parent": "TextStyleReference"
+  },
+  "574": {
+   "name": "TextInputSelection",
+   "parent": "TextInputDrawable"
+  },
+  "575": {
+   "name": "TextInputSelectedText",
+   "parent": "TextInputDrawable"
+  },
+  "584": {
+   "name": "ViewModelPropertyAsset",
+   "parent": "ViewModelProperty"
+  },
+  "585": {
+   "name": "ViewModelPropertyAssetImage",
+   "parent": "ViewModelPropertyAsset"
+  },
+  "586": {
+   "name": "ViewModelInstanceAsset",
+   "parent": "ViewModelInstanceValue"
+  },
+  "587": {
+   "name": "ViewModelInstanceAssetImage",
+   "parent": "ViewModelInstanceAsset"
+  },
+  "588": {
+   "name": "BindablePropertyAsset",
+   "parent": "BindablePropertyId"
+  },
+  "590": {
+   "name": "BindablePropertyList",
+   "parent": "BindableProperty"
+  },
+  "591": {
+   "name": "DataConverterListToLength",
+   "parent": "DataConverter"
+  },
+  "592": {
+   "name": "CustomPropertyColor",
+   "parent": "CustomProperty"
+  },
+  "593": {
+   "name": "TransitionSelfComparator",
+   "parent": "TransitionComparator"
+  },
+  "596": {
+   "name": "BindablePropertyId",
+   "parent": "BindableProperty"
+  },
+  "597": {
+   "name": "BindablePropertyArtboard",
+   "parent": "BindablePropertyId"
+  },
+  "598": {
+   "name": "ViewModelPropertyArtboard",
+   "parent": "ViewModelProperty"
+  },
+  "599": {
+   "name": "ViewModelInstanceArtboard",
+   "parent": "ViewModelInstanceValue"
+  },
+  "601": {
+   "name": "TransitionValueIdComparator",
+   "parent": "TransitionValueComparator"
+  },
+  "602": {
+   "name": "TransitionValueAssetComparator",
+   "parent": "TransitionValueIdComparator"
+  },
+  "603": {
+   "name": "ScriptedDrawable",
+   "parent": "Drawable"
+  },
+  "606": {
+   "name": "ArtboardComponentListOverride",
+   "parent": "Component"
+  },
+  "611": {
+   "name": "ScriptInputNumber",
+   "parent": "CustomPropertyNumber"
+  },
+  "612": {
+   "name": "ScriptInputViewModelProperty",
+   "parent": "CustomProperty"
+  },
+  "613": {
+   "name": "CustomPropertyTrigger",
+   "parent": "CustomProperty"
+  },
+  "614": {
+   "name": "StateMachineFireTrigger",
+   "parent": "StateMachineFireAction"
+  },
+  "615": {
+   "name": "StateMachineFireAction",
+   "parent": "Core"
+  },
+  "616": {
+   "name": "CustomPropertyEnum",
+   "parent": "CustomProperty"
+  },
+  "617": {
+   "name": "DataConverterToNumber",
+   "parent": "DataConverter"
+  },
+  "618": {
+   "name": "ScriptInputTrigger",
+   "parent": "CustomPropertyTrigger"
+  },
+  "619": {
+   "name": "ListPath",
+   "parent": "PointsCommonPath"
+  },
+  "620": {
+   "name": "PointsCommonPath",
+   "parent": "Path"
+  },
+  "621": {
+   "name": "ScriptInputArtboard",
+   "parent": "CustomProperty"
+  },
+  "625": {
+   "name": "ListFollowPathConstraint",
+   "parent": "FollowPathConstraint"
+  },
+  "626": {
+   "name": "ScriptInputColor",
+   "parent": "CustomPropertyColor"
+  },
+  "627": {
+   "name": "ScriptInputString",
+   "parent": "CustomPropertyString"
+  },
+  "629": {
+   "name": "ScriptedDataConverter",
+   "parent": "DataConverter"
+  },
+  "630": {
+   "name": "TransitionValueArtboardComparator",
+   "parent": "TransitionValueIdComparator"
+  },
+  "631": {
+   "name": "ScriptInputBoolean",
+   "parent": "CustomPropertyBoolean"
+  },
+  "637": {
+   "name": "ScriptedLayout",
+   "parent": "ScriptedDrawable"
+  },
+  "640": {
+   "name": "ScriptedPathEffect",
+   "parent": "ContainerComponent"
+  },
+  "642": {
+   "name": "ManifestAsset",
+   "parent": "FileAsset"
+  },
+  "643": {
+   "name": "DataBindPath",
+   "parent": "Core"
+  },
+  "644": {
+   "name": "TargetEffect",
+   "parent": "Component"
+  },
+  "645": {
+   "name": "GroupEffect",
+   "parent": "ContainerComponent"
+  },
+  "646": {
+   "name": "ScriptedListenerAction",
+   "parent": "ListenerAction"
+  },
+  "647": {
+   "name": "ScriptedTransitionCondition",
+   "parent": "TransitionCondition"
+  },
+  "648": {
+   "name": "ArtboardListMapRule",
+   "parent": "Component"
+  },
+  "649": {
+   "name": "BlobAsset",
+   "parent": "FileAsset"
+  },
+  "652": {
+   "name": "FocusActionTarget",
+   "parent": "FocusAction"
+  },
+  "653": {
+   "name": "FocusData",
+   "parent": "Component"
+  },
+  "654": {
+   "name": "StateMachineListener",
+   "parent": "StateMachineComponent"
+  },
+  "658": {
+   "name": "ListenerInputType",
+   "parent": "Core"
+  },
+  "659": {
+   "name": "ListenerInputTypeEvent",
+   "parent": "ListenerInputType"
+  },
+  "660": {
+   "name": "ListenerInputTypeViewModel",
+   "parent": "ListenerInputType"
+  },
+  "662": {
+   "name": "BindablePropertyViewModel",
+   "parent": "BindablePropertyId"
+  },
+  "663": {
+   "name": "UserInput",
+   "parent": "Core"
+  },
+  "664": {
+   "name": "KeyboardInput",
+   "parent": "UserInput"
+  },
+  "665": {
+   "name": "ListenerInputTypeKeyboard",
+   "parent": "ListenerInputType"
+  },
+  "666": {
+   "name": "ListenerInputTypeText",
+   "parent": "ListenerInputType"
+  },
+  "667": {
+   "name": "TransitionPropertyComponentComparator",
+   "parent": "TransitionPropertyComparator"
+  },
+  "668": {
+   "name": "SemanticData",
+   "parent": "Component"
+  },
+  "669": {
+   "name": "ListenerInputTypeSemantic",
+   "parent": "ListenerInputType"
+  },
+  "670": {
+   "name": "SemanticInput",
+   "parent": "UserInput"
+  },
+  "671": {
+   "name": "FocusAction",
+   "parent": "ListenerAction"
+  },
+  "672": {
+   "name": "FocusActionTraversal",
+   "parent": "FocusAction"
+  },
+  "970": {
+   "name": "ShaderAsset",
+   "parent": "TextAsset"
+  },
+  "971": {
+   "name": "TextAsset",
+   "parent": "FileAsset"
+  },
+  "972": {
+   "name": "ScriptedInterpolator",
+   "parent": "KeyFrameInterpolator"
+  },
+  "973": {
+   "name": "ListenerInputTypeGamepad",
+   "parent": "ListenerInputType"
+  },
+  "974": {
+   "name": "GamepadInput",
+   "parent": "UserInput"
+  },
+  "1034": {
+   "name": "ViewModelPropertyAssetFont",
+   "parent": "ViewModelPropertyAsset"
+  },
+  "1035": {
+   "name": "ViewModelInstanceAssetFont",
+   "parent": "ViewModelInstanceAsset"
+  },
+  "1037": {
+   "name": "FocusActionClear",
+   "parent": "FocusAction"
+  },
+  "1038": {
+   "name": "TransitionFocusCondition",
+   "parent": "TransitionViewModelCondition"
+  },
+  "1039": {
+   "name": "ComponentOrigin",
+   "parent": "Component"
+  },
+  "1043": {
+   "name": "ViewModelPropertyAssetBlob",
+   "parent": "ViewModelPropertyAsset"
+  },
+  "1044": {
+   "name": "ViewModelInstanceAssetBlob",
+   "parent": "ViewModelInstanceAsset"
+  },
+  "1056": {
+   "name": "LayoutSizingStyle",
+   "parent": "Component"
+  },
+  "1057": {
+   "name": "LayoutNodeStyle",
+   "parent": "LayoutSizingStyle"
+  },
+  "1058": {
+   "name": "GridTrack",
+   "parent": "Component"
+  },
+  "1066": {
+   "name": "LayoutParticipant",
+   "parent": "LayoutNodeStyle"
+  },
+  "1067": {
+   "name": "KeyFrameInt",
+   "parent": "InterpolatingKeyFrame"
+  },
+  "1068": {
+   "name": "GridItemPlacement",
+   "parent": "Component"
+  },
+  "1069": {
+   "name": "TextStyleBackground",
+   "parent": "ContainerComponent"
+  },
+  "1071": {
+   "name": "ScriptModuleAsset",
+   "parent": "FileAsset"
+  },
+  "1089": {
+   "name": "AngularGradient",
+   "parent": "LinearGradient"
+  },
+  "1100": {
+   "name": "TextStyleReference",
+   "parent": "ContainerComponent"
+  },
+  "1101": {
+   "name": "TextStyleGlobal",
+   "parent": "TextStyleReference"
+  }
+ },
+ "properties": {
+  "4": {
+   "name": "name",
+   "owner": "Component",
+   "field": "string"
+  },
+  "5": {
+   "name": "parentId",
+   "owner": "Component",
+   "field": "uint"
+  },
+  "7": {
+   "name": "width",
+   "owner": "LayoutComponent",
+   "field": "float"
+  },
+  "8": {
+   "name": "height",
+   "owner": "LayoutComponent",
+   "field": "float"
+  },
+  "9": {
+   "name": "xArtboard",
+   "owner": "Node",
+   "field": "float"
+  },
+  "10": {
+   "name": "yArtboard",
+   "owner": "Node",
+   "field": "float"
+  },
+  "11": {
+   "name": "originX",
+   "owner": "Artboard",
+   "field": "float"
+  },
+  "12": {
+   "name": "originY",
+   "owner": "Artboard",
+   "field": "float"
+  },
+  "13": {
+   "name": "x",
+   "owner": "Node",
+   "field": "float"
+  },
+  "14": {
+   "name": "y",
+   "owner": "Node",
+   "field": "float"
+  },
+  "15": {
+   "name": "rotation",
+   "owner": "TransformComponent",
+   "field": "float"
+  },
+  "16": {
+   "name": "scaleX",
+   "owner": "TransformComponent",
+   "field": "float"
+  },
+  "17": {
+   "name": "scaleY",
+   "owner": "TransformComponent",
+   "field": "float"
+  },
+  "18": {
+   "name": "opacity",
+   "owner": "WorldTransformComponent",
+   "field": "float"
+  },
+  "20": {
+   "name": "width",
+   "owner": "ParametricPath",
+   "field": "float"
+  },
+  "21": {
+   "name": "height",
+   "owner": "ParametricPath",
+   "field": "float"
+  },
+  "23": {
+   "name": "blendModeValue",
+   "owner": "Drawable",
+   "field": "uint"
+  },
+  "24": {
+   "name": "x",
+   "owner": "Vertex",
+   "field": "float"
+  },
+  "25": {
+   "name": "y",
+   "owner": "Vertex",
+   "field": "float"
+  },
+  "26": {
+   "name": "radius",
+   "owner": "StraightVertex",
+   "field": "float"
+  },
+  "31": {
+   "name": "cornerRadiusTL",
+   "owner": "Rectangle",
+   "field": "float"
+  },
+  "32": {
+   "name": "isClosed",
+   "owner": "PointsCommonPath",
+   "field": "bool"
+  },
+  "33": {
+   "name": "startY",
+   "owner": "LinearGradient",
+   "field": "float"
+  },
+  "34": {
+   "name": "endX",
+   "owner": "LinearGradient",
+   "field": "float"
+  },
+  "35": {
+   "name": "endY",
+   "owner": "LinearGradient",
+   "field": "float"
+  },
+  "37": {
+   "name": "colorValue",
+   "owner": "SolidColor",
+   "field": "color"
+  },
+  "38": {
+   "name": "colorValue",
+   "owner": "GradientStop",
+   "field": "color"
+  },
+  "39": {
+   "name": "position",
+   "owner": "GradientStop",
+   "field": "float"
+  },
+  "40": {
+   "name": "fillRule",
+   "owner": "Fill",
+   "field": "uint"
+  },
+  "41": {
+   "name": "isVisible",
+   "owner": "ShapePaint",
+   "field": "bool"
+  },
+  "42": {
+   "name": "startX",
+   "owner": "LinearGradient",
+   "field": "float"
+  },
+  "46": {
+   "name": "opacity",
+   "owner": "LinearGradient",
+   "field": "float"
+  },
+  "47": {
+   "name": "thickness",
+   "owner": "Stroke",
+   "field": "float"
+  },
+  "48": {
+   "name": "cap",
+   "owner": "Stroke",
+   "field": "uint"
+  },
+  "49": {
+   "name": "join",
+   "owner": "Stroke",
+   "field": "uint"
+  },
+  "50": {
+   "name": "transformAffectsStroke",
+   "owner": "Stroke",
+   "field": "bool"
+  },
+  "51": {
+   "name": "objectId",
+   "owner": "KeyedObject",
+   "field": "uint"
+  },
+  "53": {
+   "name": "propertyKey",
+   "owner": "KeyedProperty",
+   "field": "uint"
+  },
+  "55": {
+   "name": "name",
+   "owner": "Animation",
+   "field": "string"
+  },
+  "56": {
+   "name": "fps",
+   "owner": "LinearAnimation",
+   "field": "uint"
+  },
+  "57": {
+   "name": "duration",
+   "owner": "LinearAnimation",
+   "field": "uint"
+  },
+  "58": {
+   "name": "speed",
+   "owner": "LinearAnimation",
+   "field": "float"
+  },
+  "59": {
+   "name": "loopValue",
+   "owner": "LinearAnimation",
+   "field": "uint"
+  },
+  "60": {
+   "name": "workStart",
+   "owner": "LinearAnimation",
+   "field": "uint"
+  },
+  "61": {
+   "name": "workEnd",
+   "owner": "LinearAnimation",
+   "field": "uint"
+  },
+  "62": {
+   "name": "enableWorkArea",
+   "owner": "LinearAnimation",
+   "field": "bool"
+  },
+  "63": {
+   "name": "x1",
+   "owner": "CubicInterpolator",
+   "field": "float"
+  },
+  "64": {
+   "name": "y1",
+   "owner": "CubicInterpolator",
+   "field": "float"
+  },
+  "65": {
+   "name": "x2",
+   "owner": "CubicInterpolator",
+   "field": "float"
+  },
+  "66": {
+   "name": "y2",
+   "owner": "CubicInterpolator",
+   "field": "float"
+  },
+  "67": {
+   "name": "frame",
+   "owner": "KeyFrame",
+   "field": "uint"
+  },
+  "68": {
+   "name": "interpolationType",
+   "owner": "InterpolatingKeyFrame",
+   "field": "uint"
+  },
+  "69": {
+   "name": "interpolatorId",
+   "owner": "InterpolatingKeyFrame",
+   "field": "uint"
+  },
+  "70": {
+   "name": "value",
+   "owner": "KeyFrameDouble",
+   "field": "float"
+  },
+  "79": {
+   "name": "rotation",
+   "owner": "CubicAsymmetricVertex",
+   "field": "float"
+  },
+  "80": {
+   "name": "inDistance",
+   "owner": "CubicAsymmetricVertex",
+   "field": "float"
+  },
+  "81": {
+   "name": "outDistance",
+   "owner": "CubicAsymmetricVertex",
+   "field": "float"
+  },
+  "82": {
+   "name": "rotation",
+   "owner": "CubicMirroredVertex",
+   "field": "float"
+  },
+  "83": {
+   "name": "distance",
+   "owner": "CubicMirroredVertex",
+   "field": "float"
+  },
+  "84": {
+   "name": "inRotation",
+   "owner": "CubicDetachedVertex",
+   "field": "float"
+  },
+  "85": {
+   "name": "inDistance",
+   "owner": "CubicDetachedVertex",
+   "field": "float"
+  },
+  "86": {
+   "name": "outRotation",
+   "owner": "CubicDetachedVertex",
+   "field": "float"
+  },
+  "87": {
+   "name": "outDistance",
+   "owner": "CubicDetachedVertex",
+   "field": "float"
+  },
+  "88": {
+   "name": "value",
+   "owner": "KeyFrameColor",
+   "field": "color"
+  },
+  "89": {
+   "name": "length",
+   "owner": "Bone",
+   "field": "float"
+  },
+  "90": {
+   "name": "x",
+   "owner": "RootBone",
+   "field": "float"
+  },
+  "91": {
+   "name": "y",
+   "owner": "RootBone",
+   "field": "float"
+  },
+  "92": {
+   "name": "sourceId",
+   "owner": "ClippingShape",
+   "field": "uint"
+  },
+  "93": {
+   "name": "fillRule",
+   "owner": "ClippingShape",
+   "field": "uint"
+  },
+  "94": {
+   "name": "isVisible",
+   "owner": "ClippingShape",
+   "field": "bool"
+  },
+  "95": {
+   "name": "boneId",
+   "owner": "Tendon",
+   "field": "uint"
+  },
+  "96": {
+   "name": "xx",
+   "owner": "Tendon",
+   "field": "float"
+  },
+  "97": {
+   "name": "yx",
+   "owner": "Tendon",
+   "field": "float"
+  },
+  "98": {
+   "name": "xy",
+   "owner": "Tendon",
+   "field": "float"
+  },
+  "99": {
+   "name": "yy",
+   "owner": "Tendon",
+   "field": "float"
+  },
+  "100": {
+   "name": "tx",
+   "owner": "Tendon",
+   "field": "float"
+  },
+  "101": {
+   "name": "ty",
+   "owner": "Tendon",
+   "field": "float"
+  },
+  "102": {
+   "name": "values",
+   "owner": "Weight",
+   "field": "uint"
+  },
+  "103": {
+   "name": "indices",
+   "owner": "Weight",
+   "field": "uint"
+  },
+  "104": {
+   "name": "xx",
+   "owner": "Skin",
+   "field": "float"
+  },
+  "105": {
+   "name": "yx",
+   "owner": "Skin",
+   "field": "float"
+  },
+  "106": {
+   "name": "xy",
+   "owner": "Skin",
+   "field": "float"
+  },
+  "107": {
+   "name": "yy",
+   "owner": "Skin",
+   "field": "float"
+  },
+  "108": {
+   "name": "tx",
+   "owner": "Skin",
+   "field": "float"
+  },
+  "109": {
+   "name": "ty",
+   "owner": "Skin",
+   "field": "float"
+  },
+  "110": {
+   "name": "inValues",
+   "owner": "CubicWeight",
+   "field": "uint"
+  },
+  "111": {
+   "name": "inIndices",
+   "owner": "CubicWeight",
+   "field": "uint"
+  },
+  "112": {
+   "name": "outValues",
+   "owner": "CubicWeight",
+   "field": "uint"
+  },
+  "113": {
+   "name": "outIndices",
+   "owner": "CubicWeight",
+   "field": "uint"
+  },
+  "114": {
+   "name": "start",
+   "owner": "TrimPath",
+   "field": "float"
+  },
+  "115": {
+   "name": "end",
+   "owner": "TrimPath",
+   "field": "float"
+  },
+  "116": {
+   "name": "offset",
+   "owner": "TrimPath",
+   "field": "float"
+  },
+  "117": {
+   "name": "modeValue",
+   "owner": "TrimPath",
+   "field": "uint"
+  },
+  "118": {
+   "name": "colorRed",
+   "owner": "ColorChannels",
+   "field": "uint"
+  },
+  "119": {
+   "name": "drawableId",
+   "owner": "DrawTarget",
+   "field": "uint"
+  },
+  "120": {
+   "name": "placementValue",
+   "owner": "DrawTarget",
+   "field": "uint"
+  },
+  "121": {
+   "name": "drawTargetId",
+   "owner": "DrawRules",
+   "field": "uint"
+  },
+  "122": {
+   "name": "value",
+   "owner": "KeyFrameId",
+   "field": "uint"
+  },
+  "123": {
+   "name": "originX",
+   "owner": "ParametricPath",
+   "field": "float"
+  },
+  "124": {
+   "name": "originY",
+   "owner": "ParametricPath",
+   "field": "float"
+  },
+  "125": {
+   "name": "points",
+   "owner": "Polygon",
+   "field": "uint"
+  },
+  "126": {
+   "name": "cornerRadius",
+   "owner": "Polygon",
+   "field": "float"
+  },
+  "127": {
+   "name": "innerRadius",
+   "owner": "Star",
+   "field": "float"
+  },
+  "128": {
+   "name": "pathFlags",
+   "owner": "Path",
+   "field": "uint"
+  },
+  "129": {
+   "name": "drawableFlags",
+   "owner": "Drawable",
+   "field": "uint"
+  },
+  "136": {
+   "name": "colorGreen",
+   "owner": "ColorChannels",
+   "field": "uint"
+  },
+  "138": {
+   "name": "name",
+   "owner": "StateMachineComponent",
+   "field": "string"
+  },
+  "140": {
+   "name": "value",
+   "owner": "StateMachineNumber",
+   "field": "float"
+  },
+  "141": {
+   "name": "value",
+   "owner": "StateMachineBool",
+   "field": "bool"
+  },
+  "149": {
+   "name": "animationId",
+   "owner": "AnimationState",
+   "field": "uint"
+  },
+  "151": {
+   "name": "stateToId",
+   "owner": "StateTransition",
+   "field": "uint"
+  },
+  "152": {
+   "name": "flags",
+   "owner": "StateTransition",
+   "field": "uint"
+  },
+  "155": {
+   "name": "inputId",
+   "owner": "TransitionInputCondition",
+   "field": "uint"
+  },
+  "156": {
+   "name": "opValue",
+   "owner": "TransitionValueCondition",
+   "field": "uint"
+  },
+  "157": {
+   "name": "value",
+   "owner": "TransitionNumberCondition",
+   "field": "float"
+  },
+  "158": {
+   "name": "duration",
+   "owner": "StateTransition",
+   "field": "uint"
+  },
+  "160": {
+   "name": "exitTime",
+   "owner": "StateTransition",
+   "field": "uint"
+  },
+  "161": {
+   "name": "cornerRadiusTR",
+   "owner": "Rectangle",
+   "field": "float"
+  },
+  "162": {
+   "name": "cornerRadiusBL",
+   "owner": "Rectangle",
+   "field": "float"
+  },
+  "163": {
+   "name": "cornerRadiusBR",
+   "owner": "Rectangle",
+   "field": "float"
+  },
+  "164": {
+   "name": "linkCornerRadius",
+   "owner": "Rectangle",
+   "field": "bool"
+  },
+  "165": {
+   "name": "animationId",
+   "owner": "BlendAnimation",
+   "field": "uint"
+  },
+  "166": {
+   "name": "value",
+   "owner": "BlendAnimation1D",
+   "field": "float"
+  },
+  "167": {
+   "name": "inputId",
+   "owner": "BlendState1DInput",
+   "field": "uint"
+  },
+  "168": {
+   "name": "inputId",
+   "owner": "BlendAnimationDirect",
+   "field": "uint"
+  },
+  "171": {
+   "name": "exitBlendAnimationId",
+   "owner": "BlendStateTransition",
+   "field": "uint"
+  },
+  "172": {
+   "name": "strength",
+   "owner": "Constraint",
+   "field": "float"
+  },
+  "173": {
+   "name": "targetId",
+   "owner": "TargetedConstraint",
+   "field": "uint"
+  },
+  "174": {
+   "name": "invertDirection",
+   "owner": "IKConstraint",
+   "field": "bool"
+  },
+  "175": {
+   "name": "parentBoneCount",
+   "owner": "IKConstraint",
+   "field": "uint"
+  },
+  "177": {
+   "name": "distance",
+   "owner": "DistanceConstraint",
+   "field": "float"
+  },
+  "178": {
+   "name": "modeValue",
+   "owner": "DistanceConstraint",
+   "field": "uint"
+  },
+  "179": {
+   "name": "sourceSpaceValue",
+   "owner": "TransformSpaceConstraint",
+   "field": "uint"
+  },
+  "180": {
+   "name": "destSpaceValue",
+   "owner": "TransformSpaceConstraint",
+   "field": "uint"
+  },
+  "181": {
+   "name": "value",
+   "owner": "KeyFrameBool",
+   "field": "bool"
+  },
+  "182": {
+   "name": "copyFactor",
+   "owner": "TransformComponentConstraint",
+   "field": "float"
+  },
+  "183": {
+   "name": "minValue",
+   "owner": "TransformComponentConstraint",
+   "field": "float"
+  },
+  "184": {
+   "name": "maxValue",
+   "owner": "TransformComponentConstraint",
+   "field": "float"
+  },
+  "185": {
+   "name": "copyFactorY",
+   "owner": "TransformComponentConstraintY",
+   "field": "float"
+  },
+  "186": {
+   "name": "minValueY",
+   "owner": "TransformComponentConstraintY",
+   "field": "float"
+  },
+  "187": {
+   "name": "maxValueY",
+   "owner": "TransformComponentConstraintY",
+   "field": "float"
+  },
+  "188": {
+   "name": "offset",
+   "owner": "TransformComponentConstraint",
+   "field": "bool"
+  },
+  "189": {
+   "name": "doesCopy",
+   "owner": "TransformComponentConstraint",
+   "field": "bool"
+  },
+  "190": {
+   "name": "min",
+   "owner": "TransformComponentConstraint",
+   "field": "bool"
+  },
+  "191": {
+   "name": "max",
+   "owner": "TransformComponentConstraint",
+   "field": "bool"
+  },
+  "192": {
+   "name": "doesCopyY",
+   "owner": "TransformComponentConstraintY",
+   "field": "bool"
+  },
+  "193": {
+   "name": "minY",
+   "owner": "TransformComponentConstraintY",
+   "field": "bool"
+  },
+  "194": {
+   "name": "maxY",
+   "owner": "TransformComponentConstraintY",
+   "field": "bool"
+  },
+  "195": {
+   "name": "minMaxSpaceValue",
+   "owner": "TransformComponentConstraint",
+   "field": "uint"
+  },
+  "196": {
+   "name": "clip",
+   "owner": "LayoutComponent",
+   "field": "bool"
+  },
+  "197": {
+   "name": "artboardId",
+   "owner": "NestedArtboard",
+   "field": "uint"
+  },
+  "198": {
+   "name": "animationId",
+   "owner": "NestedAnimation",
+   "field": "uint"
+  },
+  "199": {
+   "name": "speed",
+   "owner": "NestedSimpleAnimation",
+   "field": "float"
+  },
+  "200": {
+   "name": "mix",
+   "owner": "NestedLinearAnimation",
+   "field": "float"
+  },
+  "201": {
+   "name": "isPlaying",
+   "owner": "NestedSimpleAnimation",
+   "field": "bool"
+  },
+  "202": {
+   "name": "time",
+   "owner": "NestedRemapAnimation",
+   "field": "float"
+  },
+  "203": {
+   "name": "name",
+   "owner": "Asset",
+   "field": "string"
+  },
+  "204": {
+   "name": "assetId",
+   "owner": "FileAsset",
+   "field": "uint"
+  },
+  "206": {
+   "name": "assetId",
+   "owner": "Image",
+   "field": "uint"
+  },
+  "207": {
+   "name": "height",
+   "owner": "DrawableAsset",
+   "field": "float"
+  },
+  "208": {
+   "name": "width",
+   "owner": "DrawableAsset",
+   "field": "float"
+  },
+  "210": {
+   "name": "colorBlue",
+   "owner": "ColorChannels",
+   "field": "uint"
+  },
+  "212": {
+   "name": "bytes",
+   "owner": "FileAssetContents",
+   "field": "string"
+  },
+  "215": {
+   "name": "u",
+   "owner": "MeshVertex",
+   "field": "float"
+  },
+  "216": {
+   "name": "v",
+   "owner": "MeshVertex",
+   "field": "float"
+  },
+  "218": {
+   "name": "colorAlpha",
+   "owner": "ColorChannels",
+   "field": "uint"
+  },
+  "221": {
+   "name": "virtualizeBuffer",
+   "owner": "ScrollConstraint",
+   "field": "uint"
+  },
+  "222": {
+   "name": "alignValue",
+   "owner": "TextInput",
+   "field": "uint"
+  },
+  "223": {
+   "name": "triangleIndexBytes",
+   "owner": "Mesh",
+   "field": "string"
+  },
+  "224": {
+   "name": "targetId",
+   "owner": "StateMachineListener",
+   "field": "uint"
+  },
+  "225": {
+   "name": "listenerTypeValue",
+   "owner": "StateMachineListenerSingle",
+   "field": "uint"
+  },
+  "227": {
+   "name": "inputId",
+   "owner": "ListenerInputChange",
+   "field": "uint"
+  },
+  "228": {
+   "name": "value",
+   "owner": "ListenerBoolChange",
+   "field": "uint"
+  },
+  "229": {
+   "name": "value",
+   "owner": "ListenerNumberChange",
+   "field": "float"
+  },
+  "236": {
+   "name": "defaultStateMachineId",
+   "owner": "Artboard",
+   "field": "uint"
+  },
+  "237": {
+   "name": "inputId",
+   "owner": "NestedInput",
+   "field": "uint"
+  },
+  "238": {
+   "name": "nestedValue",
+   "owner": "NestedBool",
+   "field": "bool"
+  },
+  "239": {
+   "name": "nestedValue",
+   "owner": "NestedNumber",
+   "field": "float"
+  },
+  "240": {
+   "name": "targetId",
+   "owner": "ListenerAlignTarget",
+   "field": "uint"
+  },
+  "243": {
+   "name": "propertyValue",
+   "owner": "CustomPropertyNumber",
+   "field": "float"
+  },
+  "245": {
+   "name": "propertyValue",
+   "owner": "CustomPropertyBoolean",
+   "field": "bool"
+  },
+  "246": {
+   "name": "propertyValue",
+   "owner": "CustomPropertyString",
+   "field": "string"
+  },
+  "248": {
+   "name": "url",
+   "owner": "OpenUrlEvent",
+   "field": "string"
+  },
+  "249": {
+   "name": "targetValue",
+   "owner": "OpenUrlEvent",
+   "field": "uint"
+  },
+  "268": {
+   "name": "text",
+   "owner": "TextValueRun",
+   "field": "string"
+  },
+  "269": {
+   "name": "imageSamplerFilter",
+   "owner": "PaintImage",
+   "field": "uint"
+  },
+  "270": {
+   "name": "imageSamplerWrapX",
+   "owner": "PaintImage",
+   "field": "uint"
+  },
+  "271": {
+   "name": "imageSamplerWrapY",
+   "owner": "PaintImage",
+   "field": "uint"
+  },
+  "272": {
+   "name": "styleId",
+   "owner": "TextValueRun",
+   "field": "uint"
+  },
+  "273": {
+   "name": "activeComponentId",
+   "owner": "ScriptedTransition",
+   "field": "uint"
+  },
+  "274": {
+   "name": "fontSize",
+   "owner": "TextStyle",
+   "field": "float"
+  },
+  "279": {
+   "name": "fontAssetId",
+   "owner": "TextStyle",
+   "field": "uint"
+  },
+  "280": {
+   "name": "value",
+   "owner": "KeyFrameString",
+   "field": "string"
+  },
+  "281": {
+   "name": "alignValue",
+   "owner": "Text",
+   "field": "uint"
+  },
+  "284": {
+   "name": "sizingValue",
+   "owner": "Text",
+   "field": "uint"
+  },
+  "285": {
+   "name": "width",
+   "owner": "Text",
+   "field": "float"
+  },
+  "286": {
+   "name": "height",
+   "owner": "Text",
+   "field": "float"
+  },
+  "287": {
+   "name": "overflowValue",
+   "owner": "Text",
+   "field": "uint"
+  },
+  "288": {
+   "name": "axisValue",
+   "owner": "TextStyleAxis",
+   "field": "float"
+  },
+  "289": {
+   "name": "tag",
+   "owner": "TextStyleAxis",
+   "field": "uint"
+  },
+  "292": {
+   "name": "speed",
+   "owner": "AdvanceableState",
+   "field": "float"
+  },
+  "296": {
+   "name": "activeComponentId",
+   "owner": "Solo",
+   "field": "uint"
+  },
+  "297": {
+   "name": "mixValue",
+   "owner": "BlendAnimationDirect",
+   "field": "float"
+  },
+  "298": {
+   "name": "blendSource",
+   "owner": "BlendAnimationDirect",
+   "field": "uint"
+  },
+  "299": {
+   "name": "x",
+   "owner": "Joystick",
+   "field": "float"
+  },
+  "300": {
+   "name": "y",
+   "owner": "Joystick",
+   "field": "float"
+  },
+  "301": {
+   "name": "xId",
+   "owner": "Joystick",
+   "field": "uint"
+  },
+  "302": {
+   "name": "yId",
+   "owner": "Joystick",
+   "field": "uint"
+  },
+  "303": {
+   "name": "posX",
+   "owner": "Joystick",
+   "field": "float"
+  },
+  "304": {
+   "name": "posY",
+   "owner": "Joystick",
+   "field": "float"
+  },
+  "305": {
+   "name": "width",
+   "owner": "Joystick",
+   "field": "float"
+  },
+  "306": {
+   "name": "height",
+   "owner": "Joystick",
+   "field": "float"
+  },
+  "307": {
+   "name": "originX",
+   "owner": "Joystick",
+   "field": "float"
+  },
+  "308": {
+   "name": "originY",
+   "owner": "Joystick",
+   "field": "float"
+  },
+  "312": {
+   "name": "joystickFlags",
+   "owner": "Joystick",
+   "field": "uint"
+  },
+  "313": {
+   "name": "handleSourceId",
+   "owner": "Joystick",
+   "field": "uint"
+  },
+  "315": {
+   "name": "fitFontSizeResizesBox",
+   "owner": "Text",
+   "field": "bool"
+  },
+  "316": {
+   "name": "unitsValue",
+   "owner": "TextModifierRange",
+   "field": "uint"
+  },
+  "317": {
+   "name": "falloffFrom",
+   "owner": "TextModifierRange",
+   "field": "float"
+  },
+  "318": {
+   "name": "falloffTo",
+   "owner": "TextModifierRange",
+   "field": "float"
+  },
+  "319": {
+   "name": "offset",
+   "owner": "TextModifierRange",
+   "field": "float"
+  },
+  "320": {
+   "name": "axisTag",
+   "owner": "TextVariationModifier",
+   "field": "uint"
+  },
+  "321": {
+   "name": "axisValue",
+   "owner": "TextVariationModifier",
+   "field": "float"
+  },
+  "322": {
+   "name": "x",
+   "owner": "TextModifierGroup",
+   "field": "float"
+  },
+  "323": {
+   "name": "y",
+   "owner": "TextModifierGroup",
+   "field": "float"
+  },
+  "324": {
+   "name": "opacity",
+   "owner": "TextModifierGroup",
+   "field": "float"
+  },
+  "325": {
+   "name": "typeValue",
+   "owner": "TextModifierRange",
+   "field": "uint"
+  },
+  "326": {
+   "name": "modeValue",
+   "owner": "TextModifierRange",
+   "field": "uint"
+  },
+  "327": {
+   "name": "modifyFrom",
+   "owner": "TextModifierRange",
+   "field": "float"
+  },
+  "328": {
+   "name": "originX",
+   "owner": "TextModifierGroup",
+   "field": "float"
+  },
+  "329": {
+   "name": "originY",
+   "owner": "TextModifierGroup",
+   "field": "float"
+  },
+  "330": {
+   "name": "scaleX",
+   "owner": "TextModifierGroup",
+   "field": "float"
+  },
+  "331": {
+   "name": "scaleY",
+   "owner": "TextModifierGroup",
+   "field": "float"
+  },
+  "332": {
+   "name": "rotation",
+   "owner": "TextModifierGroup",
+   "field": "float"
+  },
+  "333": {
+   "name": "clamp",
+   "owner": "TextModifierRange",
+   "field": "bool"
+  },
+  "334": {
+   "name": "strength",
+   "owner": "TextModifierRange",
+   "field": "float"
+  },
+  "335": {
+   "name": "modifierFlags",
+   "owner": "TextModifierGroup",
+   "field": "uint"
+  },
+  "336": {
+   "name": "modifyTo",
+   "owner": "TextModifierRange",
+   "field": "float"
+  },
+  "337": {
+   "name": "x1",
+   "owner": "CubicInterpolatorComponent",
+   "field": "float"
+  },
+  "338": {
+   "name": "y1",
+   "owner": "CubicInterpolatorComponent",
+   "field": "float"
+  },
+  "339": {
+   "name": "x2",
+   "owner": "CubicInterpolatorComponent",
+   "field": "float"
+  },
+  "340": {
+   "name": "y2",
+   "owner": "CubicInterpolatorComponent",
+   "field": "float"
+  },
+  "349": {
+   "name": "interpolationType",
+   "owner": "StateTransition",
+   "field": "uint"
+  },
+  "350": {
+   "name": "interpolatorId",
+   "owner": "StateTransition",
+   "field": "uint"
+  },
+  "356": {
+   "name": "tag",
+   "owner": "TextStyleFeature",
+   "field": "uint"
+  },
+  "357": {
+   "name": "featureValue",
+   "owner": "TextStyleFeature",
+   "field": "uint"
+  },
+  "359": {
+   "name": "cdnUuid",
+   "owner": "FileAsset",
+   "field": "string"
+  },
+  "362": {
+   "name": "cdnBaseUrl",
+   "owner": "FileAsset",
+   "field": "string"
+  },
+  "363": {
+   "name": "distance",
+   "owner": "FollowPathConstraint",
+   "field": "float"
+  },
+  "364": {
+   "name": "orient",
+   "owner": "FollowPathConstraint",
+   "field": "bool"
+  },
+  "365": {
+   "name": "offset",
+   "owner": "FollowPathConstraint",
+   "field": "bool"
+  },
+  "366": {
+   "name": "originX",
+   "owner": "Text",
+   "field": "float"
+  },
+  "367": {
+   "name": "originY",
+   "owner": "Text",
+   "field": "float"
+  },
+  "368": {
+   "name": "imageScaleY",
+   "owner": "PaintImage",
+   "field": "float"
+  },
+  "369": {
+   "name": "imageOffsetX",
+   "owner": "PaintImage",
+   "field": "float"
+  },
+  "370": {
+   "name": "lineHeight",
+   "owner": "TextStyle",
+   "field": "float"
+  },
+  "371": {
+   "name": "paragraphSpacing",
+   "owner": "Text",
+   "field": "float"
+  },
+  "372": {
+   "name": "originX",
+   "owner": "TransformConstraint",
+   "field": "float"
+  },
+  "373": {
+   "name": "originY",
+   "owner": "TransformConstraint",
+   "field": "float"
+  },
+  "376": {
+   "name": "quantize",
+   "owner": "LinearAnimation",
+   "field": "bool"
+  },
+  "377": {
+   "name": "originValue",
+   "owner": "Text",
+   "field": "uint"
+  },
+  "378": {
+   "name": "runId",
+   "owner": "TextModifierRange",
+   "field": "uint"
+  },
+  "380": {
+   "name": "originX",
+   "owner": "Image",
+   "field": "float"
+  },
+  "381": {
+   "name": "originY",
+   "owner": "Image",
+   "field": "float"
+  },
+  "389": {
+   "name": "eventId",
+   "owner": "ListenerFireEvent",
+   "field": "uint"
+  },
+  "390": {
+   "name": "letterSpacing",
+   "owner": "TextStyle",
+   "field": "float"
+  },
+  "392": {
+   "name": "eventId",
+   "owner": "StateMachineFireEvent",
+   "field": "uint"
+  },
+  "393": {
+   "name": "occursValue",
+   "owner": "StateMachineFireAction",
+   "field": "uint"
+  },
+  "399": {
+   "name": "eventId",
+   "owner": "StateMachineListenerSingle",
+   "field": "uint"
+  },
+  "400": {
+   "name": "nestedInputId",
+   "owner": "ListenerInputChange",
+   "field": "uint"
+  },
+  "405": {
+   "name": "easingValue",
+   "owner": "ElasticInterpolator",
+   "field": "uint"
+  },
+  "406": {
+   "name": "amplitude",
+   "owner": "ElasticInterpolator",
+   "field": "float"
+  },
+  "407": {
+   "name": "period",
+   "owner": "ElasticInterpolator",
+   "field": "float"
+  },
+  "408": {
+   "name": "assetId",
+   "owner": "AudioEvent",
+   "field": "uint"
+  },
+  "410": {
+   "name": "imageOffsetY",
+   "owner": "PaintImage",
+   "field": "float"
+  },
+  "411": {
+   "name": "imageRotation",
+   "owner": "PaintImage",
+   "field": "float"
+  },
+  "412": {
+   "name": "imageSizeMode",
+   "owner": "PaintImage",
+   "field": "uint"
+  },
+  "414": {
+   "name": "listSource",
+   "owner": "ScriptedTransition",
+   "field": "uint"
+  },
+  "415": {
+   "name": "imageAssetId",
+   "owner": "PaintImage",
+   "field": "uint"
+  },
+  "416": {
+   "name": "imageScaleX",
+   "owner": "PaintImage",
+   "field": "float"
+  },
+  "417": {
+   "name": "resolution",
+   "owner": "BitmapCache",
+   "field": "float"
+  },
+  "418": {
+   "name": "cacheFlags",
+   "owner": "BitmapCache",
+   "field": "uint"
+  },
+  "419": {
+   "name": "cacheEnabled",
+   "owner": "BitmapCache",
+   "field": "bool"
+  },
+  "420": {
+   "name": "dither",
+   "owner": "BitmapCache",
+   "field": "bool"
+  },
+  "446": {
+   "name": "wordBreakValue",
+   "owner": "Text",
+   "field": "uint"
+  },
+  "447": {
+   "name": "highlightColor",
+   "owner": "SelectionStyle",
+   "field": "color"
+  },
+  "448": {
+   "name": "cornerRadius",
+   "owner": "SelectionStyle",
+   "field": "float"
+  },
+  "449": {
+   "name": "nameId",
+   "owner": "CustomProperty",
+   "field": "uint"
+  },
+  "450": {
+   "name": "additiveAmount",
+   "owner": "Drawable",
+   "field": "uint"
+  },
+  "451": {
+   "name": "hugUnbounded",
+   "owner": "LayoutSizingStyle",
+   "field": "bool"
+  },
+  "452": {
+   "name": "additiveAmount",
+   "owner": "ShapePaint",
+   "field": "uint"
+  },
+  "453": {
+   "name": "inputValue",
+   "owner": "ListenerViewModelChange",
+   "field": "uint"
+  },
+  "454": {
+   "name": "inputValueIndex",
+   "owner": "ListenerViewModelChange",
+   "field": "uint"
+  },
+  "455": {
+   "name": "maskModeValue",
+   "owner": "LayerMask",
+   "field": "uint"
+  },
+  "456": {
+   "name": "isVisible",
+   "owner": "LayerMask",
+   "field": "bool"
+  },
+  "457": {
+   "name": "sourceDraws",
+   "owner": "LayerMask",
+   "field": "bool"
+  },
+  "458": {
+   "name": "resolution",
+   "owner": "LayerMask",
+   "field": "float"
+  },
+  "459": {
+   "name": "sourceId",
+   "owner": "LayerMask",
+   "field": "uint"
+  },
+  "460": {
+   "name": "maskFlags",
+   "owner": "LayerMask",
+   "field": "uint"
+  },
+  "461": {
+   "name": "useCustomBounds",
+   "owner": "LayerMask",
+   "field": "bool"
+  },
+  "462": {
+   "name": "boundsX",
+   "owner": "LayerMask",
+   "field": "float"
+  },
+  "463": {
+   "name": "boundsY",
+   "owner": "LayerMask",
+   "field": "float"
+  },
+  "464": {
+   "name": "boundsWidth",
+   "owner": "LayerMask",
+   "field": "float"
+  },
+  "465": {
+   "name": "boundsHeight",
+   "owner": "LayerMask",
+   "field": "float"
+  },
+  "466": {
+   "name": "scrollFlags",
+   "owner": "ScrollConstraint",
+   "field": "uint"
+  },
+  "467": {
+   "name": "wheelInteractive",
+   "owner": "ScrollConstraint",
+   "field": "bool"
+  },
+  "468": {
+   "name": "pointerButtonValue",
+   "owner": "ListenerInputTypePointerButton",
+   "field": "uint"
+  },
+  "470": {
+   "name": "position",
+   "owner": "Stroke",
+   "field": "uint"
+  },
+  "481": {
+   "name": "name",
+   "owner": "StringTemplateArgument",
+   "field": "string"
+  },
+  "482": {
+   "name": "propertyValue",
+   "owner": "StringTemplateArgumentString",
+   "field": "string"
+  },
+  "483": {
+   "name": "propertyValue",
+   "owner": "StringTemplateArgumentNumber",
+   "field": "float"
+  },
+  "485": {
+   "name": "openDelimiter",
+   "owner": "DataConverterStringTemplate",
+   "field": "string"
+  },
+  "486": {
+   "name": "closeDelimiter",
+   "owner": "DataConverterStringTemplate",
+   "field": "string"
+  },
+  "487": {
+   "name": "artboardId",
+   "owner": "PaintImage",
+   "field": "uint"
+  },
+  "489": {
+   "name": "maxCharacters",
+   "owner": "TextInput",
+   "field": "uint"
+  },
+  "490": {
+   "name": "maxLines",
+   "owner": "TextInput",
+   "field": "uint"
+  },
+  "493": {
+   "name": "artboardId",
+   "owner": "TextStyleGlobal",
+   "field": "uint"
+  },
+  "494": {
+   "name": "styleId",
+   "owner": "LayoutComponent",
+   "field": "uint"
+  },
+  "498": {
+   "name": "gapHorizontal",
+   "owner": "LayoutComponentStyle",
+   "field": "float"
+  },
+  "499": {
+   "name": "gapVertical",
+   "owner": "LayoutComponentStyle",
+   "field": "float"
+  },
+  "500": {
+   "name": "maxWidth",
+   "owner": "LayoutSizingStyle",
+   "field": "float"
+  },
+  "501": {
+   "name": "maxHeight",
+   "owner": "LayoutSizingStyle",
+   "field": "float"
+  },
+  "502": {
+   "name": "minWidth",
+   "owner": "LayoutSizingStyle",
+   "field": "float"
+  },
+  "503": {
+   "name": "minHeight",
+   "owner": "LayoutSizingStyle",
+   "field": "float"
+  },
+  "504": {
+   "name": "borderLeft",
+   "owner": "LayoutComponentStyle",
+   "field": "float"
+  },
+  "505": {
+   "name": "borderRight",
+   "owner": "LayoutComponentStyle",
+   "field": "float"
+  },
+  "506": {
+   "name": "borderTop",
+   "owner": "LayoutComponentStyle",
+   "field": "float"
+  },
+  "507": {
+   "name": "borderBottom",
+   "owner": "LayoutComponentStyle",
+   "field": "float"
+  },
+  "508": {
+   "name": "marginLeft",
+   "owner": "LayoutComponentStyle",
+   "field": "float"
+  },
+  "509": {
+   "name": "marginRight",
+   "owner": "LayoutComponentStyle",
+   "field": "float"
+  },
+  "510": {
+   "name": "marginTop",
+   "owner": "LayoutComponentStyle",
+   "field": "float"
+  },
+  "511": {
+   "name": "marginBottom",
+   "owner": "LayoutComponentStyle",
+   "field": "float"
+  },
+  "512": {
+   "name": "paddingLeft",
+   "owner": "LayoutComponentStyle",
+   "field": "float"
+  },
+  "513": {
+   "name": "paddingRight",
+   "owner": "LayoutComponentStyle",
+   "field": "float"
+  },
+  "514": {
+   "name": "paddingTop",
+   "owner": "LayoutComponentStyle",
+   "field": "float"
+  },
+  "515": {
+   "name": "paddingBottom",
+   "owner": "LayoutComponentStyle",
+   "field": "float"
+  },
+  "516": {
+   "name": "positionLeft",
+   "owner": "LayoutComponentStyle",
+   "field": "float"
+  },
+  "517": {
+   "name": "positionRight",
+   "owner": "LayoutComponentStyle",
+   "field": "float"
+  },
+  "518": {
+   "name": "positionTop",
+   "owner": "LayoutComponentStyle",
+   "field": "float"
+  },
+  "519": {
+   "name": "positionBottom",
+   "owner": "LayoutComponentStyle",
+   "field": "float"
+  },
+  "523": {
+   "name": "flexBasis",
+   "owner": "LayoutComponentStyle",
+   "field": "float"
+  },
+  "524": {
+   "name": "aspectRatio",
+   "owner": "LayoutComponentStyle",
+   "field": "float"
+  },
+  "530": {
+   "name": "volume",
+   "owner": "ExportAudio",
+   "field": "float"
+  },
+  "535": {
+   "name": "phaseValue",
+   "owner": "StateMachineListener",
+   "field": "uint"
+  },
+  "536": {
+   "name": "flags",
+   "owner": "LayerState",
+   "field": "uint"
+  },
+  "537": {
+   "name": "randomWeight",
+   "owner": "StateTransition",
+   "field": "uint"
+  },
+  "538": {
+   "name": "fit",
+   "owner": "NestedArtboardLeaf",
+   "field": "uint"
+  },
+  "541": {
+   "name": "preserveOffset",
+   "owner": "ListenerAlignTarget",
+   "field": "bool"
+  },
+  "546": {
+   "name": "aspectRatioAxisValue",
+   "owner": "LayoutComponentStyle",
+   "field": "uint"
+  },
+  "549": {
+   "name": "viewModelId",
+   "owner": "ViewModelInstanceListItem",
+   "field": "uint"
+  },
+  "550": {
+   "name": "viewModelInstanceId",
+   "owner": "ViewModelInstanceListItem",
+   "field": "uint"
+  },
+  "554": {
+   "name": "viewModelPropertyId",
+   "owner": "ViewModelInstanceValue",
+   "field": "uint"
+  },
+  "555": {
+   "name": "propertyValue",
+   "owner": "ViewModelInstanceColor",
+   "field": "color"
+  },
+  "557": {
+   "name": "name",
+   "owner": "ViewModelComponent",
+   "field": "string"
+  },
+  "560": {
+   "name": "propertyValue",
+   "owner": "ViewModelInstanceEnum",
+   "field": "uint"
+  },
+  "561": {
+   "name": "propertyValue",
+   "owner": "ViewModelInstanceString",
+   "field": "string"
+  },
+  "565": {
+   "name": "viewModelReferenceId",
+   "owner": "ViewModelPropertyViewModel",
+   "field": "uint"
+  },
+  "566": {
+   "name": "viewModelId",
+   "owner": "ViewModelInstance",
+   "field": "uint"
+  },
+  "572": {
+   "name": "name",
+   "owner": "DataEnumCustom",
+   "field": "string"
+  },
+  "574": {
+   "name": "enumId",
+   "owner": "ViewModelPropertyEnumCustom",
+   "field": "uint"
+  },
+  "575": {
+   "name": "propertyValue",
+   "owner": "ViewModelInstanceNumber",
+   "field": "float"
+  },
+  "577": {
+   "name": "propertyValue",
+   "owner": "ViewModelInstanceViewModel",
+   "field": "uint"
+  },
+  "578": {
+   "name": "key",
+   "owner": "DataEnumValue",
+   "field": "string"
+  },
+  "579": {
+   "name": "value",
+   "owner": "DataEnumValue",
+   "field": "string"
+  },
+  "582": {
+   "name": "dataBindPathIds",
+   "owner": "NestedArtboard",
+   "field": "string"
+  },
+  "583": {
+   "name": "viewModelId",
+   "owner": "Artboard",
+   "field": "uint"
+  },
+  "586": {
+   "name": "propertyKey",
+   "owner": "DataBind",
+   "field": "uint"
+  },
+  "587": {
+   "name": "flags",
+   "owner": "DataBind",
+   "field": "uint"
+  },
+  "588": {
+   "name": "sourcePathIds",
+   "owner": "DataBindContext",
+   "field": "string"
+  },
+  "589": {
+   "name": "animationStyleType",
+   "owner": "LayoutComponentStyle",
+   "field": "uint"
+  },
+  "590": {
+   "name": "interpolationType",
+   "owner": "LayoutComponentStyle",
+   "field": "uint"
+  },
+  "591": {
+   "name": "interpolatorId",
+   "owner": "LayoutComponentStyle",
+   "field": "uint"
+  },
+  "592": {
+   "name": "interpolationTime",
+   "owner": "LayoutComponentStyle",
+   "field": "float"
+  },
+  "593": {
+   "name": "propertyValue",
+   "owner": "ViewModelInstanceBoolean",
+   "field": "bool"
+  },
+  "596": {
+   "name": "displayValue",
+   "owner": "LayoutSizingStyle",
+   "field": "uint"
+  },
+  "597": {
+   "name": "positionTypeValue",
+   "owner": "LayoutComponentStyle",
+   "field": "uint"
+  },
+  "598": {
+   "name": "flexDirectionValue",
+   "owner": "LayoutComponentStyle",
+   "field": "uint"
+  },
+  "599": {
+   "name": "directionValue",
+   "owner": "LayoutComponentStyle",
+   "field": "uint"
+  },
+  "604": {
+   "name": "flexWrapValue",
+   "owner": "LayoutComponentStyle",
+   "field": "uint"
+  },
+  "605": {
+   "name": "overflowValue",
+   "owner": "LayoutComponentStyle",
+   "field": "uint"
+  },
+  "606": {
+   "name": "intrinsicallySizedValue",
+   "owner": "LayoutComponentStyle",
+   "field": "bool"
+  },
+  "607": {
+   "name": "widthUnitsValue",
+   "owner": "LayoutSizingStyle",
+   "field": "uint"
+  },
+  "608": {
+   "name": "heightUnitsValue",
+   "owner": "LayoutSizingStyle",
+   "field": "uint"
+  },
+  "609": {
+   "name": "borderLeftUnitsValue",
+   "owner": "LayoutComponentStyle",
+   "field": "uint"
+  },
+  "610": {
+   "name": "borderRightUnitsValue",
+   "owner": "LayoutComponentStyle",
+   "field": "uint"
+  },
+  "611": {
+   "name": "borderTopUnitsValue",
+   "owner": "LayoutComponentStyle",
+   "field": "uint"
+  },
+  "612": {
+   "name": "borderBottomUnitsValue",
+   "owner": "LayoutComponentStyle",
+   "field": "uint"
+  },
+  "613": {
+   "name": "marginLeftUnitsValue",
+   "owner": "LayoutComponentStyle",
+   "field": "uint"
+  },
+  "614": {
+   "name": "marginRightUnitsValue",
+   "owner": "LayoutComponentStyle",
+   "field": "uint"
+  },
+  "615": {
+   "name": "marginTopUnitsValue",
+   "owner": "LayoutComponentStyle",
+   "field": "uint"
+  },
+  "616": {
+   "name": "marginBottomUnitsValue",
+   "owner": "LayoutComponentStyle",
+   "field": "uint"
+  },
+  "617": {
+   "name": "paddingLeftUnitsValue",
+   "owner": "LayoutComponentStyle",
+   "field": "uint"
+  },
+  "618": {
+   "name": "paddingRightUnitsValue",
+   "owner": "LayoutComponentStyle",
+   "field": "uint"
+  },
+  "619": {
+   "name": "paddingTopUnitsValue",
+   "owner": "LayoutComponentStyle",
+   "field": "uint"
+  },
+  "620": {
+   "name": "paddingBottomUnitsValue",
+   "owner": "LayoutComponentStyle",
+   "field": "uint"
+  },
+  "621": {
+   "name": "positionLeftUnitsValue",
+   "owner": "LayoutComponentStyle",
+   "field": "uint"
+  },
+  "622": {
+   "name": "positionRightUnitsValue",
+   "owner": "LayoutComponentStyle",
+   "field": "uint"
+  },
+  "623": {
+   "name": "positionTopUnitsValue",
+   "owner": "LayoutComponentStyle",
+   "field": "uint"
+  },
+  "624": {
+   "name": "positionBottomUnitsValue",
+   "owner": "LayoutComponentStyle",
+   "field": "uint"
+  },
+  "625": {
+   "name": "gapHorizontalUnitsValue",
+   "owner": "LayoutComponentStyle",
+   "field": "uint"
+  },
+  "626": {
+   "name": "gapVerticalUnitsValue",
+   "owner": "LayoutComponentStyle",
+   "field": "uint"
+  },
+  "627": {
+   "name": "minWidthUnitsValue",
+   "owner": "LayoutSizingStyle",
+   "field": "uint"
+  },
+  "628": {
+   "name": "minHeightUnitsValue",
+   "owner": "LayoutSizingStyle",
+   "field": "uint"
+  },
+  "629": {
+   "name": "maxWidthUnitsValue",
+   "owner": "LayoutSizingStyle",
+   "field": "uint"
+  },
+  "630": {
+   "name": "maxHeightUnitsValue",
+   "owner": "LayoutSizingStyle",
+   "field": "uint"
+  },
+  "631": {
+   "name": "value",
+   "owner": "KeyFrameUint",
+   "field": "uint"
+  },
+  "632": {
+   "name": "layoutAlignmentType",
+   "owner": "LayoutComponentStyle",
+   "field": "uint"
+  },
+  "634": {
+   "name": "propertyValue",
+   "owner": "BindablePropertyBoolean",
+   "field": "bool"
+  },
+  "635": {
+   "name": "propertyValue",
+   "owner": "BindablePropertyString",
+   "field": "string"
+  },
+  "636": {
+   "name": "propertyValue",
+   "owner": "BindablePropertyNumber",
+   "field": "float"
+  },
+  "637": {
+   "name": "propertyValue",
+   "owner": "BindablePropertyEnum",
+   "field": "uint"
+  },
+  "638": {
+   "name": "propertyValue",
+   "owner": "BindablePropertyColor",
+   "field": "color"
+  },
+  "639": {
+   "name": "linkCornerRadius",
+   "owner": "LayoutComponentStyle",
+   "field": "bool"
+  },
+  "640": {
+   "name": "cornerRadiusTL",
+   "owner": "LayoutComponentStyle",
+   "field": "float"
+  },
+  "641": {
+   "name": "cornerRadiusTR",
+   "owner": "LayoutComponentStyle",
+   "field": "float"
+  },
+  "642": {
+   "name": "cornerRadiusBL",
+   "owner": "LayoutComponentStyle",
+   "field": "float"
+  },
+  "643": {
+   "name": "cornerRadiusBR",
+   "owner": "LayoutComponentStyle",
+   "field": "float"
+  },
+  "644": {
+   "name": "alignmentX",
+   "owner": "NestedArtboardLeaf",
+   "field": "float"
+  },
+  "645": {
+   "name": "alignmentY",
+   "owner": "NestedArtboardLeaf",
+   "field": "float"
+  },
+  "647": {
+   "name": "value",
+   "owner": "TransitionValueBooleanComparator",
+   "field": "bool"
+  },
+  "650": {
+   "name": "opValue",
+   "owner": "TransitionViewModelCondition",
+   "field": "uint"
+  },
+  "651": {
+   "name": "value",
+   "owner": "TransitionValueColorComparator",
+   "field": "color"
+  },
+  "652": {
+   "name": "value",
+   "owner": "TransitionValueNumberComparator",
+   "field": "float"
+  },
+  "653": {
+   "name": "value",
+   "owner": "TransitionValueIdComparator",
+   "field": "uint"
+  },
+  "654": {
+   "name": "value",
+   "owner": "TransitionValueStringComparator",
+   "field": "string"
+  },
+  "655": {
+   "name": "layoutWidthScaleType",
+   "owner": "LayoutSizingStyle",
+   "field": "uint"
+  },
+  "656": {
+   "name": "layoutHeightScaleType",
+   "owner": "LayoutSizingStyle",
+   "field": "uint"
+  },
+  "660": {
+   "name": "converterId",
+   "owner": "DataBind",
+   "field": "uint"
+  },
+  "662": {
+   "name": "name",
+   "owner": "DataConverter",
+   "field": "string"
+  },
+  "663": {
+   "name": "instanceWidth",
+   "owner": "NestedArtboardLayout",
+   "field": "float"
+  },
+  "664": {
+   "name": "instanceHeight",
+   "owner": "NestedArtboardLayout",
+   "field": "float"
+  },
+  "665": {
+   "name": "instanceWidthUnitsValue",
+   "owner": "NestedArtboardLayout",
+   "field": "uint"
+  },
+  "666": {
+   "name": "instanceHeightUnitsValue",
+   "owner": "NestedArtboardLayout",
+   "field": "uint"
+  },
+  "667": {
+   "name": "instanceWidthScaleType",
+   "owner": "NestedArtboardLayout",
+   "field": "uint"
+  },
+  "668": {
+   "name": "instanceHeightScaleType",
+   "owner": "NestedArtboardLayout",
+   "field": "uint"
+  },
+  "669": {
+   "name": "decimals",
+   "owner": "DataConverterRounder",
+   "field": "uint"
+  },
+  "672": {
+   "name": "patchIndex",
+   "owner": "NSlicerTileMode",
+   "field": "uint"
+  },
+  "673": {
+   "name": "style",
+   "owner": "NSlicerTileMode",
+   "field": "uint"
+  },
+  "675": {
+   "name": "offset",
+   "owner": "Axis",
+   "field": "float"
+  },
+  "676": {
+   "name": "normalized",
+   "owner": "Axis",
+   "field": "bool"
+  },
+  "677": {
+   "name": "propertyType",
+   "owner": "TransitionPropertyArtboardComparator",
+   "field": "uint"
+  },
+  "679": {
+   "name": "converterId",
+   "owner": "DataConverterGroupItem",
+   "field": "uint"
+  },
+  "681": {
+   "name": "operationValue",
+   "owner": "DataConverterOperationValue",
+   "field": "float"
+  },
+  "682": {
+   "name": "operationType",
+   "owner": "DataConverterOperation",
+   "field": "uint"
+  },
+  "683": {
+   "name": "wrapValue",
+   "owner": "Text",
+   "field": "uint"
+  },
+  "685": {
+   "name": "verticalAlignValue",
+   "owner": "Text",
+   "field": "uint"
+  },
+  "686": {
+   "name": "propertyValue",
+   "owner": "BindablePropertyInteger",
+   "field": "uint"
+  },
+  "687": {
+   "name": "propertyValue",
+   "owner": "ViewModelInstanceTrigger",
+   "field": "uint"
+  },
+  "689": {
+   "name": "value",
+   "owner": "TransitionValueTriggerComparator",
+   "field": "uint"
+  },
+  "690": {
+   "name": "offset",
+   "owner": "DashPath",
+   "field": "float"
+  },
+  "691": {
+   "name": "offsetIsPercentage",
+   "owner": "DashPath",
+   "field": "bool"
+  },
+  "692": {
+   "name": "length",
+   "owner": "Dash",
+   "field": "float"
+  },
+  "693": {
+   "name": "lengthIsPercentage",
+   "owner": "Dash",
+   "field": "bool"
+  },
+  "697": {
+   "name": "initialWidth",
+   "owner": "NSlicedNode",
+   "field": "float"
+  },
+  "698": {
+   "name": "initialHeight",
+   "owner": "NSlicedNode",
+   "field": "float"
+  },
+  "699": {
+   "name": "width",
+   "owner": "NSlicedNode",
+   "field": "float"
+  },
+  "700": {
+   "name": "height",
+   "owner": "NSlicedNode",
+   "field": "float"
+  },
+  "703": {
+   "name": "fitFromBaseline",
+   "owner": "Text",
+   "field": "bool"
+  },
+  "705": {
+   "name": "flexBasisUnitsValue",
+   "owner": "LayoutComponentStyle",
+   "field": "uint"
+  },
+  "706": {
+   "name": "fractionalWidth",
+   "owner": "LayoutComponent",
+   "field": "float"
+  },
+  "707": {
+   "name": "fractionalHeight",
+   "owner": "LayoutComponent",
+   "field": "float"
+  },
+  "708": {
+   "name": "enumType",
+   "owner": "ViewModelPropertyEnumSystem",
+   "field": "uint"
+  },
+  "709": {
+   "name": "enumType",
+   "owner": "DataEnumSystem",
+   "field": "uint"
+  },
+  "711": {
+   "name": "sourcePathIds",
+   "owner": "DataConverterOperationViewModel",
+   "field": "string"
+  },
+  "713": {
+   "name": "interpolationType",
+   "owner": "DataConverterRangeMapper",
+   "field": "uint"
+  },
+  "714": {
+   "name": "interpolatorId",
+   "owner": "DataConverterRangeMapper",
+   "field": "uint"
+  },
+  "715": {
+   "name": "flags",
+   "owner": "DataConverterRangeMapper",
+   "field": "uint"
+  },
+  "716": {
+   "name": "minInput",
+   "owner": "DataConverterRangeMapper",
+   "field": "float"
+  },
+  "717": {
+   "name": "maxInput",
+   "owner": "DataConverterRangeMapper",
+   "field": "float"
+  },
+  "718": {
+   "name": "minOutput",
+   "owner": "DataConverterRangeMapper",
+   "field": "float"
+  },
+  "719": {
+   "name": "maxOutput",
+   "owner": "DataConverterRangeMapper",
+   "field": "float"
+  },
+  "722": {
+   "name": "directionValue",
+   "owner": "DraggableConstraint",
+   "field": "uint"
+  },
+  "724": {
+   "name": "snap",
+   "owner": "ScrollConstraint",
+   "field": "bool"
+  },
+  "725": {
+   "name": "scrollConstraintId",
+   "owner": "ScrollBarConstraint",
+   "field": "uint"
+  },
+  "726": {
+   "name": "physicsId",
+   "owner": "ScrollConstraint",
+   "field": "uint"
+  },
+  "727": {
+   "name": "physicsTypeValue",
+   "owner": "ScrollConstraint",
+   "field": "uint"
+  },
+  "728": {
+   "name": "friction",
+   "owner": "ElasticScrollPhysics",
+   "field": "float"
+  },
+  "729": {
+   "name": "speedMultiplier",
+   "owner": "ElasticScrollPhysics",
+   "field": "float"
+  },
+  "730": {
+   "name": "elasticFactor",
+   "owner": "ElasticScrollPhysics",
+   "field": "float"
+  },
+  "731": {
+   "name": "constraintId",
+   "owner": "ScrollPhysics",
+   "field": "uint"
+  },
+  "734": {
+   "name": "autoSize",
+   "owner": "ScrollBarConstraint",
+   "field": "bool"
+  },
+  "743": {
+   "name": "length",
+   "owner": "DataConverterStringPad",
+   "field": "uint"
+  },
+  "744": {
+   "name": "text",
+   "owner": "DataConverterStringPad",
+   "field": "string"
+  },
+  "745": {
+   "name": "padType",
+   "owner": "DataConverterStringPad",
+   "field": "uint"
+  },
+  "746": {
+   "name": "trimType",
+   "owner": "DataConverterStringTrim",
+   "field": "uint"
+  },
+  "747": {
+   "name": "blendModeValue",
+   "owner": "ShapePaint",
+   "field": "uint"
+  },
+  "748": {
+   "name": "spaceValue",
+   "owner": "Feather",
+   "field": "uint"
+  },
+  "749": {
+   "name": "strength",
+   "owner": "Feather",
+   "field": "float"
+  },
+  "750": {
+   "name": "offsetX",
+   "owner": "Feather",
+   "field": "float"
+  },
+  "751": {
+   "name": "offsetY",
+   "owner": "Feather",
+   "field": "float"
+  },
+  "752": {
+   "name": "inner",
+   "owner": "Feather",
+   "field": "bool"
+  },
+  "756": {
+   "name": "duration",
+   "owner": "DataConverterInterpolator",
+   "field": "float"
+  },
+  "757": {
+   "name": "interpolationType",
+   "owner": "DataConverterInterpolator",
+   "field": "uint"
+  },
+  "758": {
+   "name": "interpolatorId",
+   "owner": "DataConverterInterpolator",
+   "field": "uint"
+  },
+  "759": {
+   "name": "scrollOffsetX",
+   "owner": "ScrollConstraint",
+   "field": "float"
+  },
+  "760": {
+   "name": "scrollOffsetY",
+   "owner": "ScrollConstraint",
+   "field": "float"
+  },
+  "761": {
+   "name": "scrollPercentX",
+   "owner": "ScrollConstraint",
+   "field": "float"
+  },
+  "762": {
+   "name": "scrollPercentY",
+   "owner": "ScrollConstraint",
+   "field": "float"
+  },
+  "763": {
+   "name": "scrollIndex",
+   "owner": "ScrollConstraint",
+   "field": "float"
+  },
+  "764": {
+   "name": "flags",
+   "owner": "DataConverterToString",
+   "field": "uint"
+  },
+  "765": {
+   "name": "decimals",
+   "owner": "DataConverterToString",
+   "field": "uint"
+  },
+  "766": {
+   "name": "colorFormat",
+   "owner": "DataConverterToString",
+   "field": "string"
+  },
+  "770": {
+   "name": "isHole",
+   "owner": "Path",
+   "field": "bool"
+  },
+  "775": {
+   "name": "operationType",
+   "owner": "FormulaTokenOperation",
+   "field": "uint"
+  },
+  "776": {
+   "name": "functionType",
+   "owner": "FormulaTokenFunction",
+   "field": "uint"
+  },
+  "777": {
+   "name": "operationValue",
+   "owner": "FormulaTokenValue",
+   "field": "float"
+  },
+  "778": {
+   "name": "targetId",
+   "owner": "TextTargetModifier",
+   "field": "uint"
+  },
+  "779": {
+   "name": "radial",
+   "owner": "TextFollowPathModifier",
+   "field": "bool"
+  },
+  "781": {
+   "name": "length",
+   "owner": "Shape",
+   "field": "float"
+  },
+  "782": {
+   "name": "orient",
+   "owner": "TextFollowPathModifier",
+   "field": "bool"
+  },
+  "783": {
+   "name": "start",
+   "owner": "TextFollowPathModifier",
+   "field": "float"
+  },
+  "784": {
+   "name": "end",
+   "owner": "TextFollowPathModifier",
+   "field": "float"
+  },
+  "785": {
+   "name": "strength",
+   "owner": "TextFollowPathModifier",
+   "field": "float"
+  },
+  "786": {
+   "name": "offset",
+   "owner": "TextFollowPathModifier",
+   "field": "float"
+  },
+  "800": {
+   "name": "listSource",
+   "owner": "ArtboardComponentList",
+   "field": "uint"
+  },
+  "806": {
+   "name": "computedLocalX",
+   "owner": "Node",
+   "field": "float"
+  },
+  "807": {
+   "name": "computedLocalY",
+   "owner": "Node",
+   "field": "float"
+  },
+  "808": {
+   "name": "computedWorldX",
+   "owner": "Node",
+   "field": "float"
+  },
+  "809": {
+   "name": "computedWorldY",
+   "owner": "Node",
+   "field": "float"
+  },
+  "810": {
+   "name": "computedWidth",
+   "owner": "Node",
+   "field": "float"
+  },
+  "811": {
+   "name": "computedHeight",
+   "owner": "Node",
+   "field": "float"
+  },
+  "814": {
+   "name": "propertyValue",
+   "owner": "ViewModelInstanceSymbolListIndex",
+   "field": "uint"
+  },
+  "816": {
+   "name": "viewModelId",
+   "owner": "DataConverterNumberToList",
+   "field": "uint"
+  },
+  "817": {
+   "name": "text",
+   "owner": "TextInput",
+   "field": "string"
+  },
+  "818": {
+   "name": "selectionRadius",
+   "owner": "TextInput",
+   "field": "float"
+  },
+  "823": {
+   "name": "propertyValue",
+   "owner": "BindablePropertyId",
+   "field": "uint"
+  },
+  "824": {
+   "name": "propertyValue",
+   "owner": "ViewModelInstanceAsset",
+   "field": "uint"
+  },
+  "835": {
+   "name": "propertyValue",
+   "owner": "BindablePropertyList",
+   "field": "uint"
+  },
+  "836": {
+   "name": "propertyValue",
+   "owner": "CustomPropertyColor",
+   "field": "color"
+  },
+  "846": {
+   "name": "propertyValue",
+   "owner": "ViewModelInstanceArtboard",
+   "field": "uint"
+  },
+  "848": {
+   "name": "scriptAssetId",
+   "owner": "ScriptedDrawable",
+   "field": "uint"
+  },
+  "850": {
+   "name": "virtualize",
+   "owner": "ScrollConstraint",
+   "field": "bool"
+  },
+  "851": {
+   "name": "infinite",
+   "owner": "ScrollConstraint",
+   "field": "bool"
+  },
+  "856": {
+   "name": "instanceWidthUnitsValue",
+   "owner": "ArtboardComponentListOverride",
+   "field": "uint"
+  },
+  "858": {
+   "name": "artboardId",
+   "owner": "ArtboardComponentListOverride",
+   "field": "uint"
+  },
+  "859": {
+   "name": "instanceWidth",
+   "owner": "ArtboardComponentListOverride",
+   "field": "float"
+  },
+  "860": {
+   "name": "instanceHeight",
+   "owner": "ArtboardComponentListOverride",
+   "field": "float"
+  },
+  "861": {
+   "name": "instanceHeightUnitsValue",
+   "owner": "ArtboardComponentListOverride",
+   "field": "uint"
+  },
+  "862": {
+   "name": "instanceWidthScaleType",
+   "owner": "ArtboardComponentListOverride",
+   "field": "uint"
+  },
+  "863": {
+   "name": "instanceHeightScaleType",
+   "owner": "ArtboardComponentListOverride",
+   "field": "uint"
+  },
+  "864": {
+   "name": "computedRootX",
+   "owner": "Node",
+   "field": "float"
+  },
+  "865": {
+   "name": "computedRootY",
+   "owner": "Node",
+   "field": "float"
+  },
+  "866": {
+   "name": "dataBindPathIds",
+   "owner": "ScriptInputViewModelProperty",
+   "field": "string"
+  },
+  "868": {
+   "name": "viewModelPathIds",
+   "owner": "StateMachineListenerSingle",
+   "field": "string"
+  },
+  "870": {
+   "name": "propertyValue",
+   "owner": "CustomPropertyTrigger",
+   "field": "uint"
+  },
+  "871": {
+   "name": "viewModelPathIds",
+   "owner": "StateMachineFireTrigger",
+   "field": "string"
+  },
+  "872": {
+   "name": "propertyValue",
+   "owner": "CustomPropertyEnum",
+   "field": "uint"
+  },
+  "873": {
+   "name": "enumId",
+   "owner": "CustomPropertyEnum",
+   "field": "uint"
+  },
+  "874": {
+   "name": "listSource",
+   "owner": "ListPath",
+   "field": "uint"
+  },
+  "875": {
+   "name": "symbolTypeValue",
+   "owner": "ViewModelProperty",
+   "field": "uint"
+  },
+  "876": {
+   "name": "artboardId",
+   "owner": "ScriptInputArtboard",
+   "field": "uint"
+  },
+  "887": {
+   "name": "randomModeValue",
+   "owner": "DataConverterFormula",
+   "field": "uint"
+  },
+  "888": {
+   "name": "distanceEnd",
+   "owner": "ListFollowPathConstraint",
+   "field": "float"
+  },
+  "889": {
+   "name": "distanceOffset",
+   "owner": "ListFollowPathConstraint",
+   "field": "float"
+  },
+  "891": {
+   "name": "interactive",
+   "owner": "ScrollConstraint",
+   "field": "bool"
+  },
+  "892": {
+   "name": "scriptAssetId",
+   "owner": "ScriptedDataConverter",
+   "field": "uint"
+  },
+  "893": {
+   "name": "generatorFunctionRef",
+   "owner": "ScriptAsset",
+   "field": "uint"
+  },
+  "894": {
+   "name": "threshold",
+   "owner": "ScrollConstraint",
+   "field": "float"
+  },
+  "895": {
+   "name": "isPaused",
+   "owner": "NestedArtboard",
+   "field": "bool"
+  },
+  "907": {
+   "name": "speed",
+   "owner": "NestedArtboard",
+   "field": "float"
+  },
+  "908": {
+   "name": "quantize",
+   "owner": "NestedArtboard",
+   "field": "float"
+  },
+  "911": {
+   "name": "signature",
+   "owner": "FileAssetContents",
+   "field": "string"
+  },
+  "912": {
+   "name": "scriptAssetId",
+   "owner": "ScriptedPathEffect",
+   "field": "uint"
+  },
+  "914": {
+   "name": "isModule",
+   "owner": "ScriptAsset",
+   "field": "bool"
+  },
+  "920": {
+   "name": "path",
+   "owner": "DataBindPath",
+   "field": "string"
+  },
+  "921": {
+   "name": "isRelative",
+   "owner": "DataBindPath",
+   "field": "bool"
+  },
+  "922": {
+   "name": "targetId",
+   "owner": "TargetEffect",
+   "field": "uint"
+  },
+  "926": {
+   "name": "folderPath",
+   "owner": "TextAsset",
+   "field": "string"
+  },
+  "930": {
+   "name": "scriptAssetId",
+   "owner": "ScriptedListenerAction",
+   "field": "uint"
+  },
+  "931": {
+   "name": "scriptAssetId",
+   "owner": "ScriptedTransitionCondition",
+   "field": "uint"
+  },
+  "932": {
+   "name": "textRunListSource",
+   "owner": "Text",
+   "field": "uint"
+  },
+  "934": {
+   "name": "artboardId",
+   "owner": "ArtboardListMapRule",
+   "field": "uint"
+  },
+  "935": {
+   "name": "viewModelId",
+   "owner": "ArtboardListMapRule",
+   "field": "uint"
+  },
+  "952": {
+   "name": "targetId",
+   "owner": "FocusActionTarget",
+   "field": "uint"
+  },
+  "953": {
+   "name": "canFocus",
+   "owner": "FocusData",
+   "field": "bool"
+  },
+  "954": {
+   "name": "canTouch",
+   "owner": "FocusData",
+   "field": "bool"
+  },
+  "955": {
+   "name": "canTraverse",
+   "owner": "FocusData",
+   "field": "bool"
+  },
+  "956": {
+   "name": "edgeBehaviorValue",
+   "owner": "FocusData",
+   "field": "uint"
+  },
+  "957": {
+   "name": "componentProps",
+   "owner": "ViewModelProperty",
+   "field": "uint"
+  },
+  "962": {
+   "name": "eventId",
+   "owner": "ListenerInputTypeEvent",
+   "field": "uint"
+  },
+  "963": {
+   "name": "viewModelPathIds",
+   "owner": "ListenerInputTypeViewModel",
+   "field": "string"
+  },
+  "965": {
+   "name": "listenerTypeValue",
+   "owner": "ListenerInputType",
+   "field": "uint"
+  },
+  "966": {
+   "name": "listSource",
+   "owner": "ViewModelInstanceList",
+   "field": "uint"
+  },
+  "971": {
+   "name": "keyType",
+   "owner": "KeyboardInput",
+   "field": "uint"
+  },
+  "972": {
+   "name": "keyPhase",
+   "owner": "KeyboardInput",
+   "field": "uint"
+  },
+  "973": {
+   "name": "modifiers",
+   "owner": "KeyboardInput",
+   "field": "uint"
+  },
+  "974": {
+   "name": "fit",
+   "owner": "Image",
+   "field": "uint"
+  },
+  "975": {
+   "name": "alignmentX",
+   "owner": "Image",
+   "field": "float"
+  },
+  "976": {
+   "name": "alignmentY",
+   "owner": "Image",
+   "field": "float"
+  },
+  "977": {
+   "name": "objectId",
+   "owner": "TransitionPropertyComponentComparator",
+   "field": "uint"
+  },
+  "978": {
+   "name": "propertyKey",
+   "owner": "TransitionPropertyComponentComparator",
+   "field": "uint"
+  },
+  "979": {
+   "name": "multiline",
+   "owner": "TextInput",
+   "field": "bool"
+  },
+  "980": {
+   "name": "flags",
+   "owner": "ListenerAction",
+   "field": "uint"
+  },
+  "981": {
+   "name": "viewModelType",
+   "owner": "ViewModel",
+   "field": "uint"
+  },
+  "982": {
+   "name": "role",
+   "owner": "SemanticData",
+   "field": "uint"
+  },
+  "983": {
+   "name": "label",
+   "owner": "SemanticData",
+   "field": "string"
+  },
+  "984": {
+   "name": "value",
+   "owner": "SemanticData",
+   "field": "string"
+  },
+  "985": {
+   "name": "hint",
+   "owner": "SemanticData",
+   "field": "string"
+  },
+  "986": {
+   "name": "headingLevel",
+   "owner": "SemanticData",
+   "field": "uint"
+  },
+  "987": {
+   "name": "traitFlags",
+   "owner": "SemanticData",
+   "field": "uint"
+  },
+  "988": {
+   "name": "stateFlags",
+   "owner": "SemanticData",
+   "field": "uint"
+  },
+  "989": {
+   "name": "isExpandable",
+   "owner": "SemanticData",
+   "field": "bool"
+  },
+  "990": {
+   "name": "isSelectable",
+   "owner": "SemanticData",
+   "field": "bool"
+  },
+  "991": {
+   "name": "isCheckable",
+   "owner": "SemanticData",
+   "field": "bool"
+  },
+  "992": {
+   "name": "isToggleable",
+   "owner": "SemanticData",
+   "field": "bool"
+  },
+  "993": {
+   "name": "isRequirable",
+   "owner": "SemanticData",
+   "field": "bool"
+  },
+  "994": {
+   "name": "isEnablable",
+   "owner": "SemanticData",
+   "field": "bool"
+  },
+  "995": {
+   "name": "isFocusable",
+   "owner": "SemanticData",
+   "field": "bool"
+  },
+  "996": {
+   "name": "isExpanded",
+   "owner": "SemanticData",
+   "field": "bool"
+  },
+  "997": {
+   "name": "isSelected",
+   "owner": "SemanticData",
+   "field": "bool"
+  },
+  "998": {
+   "name": "isChecked",
+   "owner": "SemanticData",
+   "field": "uint"
+  },
+  "1000": {
+   "name": "isToggled",
+   "owner": "SemanticData",
+   "field": "bool"
+  },
+  "1001": {
+   "name": "isRequired",
+   "owner": "SemanticData",
+   "field": "bool"
+  },
+  "1002": {
+   "name": "isDisabled",
+   "owner": "SemanticData",
+   "field": "bool"
+  },
+  "1003": {
+   "name": "isFocused",
+   "owner": "SemanticData",
+   "field": "bool"
+  },
+  "1004": {
+   "name": "isHidden",
+   "owner": "SemanticData",
+   "field": "bool"
+  },
+  "1005": {
+   "name": "isLiveRegion",
+   "owner": "SemanticData",
+   "field": "bool"
+  },
+  "1006": {
+   "name": "isReadOnly",
+   "owner": "SemanticData",
+   "field": "bool"
+  },
+  "1007": {
+   "name": "isModal",
+   "owner": "SemanticData",
+   "field": "bool"
+  },
+  "1008": {
+   "name": "isObscured",
+   "owner": "SemanticData",
+   "field": "bool"
+  },
+  "1009": {
+   "name": "isMultiline",
+   "owner": "SemanticData",
+   "field": "bool"
+  },
+  "1010": {
+   "name": "actionType",
+   "owner": "SemanticInput",
+   "field": "uint"
+  },
+  "1011": {
+   "name": "traversalKind",
+   "owner": "FocusActionTraversal",
+   "field": "uint"
+  },
+  "1014": {
+   "name": "isStateful",
+   "owner": "NestedArtboard",
+   "field": "bool"
+  },
+  "1015": {
+   "name": "scriptAssetId",
+   "owner": "ScriptedInterpolator",
+   "field": "uint"
+  },
+  "1018": {
+   "name": "mapping",
+   "owner": "GamepadInput",
+   "field": "uint"
+  },
+  "1019": {
+   "name": "inputIndex",
+   "owner": "GamepadInput",
+   "field": "uint"
+  },
+  "1020": {
+   "name": "buttonPhase",
+   "owner": "GamepadInput",
+   "field": "uint"
+  },
+  "1021": {
+   "name": "kind",
+   "owner": "GamepadInput",
+   "field": "uint"
+  },
+  "1022": {
+   "name": "serializedImplementedMethods",
+   "owner": "ScriptAsset",
+   "field": "uint"
+  },
+  "1023": {
+   "name": "velocityX",
+   "owner": "ScrollConstraint",
+   "field": "float"
+  },
+  "1024": {
+   "name": "velocityY",
+   "owner": "ScrollConstraint",
+   "field": "float"
+  },
+  "1025": {
+   "name": "scrollActive",
+   "owner": "ScrollConstraint",
+   "field": "bool"
+  },
+  "1026": {
+   "name": "verticalTrimValue",
+   "owner": "Text",
+   "field": "uint"
+  },
+  "1027": {
+   "name": "verticalTrimTopValue",
+   "owner": "Text",
+   "field": "uint"
+  },
+  "1028": {
+   "name": "verticalTrimBottomValue",
+   "owner": "Text",
+   "field": "uint"
+  },
+  "1029": {
+   "name": "dragMultiplier",
+   "owner": "ScrollConstraint",
+   "field": "float"
+  },
+  "1033": {
+   "name": "focusFlags",
+   "owner": "FocusData",
+   "field": "uint"
+  },
+  "1040": {
+   "name": "originX",
+   "owner": "ComponentOrigin",
+   "field": "float"
+  },
+  "1041": {
+   "name": "originY",
+   "owner": "ComponentOrigin",
+   "field": "float"
+  },
+  "1045": {
+   "name": "justifyItemsValue",
+   "owner": "LayoutComponentStyle",
+   "field": "uint"
+  },
+  "1046": {
+   "name": "justifySelfValue",
+   "owner": "LayoutSizingStyle",
+   "field": "uint"
+  },
+  "1047": {
+   "name": "gridColumn",
+   "owner": "GridItemPlacement",
+   "field": "int"
+  },
+  "1048": {
+   "name": "gridRow",
+   "owner": "GridItemPlacement",
+   "field": "int"
+  },
+  "1049": {
+   "name": "gridColumnSpan",
+   "owner": "GridItemPlacement",
+   "field": "uint"
+  },
+  "1050": {
+   "name": "gridRowSpan",
+   "owner": "GridItemPlacement",
+   "field": "uint"
+  },
+  "1057": {
+   "name": "fractionalWidth",
+   "owner": "LayoutNodeStyle",
+   "field": "float"
+  },
+  "1058": {
+   "name": "fractionalHeight",
+   "owner": "LayoutNodeStyle",
+   "field": "float"
+  },
+  "1059": {
+   "name": "layoutTypeValue",
+   "owner": "LayoutComponentStyle",
+   "field": "uint"
+  },
+  "1061": {
+   "name": "collection",
+   "owner": "GridTrack",
+   "field": "uint"
+  },
+  "1062": {
+   "name": "trackType",
+   "owner": "GridTrack",
+   "field": "uint"
+  },
+  "1063": {
+   "name": "trackValue",
+   "owner": "GridTrack",
+   "field": "float"
+  },
+  "1064": {
+   "name": "trackMaxType",
+   "owner": "GridTrack",
+   "field": "uint"
+  },
+  "1065": {
+   "name": "trackMaxValue",
+   "owner": "GridTrack",
+   "field": "float"
+  },
+  "1066": {
+   "name": "width",
+   "owner": "LayoutNodeStyle",
+   "field": "float"
+  },
+  "1067": {
+   "name": "height",
+   "owner": "LayoutNodeStyle",
+   "field": "float"
+  },
+  "1068": {
+   "name": "value",
+   "owner": "KeyFrameInt",
+   "field": "int"
+  },
+  "1069": {
+   "name": "computedContentWidth",
+   "owner": "ScrollConstraint",
+   "field": "float"
+  },
+  "1070": {
+   "name": "computedContentHeight",
+   "owner": "ScrollConstraint",
+   "field": "float"
+  },
+  "1071": {
+   "name": "cornerRadius",
+   "owner": "TextStyleBackground",
+   "field": "float"
+  },
+  "1073": {
+   "name": "samplerFilter",
+   "owner": "ImageAsset",
+   "field": "uint"
+  },
+  "1074": {
+   "name": "samplerWrapX",
+   "owner": "ImageAsset",
+   "field": "uint"
+  },
+  "1075": {
+   "name": "samplerWrapY",
+   "owner": "ImageAsset",
+   "field": "uint"
+  },
+  "1076": {
+   "name": "samplerFilter",
+   "owner": "Image",
+   "field": "uint"
+  },
+  "1077": {
+   "name": "samplerWrapX",
+   "owner": "Image",
+   "field": "uint"
+  },
+  "1078": {
+   "name": "samplerWrapY",
+   "owner": "Image",
+   "field": "uint"
+  },
+  "1087": {
+   "name": "language",
+   "owner": "ScriptModuleAsset",
+   "field": "uint"
+  },
+  "1094": {
+   "name": "verticalAlignValue",
+   "owner": "TextInput",
+   "field": "uint"
+  },
+  "1095": {
+   "name": "obscured",
+   "owner": "TextInput",
+   "field": "bool"
+  },
+  "1098": {
+   "name": "fitToLayoutParent",
+   "owner": "NestedArtboardLeaf",
+   "field": "bool"
+  },
+  "1099": {
+   "name": "selectAllOnFocus",
+   "owner": "TextInput",
+   "field": "bool"
+  },
+  "1103": {
+   "name": "transformX",
+   "owner": "LinearGradient",
+   "field": "float"
+  },
+  "1104": {
+   "name": "transformY",
+   "owner": "LinearGradient",
+   "field": "float"
+  },
+  "1105": {
+   "name": "transformRotation",
+   "owner": "LinearGradient",
+   "field": "float"
+  },
+  "1106": {
+   "name": "transformScaleX",
+   "owner": "LinearGradient",
+   "field": "float"
+  },
+  "1107": {
+   "name": "transformScaleY",
+   "owner": "LinearGradient",
+   "field": "float"
+  },
+  "1124": {
+   "name": "language",
+   "owner": "TextInput",
+   "field": "string"
+  },
+  "1125": {
+   "name": "languageId",
+   "owner": "TextInput",
+   "field": "uint"
+  },
+  "1126": {
+   "name": "language",
+   "owner": "Text",
+   "field": "string"
+  },
+  "1127": {
+   "name": "languageId",
+   "owner": "Text",
+   "field": "uint"
+  },
+  "1128": {
+   "name": "language",
+   "owner": "TextValueRun",
+   "field": "string"
+  },
+  "1129": {
+   "name": "languageId",
+   "owner": "TextValueRun",
+   "field": "uint"
+  },
+  "1137": {
+   "name": "listenerFlags",
+   "owner": "StateMachineListener",
+   "field": "uint"
+  },
+  "1138": {
+   "name": "componentId",
+   "owner": "ScriptInputComponent",
+   "field": "uint"
+  },
+  "1148": {
+   "name": "runtimeFlags",
+   "owner": "Backboard",
+   "field": "uint"
+  },
+  "1149": {
+   "name": "decorationTypeValue",
+   "owner": "TextStyleDecoration",
+   "field": "uint"
+  },
+  "1150": {
+   "name": "thickness",
+   "owner": "TextStyleDecoration",
+   "field": "float"
+  },
+  "1151": {
+   "name": "offset",
+   "owner": "TextStyleDecoration",
+   "field": "float"
+  }
+ }
+}
