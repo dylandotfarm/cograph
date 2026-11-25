@@ -146,11 +146,31 @@ def extend_time_range(stage: Usd.Stage, times: Iterable[float]) -> None:
     stage.SetEndTimeCode(max(stage.GetEndTimeCode(), *times))
 
 
-def _clear_samples(stage: Usd.Stage, attr: Usd.Attribute) -> None:
+def _clear_samples(stage: Usd.Stage, attr: Usd.Attribute) -> bool:
+    """Erase the time samples of the attribute in the edit layer.
+
+    Return True when the layer had time samples for the attribute.
+    """
     layer = stage.GetEditTarget().GetLayer()
     path = attr.GetPath()
-    for t in layer.ListTimeSamplesForPath(path):
+    times = layer.ListTimeSamplesForPath(path)
+    for t in times:
         layer.EraseTimeSample(path, t)
+    return bool(times)
+
+
+def _set_static(stage: Usd.Stage, attr: Usd.Attribute, value: Any,
+                keys: list[dict[str, Any]], name: str) -> bool:
+    """Set the default value of an attribute, and return True when it erased samples.
+
+    In one layer, the time samples win over the default value. Thus a static
+    value erases the samples in the edit layer, if no key of this call sets
+    the same attribute. A default value in a stronger layer wins over the
+    samples in a weaker layer, so the function does not change other layers.
+    """
+    cleared = False if any(name in k for k in keys) else _clear_samples(stage, attr)
+    attr.Set(value)
+    return cleared
 
 
 # Transforms
@@ -203,14 +223,18 @@ def set_transform(stage: Usd.Stage, path: str, translate: list[float] | None = N
     if not xformable:
         raise UsdEditError(f"the prim at {path} is a {prim.GetTypeName() or 'typeless prim'}, not an Xformable")
     ops, dropped = trs_ops(xformable)
+    keys = keys or []
     static = {"translate": translate, "rotate": rotate, "scale": scale}
+    cleared: list[str] = []
     for key, value in static.items():
+        attr = ops[key].GetAttr()
         if value is not None:
-            ops[key].Set(Gf.Vec3d(*value))
-        elif not ops[key].GetAttr().HasAuthoredValue():
+            if _set_static(stage, attr, Gf.Vec3d(*value), keys, key):
+                cleared.append(attr.GetName())
+        elif not attr.HasAuthoredValue():
             ops[key].Set(Gf.Vec3d(1, 1, 1) if key == "scale" else Gf.Vec3d(0, 0, 0))
-    animated = _write_keys(stage, {k: ops[k].GetAttr() for k in TRANSFORM_KEYS}, keys or [])
-    return {"prim": path, "droppedOps": dropped, "animated": animated}
+    animated = _write_keys(stage, {k: ops[k].GetAttr() for k in TRANSFORM_KEYS}, keys)
+    return {"prim": path, "droppedOps": dropped, "animated": animated, "clearedSamples": cleared}
 
 
 def _write_keys(stage: Usd.Stage, attrs: dict[str, Usd.Attribute],
@@ -261,8 +285,8 @@ def set_camera(stage: Usd.Stage, path: str, lens: dict[str, Any],
     cam = UsdGeom.Camera.Define(stage, sdf_path) if not prim.IsValid() or not prim.GetTypeName() \
         else UsdGeom.Camera(prim)
     mm = lens_unit_factor(stage)
-    if lens.get("focalLength") is not None:
-        cam.CreateFocalLengthAttr().Set(lens["focalLength"] * mm)
+    keys = keys or []
+    cleared = _set_lens(stage, cam, lens, keys, mm)
     if lens.get("horizontalAperture") is not None:
         cam.CreateHorizontalApertureAttr().Set(lens["horizontalAperture"] * mm)
     if lens.get("verticalAperture") is not None:
@@ -274,13 +298,8 @@ def set_camera(stage: Usd.Stage, path: str, lens: dict[str, Any],
         if not 0 < near < far:
             raise UsdEditError("the clipping range must have 0 < near < far")
         cam.CreateClippingRangeAttr().Set(Gf.Vec2f(near, far))
-    if lens.get("focusDistance") is not None:
-        cam.CreateFocusDistanceAttr().Set(lens["focusDistance"])
-    if lens.get("fStop") is not None:
-        cam.CreateFStopAttr().Set(lens["fStop"])
     if lens.get("projection") is not None:
         cam.CreateProjectionAttr().Set(lens["projection"])
-    keys = keys or []
     lens_attrs = {"focalLength": cam.GetFocalLengthAttr(),
                   "focusDistance": cam.GetFocusDistanceAttr(),
                   "fStop": cam.GetFStopAttr()}
@@ -288,11 +307,27 @@ def set_camera(stage: Usd.Stage, path: str, lens: dict[str, Any],
     moves = any(lens.get(k) is not None for k in TRANSFORM_KEYS) or \
         any(k in key for key in keys for k in TRANSFORM_KEYS)
     if not moves:
-        return {"prim": path, "droppedOps": [], "animated": lens_animated}
+        return {"prim": path, "droppedOps": [], "animated": lens_animated, "clearedSamples": cleared}
     result = set_transform(stage, path, lens.get("translate"), lens.get("rotate"),
                            lens.get("scale"), keys)
     result["animated"] = lens_animated + result["animated"]
+    result["clearedSamples"] = cleared + result["clearedSamples"]
     return result
+
+
+def _set_lens(stage: Usd.Stage, cam: UsdGeom.Camera, lens: dict[str, Any],
+              keys: list[dict[str, Any]], mm: float) -> list[str]:
+    """Set the static values of the lens keys. Return the attributes that lost their samples."""
+    attrs = {"focalLength": (cam.CreateFocalLengthAttr, mm),
+             "focusDistance": (cam.CreateFocusDistanceAttr, 1.0),
+             "fStop": (cam.CreateFStopAttr, 1.0)}
+    cleared: list[str] = []
+    for name, (create, factor) in attrs.items():
+        if lens.get(name) is not None:
+            attr = create()
+            if _set_static(stage, attr, lens[name] * factor, keys, name):
+                cleared.append(attr.GetName())
+    return cleared
 
 
 # Reading

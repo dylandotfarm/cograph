@@ -6,7 +6,9 @@
 The script uses the ops xformOp:translate, xformOp:rotateXYZ and xformOp:scale,
 in that order. Rotation is in degrees. When the prim has other ops (for example
 xformOp:transform from an app), the new op order drops them, and the output
-names them in "droppedOps". The keys file is a JSON list:
+names them in "droppedOps". A static value erases the time samples of the
+same op in the root layer, and the output names the op in "clearedSamples".
+The keys file is a JSON list:
   [{"time": 1, "translate": [0, 0, 0]}, {"time": 24, "translate": [0, 50, 0], "rotate": [0, 90, 0]}]
 """
 

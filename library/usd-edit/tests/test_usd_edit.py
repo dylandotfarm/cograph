@@ -112,6 +112,41 @@ class TestBuildStage(unittest.TestCase):
         attr = stage.GetAttributeAtPath("/World/a.xformOp:translate")
         self.assertEqual(attr.GetTimeSamples(), [5.0])
 
+    def test_static_value_clears_old_samples(self) -> None:
+        usdedit.make_stage(self.stage)
+        keys = write_json(self.dir / "k.json", [{"time": 1, "translate": [0, 0, 0]},
+                                                 {"time": 10, "translate": [9, 0, 0]}])
+        code, _, err = cli("usd_xform.py", self.stage, "/World/a", "--define", "--keys", keys)
+        self.assertEqual(code, 0, err)
+        code, out, err = cli("usd_xform.py", self.stage, "/World/a", "--translate", "5,5,5")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(out["clearedSamples"], ["xformOp:translate"])
+        stage = Usd.Stage.Open(self.stage)
+        attr = stage.GetAttributeAtPath("/World/a.xformOp:translate")
+        self.assertEqual(attr.GetNumTimeSamples(), 0)
+        self.assertTrue(close(attr.Get(5), [5, 5, 5]))
+
+    def test_static_value_with_keys_in_one_call_keeps_keys(self) -> None:
+        usdedit.make_stage(self.stage)
+        stage = usdedit.open_stage(self.stage)
+        usdedit.define_xform(stage, "/World/a")
+        result = usdedit.set_transform(stage, "/World/a", translate=[5, 5, 5],
+                                       keys=[{"time": 1, "translate": [0, 0, 0]},
+                                             {"time": 10, "translate": [9, 0, 0]}])
+        self.assertEqual(result["clearedSamples"], [])
+        self.assertEqual(stage.GetAttributeAtPath("/World/a.xformOp:translate").GetTimeSamples(), [1.0, 10.0])
+
+    def test_static_lens_value_clears_old_samples(self) -> None:
+        usdedit.make_stage(self.stage)
+        stage = usdedit.open_stage(self.stage)
+        usdedit.set_camera(stage, "/World/cam", {}, [{"time": 1, "focalLength": 35},
+                                                    {"time": 10, "focalLength": 50}])
+        result = usdedit.set_camera(stage, "/World/cam", {"focalLength": 24})
+        self.assertEqual(result["clearedSamples"], ["focalLength"])
+        attr = UsdGeom.Camera.Get(stage, "/World/cam").GetFocalLengthAttr()
+        self.assertEqual(attr.GetNumTimeSamples(), 0)
+        self.assertAlmostEqual(attr.Get(5), 24.0, places=4)
+
     def test_lens_unit(self) -> None:
         stage = Usd.Stage.CreateInMemory()
         UsdGeom.SetStageMetersPerUnit(stage, 0.01)

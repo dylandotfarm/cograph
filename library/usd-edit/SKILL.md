@@ -28,6 +28,8 @@ The keyframe file is a JSON list (or `{"keys": [...]}`). A key has `time` (a tim
 - The time is a time code. With `--fps 24`, time code 24 is one second after time code 0.
 - The keys extend the start and end time codes of the stage when they go outside the range.
 - A second `--keys` on the same attribute in the same layer replaces the old samples.
+- A static value (for example `--translate` or `--focal-length`) on an attribute that has time samples in the same layer erases those samples. In one layer, the samples win over a static value, so the static value has no effect without this. The output names the attributes in `clearedSamples`. A static value and a key for the same attribute in one call keep the keys.
+- A static value in the override layer wins over the time samples in the sublayer. The sublayer does not change.
 
 ## What the scripts write
 
