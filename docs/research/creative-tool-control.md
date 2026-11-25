@@ -331,6 +331,17 @@ project skill to the library later, as a new branch of the library.
 `cograph skills find` and `cograph skills read` read both places. A project skill comes first
 when two skills match.
 
+**Why `skills/` and not `.claude/skills/`.** Each project has `.claude/skills/` already:
+`createProject` copies the loop skills there. Claude Code puts the name and description of each
+skill in that folder into the context of each agent, in each turn. That is correct for the loop
+skills, because each agent needs them. It is not correct for project tool skills: a project can
+collect many of them, and then the listing budget drops descriptions (section 1). Thus:
+
+- `.claude/skills/` holds only the loop skills. cograph writes it; an agent does not add to it.
+- `skills/` holds the tool skills of the project. Claude Code does not load this folder, on
+  purpose. An agent reaches these skills only through `cograph skills find` and `read`, as it
+  reaches the library.
+
 **A skill from the work of a thread.** The agent has what it needs in the thread:
 
 - the messages of the person, with the notes and drawovers;
@@ -535,7 +546,8 @@ worker.
    (`cograph worker --install-hosts`). Then write `aftereffects-jsx`, with a test project.
 6. **Skill authoring.**
    - `cograph skills new <name> --scope project|all`, which makes the folder and `skill.json`.
-     Project skills go in `skills/` of the project and land with `cograph change`.
+     Project skills go in `skills/` of the project, not in `.claude/skills/` (section 4.7),
+     and land with `cograph change`.
    - `cograph skills promote <name>`, which copies a project skill to a branch of the library.
    - Make `cograph skills find` and `read` read the project skills too.
    - A text in the `cograph` skill on how to write a skill from a thread and from a video
