@@ -15,7 +15,7 @@ import type { Agents } from "./agent.js";
 import { renderDir, renderRow, publicRender, type Renders } from "./renders.js";
 import type { Review } from "./review.js";
 import type { Merges } from "./merge.js";
-import { type Space, ITEM_KINDS, publicItem } from "./space.js";
+import { type Space, ITEM_KINDS, publicItem, mimeOf } from "./space.js";
 import { UNTITLED, nameThread } from "./title.js";
 import { type Fleet, type Listener, SERVE_MODES, type ServeMode } from "./fleet.js";
 import type { FleetChat } from "./fleetchat.js";
@@ -785,7 +785,101 @@ export async function startHttp(s: Services, hosts: string[]): Promise<Listener>
   route("GET", "/api/projects/:p/merges", (c) => { inProject(app, c.actor, c.params[0]); return merges.list(c.params[0]); });
   route("POST", "/api/merges/:m/retry", async (c) => { person(c.actor); await merges.retry(c.params[0]); return { ok: true }; });
 
-  // ------------------------------------------------------------ exports
+  // ------------------------------------------------------------ artifacts
+
+  // An artifact is a file that the thread delivers, in any format that a person asks for:
+  // a PSD, an After Effects collect as a zip, p5.js code, a script as text. It can deliver
+  // an approved item in a form other than the item itself.
+  route("GET", "/api/projects/:p/artifacts", (c) => {
+    const pid = c.params[0];
+    inProject(app, c.actor, pid);
+    const thread = c.url.searchParams.get("thread");
+    const rows = thread
+      ? app.db.all("SELECT * FROM artifacts WHERE project_id = ? AND thread_id = ? AND removed = 0 ORDER BY created DESC", pid, thread)
+      : app.db.all("SELECT * FROM artifacts WHERE project_id = ? AND removed = 0 ORDER BY created DESC", pid);
+    return rows.map((a) => ({ ...a, ofLabel: ofLabel(a.of) }));
+  });
+  route("GET", "/api/projects/:p/approved", (c) => {
+    // What a person approved: renders, boards and threads. An artifact can deliver each one.
+    const pid = c.params[0];
+    inProject(app, c.actor, pid);
+    const thread = c.url.searchParams.get("thread");
+    const rows = app.db.all("SELECT * FROM approvals WHERE project_id = ? AND decision = 'approve' AND author_kind = 'person' ORDER BY created DESC LIMIT 200", pid)
+      .filter((a) => !thread || a.thread_id === thread);
+    return rows.map((a) => {
+      const of = a.render_id ? `render:${a.render_id}` : a.board ? `board:${a.board}` : a.thread_id ? `thread:${a.thread_id}` : null;
+      return { id: a.id, of, label: ofLabel(of), thread_id: a.thread_id, author: a.author, body: a.body, created: a.created };
+    });
+  });
+  route("POST", "/api/threads/:t/artifacts", async (c) => {
+    // The body is the file. The agent runs `cograph artifact <file>`.
+    const t = app.thread(c.params[0]);
+    inProject(app, c.actor, t.project_id);
+    if (c.actor.kind === "agent" && c.actor.threadId !== t.id) throw new HttpError(403, "an agent may deliver artifacts only in its own thread");
+    const q = c.url.searchParams;
+    const name = basename(q.get("name") ?? "file").slice(0, 200) || "file";
+    let of = q.get("of")?.trim() || null;
+    const render = of?.match(/^render:([0-9a-f-]{4,36})$/);
+    if (render) {
+      const r = app.db.get("SELECT id FROM renders WHERE project_id = ? AND id LIKE ?", t.project_id, `${render[1]}%`);
+      if (!r) throw new HttpError(400, `no render "${render[1]}" in the project`);
+      of = `render:${r.id}`;
+    }
+    const tmp = await receiveFile(c);
+    try {
+      const { hash, size } = await recordAsset(app, t.project_id, tmp, name, c.actor);
+      const row = {
+        id: randomUUID(), project_id: t.project_id, thread_id: t.id, name, hash, size, mime: mimeOf(name), of,
+        request: q.get("request")?.slice(0, 2000) || null, note: q.get("note")?.slice(0, 2000) || null,
+        author: c.actor.name, author_kind: c.actor.kind, created: now(), removed: 0,
+      };
+      app.db.insert("artifacts", row);
+      const label = ofLabel(of);
+      app.addItem(t.id, "event", c.actor.name, { text: `${c.actor.name} delivered the artifact ${name}${label ? ` for ${label}` : ""}`, event: "artifact" });
+      app.hub.emit({ type: "artifacts", projectId: t.project_id });
+      return { ...row, ofLabel: label };
+    } finally {
+      rmSync(tmp, { force: true });
+    }
+  });
+  route("GET", "/api/artifacts/:a/file", (c) => {
+    const a = artifactRow(c.params[0]);
+    inProject(app, c.actor, a.project_id);
+    if (!app.store.has(a.hash)) throw new HttpError(404, "the file of the artifact is not in the store");
+    return serveFile(c.req, c.res, app.store.pathOf(a.hash), { cache: true, download: a.name, type: a.mime ?? undefined });
+  });
+  route("DELETE", "/api/artifacts/:a", (c) => {
+    // The file stays in the asset store; a person removes it there with cleanup.
+    person(c.actor);
+    const a = artifactRow(c.params[0]);
+    app.db.update("artifacts", a.id, { removed: 1 });
+    app.hub.emit({ type: "artifacts", projectId: a.project_id });
+    return { ok: true };
+  });
+
+  function artifactRow(id: string): Row {
+    const a = app.db.get("SELECT * FROM artifacts WHERE id = ? AND removed = 0", id);
+    if (!a) throw new HttpError(404, `no artifact "${id}"`);
+    return a;
+  }
+
+  /** A short name for what an artifact or an approval is of: "v3 shot:intro", "board main", a thread title. */
+  function ofLabel(of: string | null): string | null {
+    if (!of) return null;
+    const [kind, id] = [of.slice(0, of.indexOf(":")), of.slice(of.indexOf(":") + 1)];
+    if (kind === "render") {
+      const r = app.db.get("SELECT target, version, draft FROM renders WHERE id = ?", id);
+      return r ? `${r.draft ? "draft" : `v${r.version}`} ${r.target}` : of;
+    }
+    if (kind === "board") return `board ${id}`;
+    if (kind === "thread") {
+      const t = app.db.get("SELECT title FROM threads WHERE id = ?", id);
+      return t ? `the thread "${t.title}"` : of;
+    }
+    return of;
+  }
+
+  // ------------------------------------------------------------ converters
 
   route("GET", "/api/projects/:p/export", (c) => {
     const pid = c.params[0];
@@ -1031,6 +1125,12 @@ async function assetExplorer(app: App, pid: string) {
       if (!list.some((x) => x.branch === t.branch)) list.push({ branch: t.branch, path });
       used.set(e.hash, list);
     }
+  }
+  // An artifact keeps its file alive too.
+  for (const a of app.db.all("SELECT hash, name FROM artifacts WHERE project_id = ? AND removed = 0", pid)) {
+    const list = used.get(a.hash) ?? [];
+    list.push({ branch: "artifacts", path: a.name });
+    used.set(a.hash, list);
   }
   const rows = app.db.all("SELECT a.* FROM assets a JOIN project_assets pa ON pa.hash = a.hash WHERE pa.project_id = ? ORDER BY a.created DESC", pid);
   return rows.map((a): Row => ({ ...a, present: app.store.has(a.hash), branches: used.get(a.hash) ?? [] }));

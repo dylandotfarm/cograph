@@ -38,6 +38,7 @@ In a project directory (also for agents):
                                    draw one frame to a PNG. A target is shot:<id>, sequence:<id>,
                                    edit, or board:<board>/<frame>
   cograph export lottie|otio|edl <target> [-o file]
+                                   built-in converters; deliver the result with \`cograph artifact\` when a person asks for it
   cograph schema                   print the format reference
 
 In a thread (agents):
@@ -53,6 +54,10 @@ In a thread (agents):
                                    a file (image, video, sound, any file), render:<id>, board:<id>,
                                    preview:<target> (a live preview of the worktree), or --text "<words>"
   cograph space                    what the space of this thread holds
+  cograph artifact <file> [--of render:<id>|board:<id>|<target>] [--request "<what the person asked for>"] [--note "<text>"]
+                                   deliver a file in any format that a person asks for: a PSD, an SVG, a zip of an
+                                   After Effects collect, p5.js code, a script. --of names the item that it delivers
+  cograph artifacts                the artifacts of this thread
   cograph drawover <id>            the JSON of a drawover from a person: each shape, its place and its text
   cograph crop <id> [--shape N | --rect x,y,w,h] [--pad P] [-o file.png]
                                    a full-size crop of a drawover's source: the region of shape N,
@@ -453,6 +458,30 @@ async function cmdSpace(): Promise<number> {
   return 0;
 }
 
+async function cmdArtifact(a: Args): Promise<number> {
+  const file = a._[1];
+  if (!file) die('usage: cograph artifact <file> [--of <item>] [--request "<what the person asked for>"] [--note "<text>"]');
+  if (!existsSync(file)) die(`no file "${file}"`);
+  if (statSync(file).isDirectory()) die(`"${file}" is a directory. Put it in one file first, for example: zip -r ${basename(file)}.zip ${file}`);
+  const q = new URLSearchParams({ name: basename(file) });
+  const of = str(a.flags.of), request = str(a.flags.request);
+  // `--note` collects a list for `cograph change`; here it is one text.
+  const note = Array.isArray(a.flags.note) ? a.flags.note.join(" ") : str(a.flags.note);
+  if (of) q.set("of", of);
+  if (request) q.set("request", request);
+  if (note) q.set("note", note);
+  const r = await api("POST", `/api/threads/${threadId()}/artifacts?${q}`, undefined, { data: readFileSync(file), type: "application/octet-stream" });
+  console.log(`delivered the artifact ${r.name}${r.ofLabel ? ` for ${r.ofLabel}` : ""} (${r.id.slice(0, 8)}). It is in the artifacts tab.`);
+  return 0;
+}
+
+async function cmdArtifacts(): Promise<number> {
+  const rows = await api("GET", `/api/projects/${projectId()}/artifacts?thread=${threadId()}`);
+  if (rows.length === 0) console.log("this thread has no artifacts");
+  for (const r of rows) console.log(`${r.id.slice(0, 8)} ${r.name}${r.ofLabel ? ` for ${r.ofLabel}` : ""}${r.request ? ` (asked: ${r.request})` : ""} by ${r.author}`);
+  return 0;
+}
+
 async function cmdDrawover(a: Args): Promise<number> {
   const id = a._[1];
   if (!id) die("usage: cograph drawover <id>");
@@ -673,6 +702,8 @@ export async function main(argv: string[]): Promise<number> {
     case "drawover": return cmdDrawover(a);
     case "crop": return cmdCrop(a);
     case "space": return cmdSpace();
+    case "artifact": return cmdArtifact(a);
+    case "artifacts": return cmdArtifacts();
     case "note": return cmdNote(a);
     case "changes": return cmdChanges(a);
     case "sync": return cmdSync();

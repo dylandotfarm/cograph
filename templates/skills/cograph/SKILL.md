@@ -1,6 +1,6 @@
 ---
 name: cograph
-description: The cograph work loop for an agent in a cograph thread — check, look, commit with a change record, render for review, and answer review notes. Use at the start of every cograph task and whenever review notes arrive.
+description: The cograph work loop for an agent in a cograph thread — check, look, commit with a change record, render for review, answer review notes, and deliver artifacts in the format that a person asks for. Use at the start of every cograph task and whenever review notes arrive.
 ---
 
 # The cograph loop
@@ -78,7 +78,30 @@ A full render renders the last commit, so commit first. The command waits for th
 
 Then **stop your turn** and say what you did and what you rendered. The automated reviewer looks next, then a person. Do not render the same commit again while you wait.
 
-## 7. Read drawovers
+## 7. Deliver artifacts
+
+An **artifact** is the file that a person takes away. The person says what they want, and the format is theirs to choose: a layered PSD, an SVG, a zip of an After Effects collect, p5.js code, a PDF, the script as a text file. The artifact does not have to be the item that the person approved. A person can approve a PNG and ask for the artifact as a PSD.
+
+When a person asks for an artifact:
+
+1. Make the file in the format that they ask for, with any tool that you have: a script, a headless DCC tool, `cograph export`, `zip`. Look at it before you deliver it.
+2. Deliver it:
+
+```
+cograph artifact out/title.psd --of render:3f2a91c0 --request "a layered PSD of the approved frame"
+cograph artifact sketch.js --of shot:intro --request "the shot as p5.js code"
+cograph artifact script.txt --request "the script as a text file"
+cograph artifacts                                   the artifacts of this thread
+```
+
+- `--of` names what the artifact delivers: `render:<id>`, `board:<id>`, `thread:<id>`, or a target. Leave it out when the artifact delivers nothing that was approved.
+- `--request` says in a few words what the person asked for.
+- An artifact is one file. Put a directory into one file first, for example `zip -r collect.zip collect/`.
+- If you cannot make the format that the person asks for, say so and say what you can make. Do not deliver a file in another format with the name of the format that they asked for.
+
+The artifact goes into the artifacts tab of the project, next to the item that it delivers.
+
+## 8. Read drawovers
 
 A person draws on a frame, an image, a contact sheet or a board frame, and puts the drawing in the chat. You get an image of it, and a JSON block for each drawover:
 
@@ -96,7 +119,7 @@ cograph crop 3f2a91c0                     the whole full-size frame
 
 Each command prints the path of a PNG. Read it.
 
-## 8. Answer the feedback
+## 9. Answer the feedback
 
 Feedback comes back as a message. Each note has an ID, the item it is on (a frame or a frame range of a video, an image, a board frame), a text, and often an image of a drawing (the path is in the message, under `.cograph/notes/`). Files that people put in the space are copied to `.cograph/files/`. Read each image and each file.
 

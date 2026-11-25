@@ -13,7 +13,7 @@ import { renderSidebar, openProject } from "./sidebar.js";
 import { renderThread, resetThreadView } from "./thread.js";
 import { mountSpace } from "./space.js";
 import { mountPreview } from "./preview.js";
-import { mountChanges, mountAssets, mountMerge, mountExport } from "./panels.js";
+import { mountChanges, mountAssets, mountMerge, mountArtifacts } from "./panels.js";
 import { mountFleet } from "./fleet.js";
 
 export const PROJECT_PANES: { id: Pane; label: string }[] = [
@@ -21,7 +21,7 @@ export const PROJECT_PANES: { id: Pane; label: string }[] = [
   { id: "changes", label: "changes" },
   { id: "merge", label: "merge queue" },
   { id: "assets", label: "assets" },
-  { id: "export", label: "export" },
+  { id: "artifacts", label: "artifacts" },
   { id: "fleet", label: "fleet" },
 ];
 
@@ -115,7 +115,7 @@ function renderPane() {
     return;
   }
   if (state.pane === "space" && !state.threadId) state.pane = "main";
-  const m = { space: mountSpace, main: (el: HTMLElement) => mountPreview(el), changes: mountChanges, assets: mountAssets, merge: mountMerge, fleet: mountFleet, export: mountExport }[state.pane];
+  const m = { space: mountSpace, main: (el: HTMLElement) => mountPreview(el), changes: mountChanges, assets: mountAssets, merge: mountMerge, fleet: mountFleet, artifacts: mountArtifacts }[state.pane];
   unmountPane = m(paneEl) ?? null;
 }
 

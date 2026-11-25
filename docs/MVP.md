@@ -21,7 +21,8 @@ This document says what the MVP does, and where it differs from [DESIGN.md](DESI
 | Feedback | All feedback goes through the chat. A drawing on a frame, an image, a contact sheet or a board frame becomes a drawover in the composer; the agent gets its image and a JSON of its shapes, and can ask for a full-size crop of one shape (`cograph drawover`, `cograph crop`). Files and cards of the space go with a message too. |
 | Threads | A new thread starts empty; a small model names it from the first message. **Settle** puts the branch of a thread into the merge queue. |
 | Boards | An infinite canvas. The renderer draws each frame from a small scene in its file. Notes and drawings on frames, approval, and one shot thread for each frame of an approved board. |
-| Exporters | Lottie for a shot. OTIO and EDL for a sequence or the edit. Notes as OTIO markers. |
+| Artifacts | A file in any format that a person asks an agent for, delivered with `cograph artifact`: a PSD, an SVG, a zip of an After Effects collect, p5.js code, a script as text. An artifact can deliver an approved item in another format. The artifacts tab lists the artifacts next to the approved items. |
+| Built-in converters | Lottie for a shot. OTIO and EDL for a sequence or the edit. Notes as OTIO markers. An agent can use them to make an artifact. |
 | Remote render workers | `cograph worker --server URL --token T` claims jobs, downloads the source and the assets, renders, and uploads the package. |
 
 ## Where the MVP differs from the design

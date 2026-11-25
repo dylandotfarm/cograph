@@ -40,7 +40,7 @@ The screen has three columns: the projects and threads, the conversation of the 
 4. Draw: `s` pen, `h` highlight, `a` arrow, `r` rectangle, `d` oval, `t` text, `e` eraser (removes one shape), `z` undo. Then press **→ add to chat**: the frame with your drawing goes into the chat composer. Write your words there and send. The agent gets the image, and a JSON of each shape (its place in pixels, its colour, the text of a text shape). It can ask for a full-size crop of one shape with `cograph crop`.
 5. Drop or paste files on the space (references, screenshots, videos, sound). They go into the composer too, so they reach the agent with your next message. The `→` button of a card puts any card into the composer.
 6. When the thread is done, press **settle**. Its branch goes into the merge queue, which merges it into main. A branch that conflicts gets a merge thread.
-7. The project views are on the left: **main** (a live preview of main), changes, the merge queue, the asset store, exports (Lottie, OTIO, EDL) and the fleet.
+7. The project views are on the left: **main** (a live preview of main), changes, the merge queue, the asset store, the artifacts and the fleet. An artifact is a file in any format that a person asks an agent for: a PSD, an SVG, a zip of an After Effects collect, p5.js code, a script as text. It can deliver an approved item in another format. The artifacts tab also holds the built-in converters (Lottie, OTIO, EDL).
 8. Open **fleet** to bring in other machines. It shows a QR code and the commands to join as a web client, a render worker or a terminal client. Set how the server is served there (localhost, lan or tailscale), and set the join token. Or ask the fleet agent in words, for example "serve this on tailscale".
 
 ## Commands

@@ -27,7 +27,7 @@ function preamble(app: App, t: Row): string {
     shot: "This thread builds one shot in shots/. Render it with `cograph render shot:<id>` when it is ready for review.",
     sequence: "This thread assembles approved shots into a sequence in sequences/, with sound. Render it with `cograph render sequence:<id>`.",
     sound: "This thread makes sound cues in sound/ and places them in shots or sequences.",
-    edit: "This thread assembles edit.json and makes exports with `cograph export`.",
+    edit: "This thread assembles edit.json. Deliver the formats that a person asks for as artifacts.",
     merge: "This thread merges an approved branch into main. Read the change logs of both sides with `cograph changes`, and keep the intent of both.",
     general: "",
   };
@@ -43,7 +43,8 @@ function preamble(app: App, t: Row): string {
     "2. Look at your work: `cograph still <target> --frame N` writes a PNG, and `cograph render <target> --draft` makes a quick contact sheet. Read the PNG files to see them.",
     "3. Commit with `cograph change -m \"<why>\"` (add `--note <id>` for each review note that the change answers). Do not use `git commit` directly.",
     "4. Put what a person should review in the space of this thread. A render goes there by itself (`cograph render <target>`; the automated checks and a reviewer agent run on it). Put anything else there with `cograph show`: an image, a video, a sound, any file, `board:<id>`, `preview:<target>`, or `--text \"...\"`. The space is free: show what fits the task, in the form that fits it.",
-    "5. Stop the turn and say what you did. Feedback comes in the chat: text, files and cards from the space, and drawovers (an image of a drawing plus a JSON of its shapes; `cograph crop <id> --shape N` gives a full-size crop of one shape). Answer it, then show the next version.",
+    "5. When a person asks for an artifact, make the file in the format that they ask for (any format: a PSD, an SVG, a zip of an After Effects collect, p5.js code, a text file), with any tool you have. Deliver it with `cograph artifact <file> --of <the approved item> --request \"<what they asked for>\"`. An artifact can deliver an approved item in another format.",
+    "6. Stop the turn and say what you did. Feedback comes in the chat: text, files and cards from the space, and drawovers (an image of a drawing plus a JSON of its shapes; `cograph crop <id> --shape N` gives a full-size crop of one shape). Answer it, then show the next version.",
     "",
     "Messages start with the name of the person who wrote them. Several people can write to this thread.",
     "Never merge a branch and never push. An approval by a person puts the branch into the merge queue.",

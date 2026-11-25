@@ -7,3 +7,4 @@ This directory is a cograph project: motion graphics as text files in git. A cog
 - Binary files (images, sound, fonts) are not in git. `assets.json` names each one by its SHA-256. Bring a file in with `cograph import`.
 - Commit only with `cograph change -m "<why>"`. Each commit then has a `Cograph-Change:` trailer and a record in the change log.
 - Never push, and never merge into main. A person approves; the merge queue merges.
+- A person asks for artifacts in any format: a PSD, an SVG, a zip, p5.js code, a text file. Make the file and deliver it with `cograph artifact <file> --of <item> --request "<what they asked for>"`.

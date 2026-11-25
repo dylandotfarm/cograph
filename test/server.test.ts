@@ -304,6 +304,45 @@ test("exports download from the API", async () => {
   assert.equal((await otio.json()).OTIO_SCHEMA, "Timeline.1");
 });
 
+test("an artifact is a file in any format; it can deliver an approved item, and it keeps its file in the store", async () => {
+  const [p] = await call("GET", "/api/projects");
+  const t = await call("POST", `/api/projects/${p.id}/threads`, { title: "script as text", kind: "script" });
+  const other = await call("POST", `/api/projects/${p.id}/threads`, { title: "other", kind: "script" });
+  await call("POST", `/api/threads/${t.id}/approve`, { body: "the script is good" });
+  const approved = await call("GET", `/api/projects/${p.id}/approved?thread=${t.id}`);
+  assert.equal(approved[0].of, `thread:${t.id}`);
+  assert.equal(approved[0].label, `the thread "script as text"`);
+
+  // The person approved the thread; the artifact is the script as a plain text file.
+  writeFileSync(join(t.worktree, "script.txt"), "INT. STUDIO - NIGHT\n");
+  const out = await agentCli(t, ["artifact", "script.txt", "--of", `thread:${t.id}`, "--request", "the script as a text file", "--note", "draft two"]);
+  assert.match(out, /delivered the artifact script\.txt for the thread "script as text"/);
+  const [a] = await call("GET", `/api/projects/${p.id}/artifacts?thread=${t.id}`);
+  assert.equal(a.name, "script.txt");
+  assert.equal(a.request, "the script as a text file");
+  assert.equal(a.note, "draft two");
+  assert.equal(a.author_kind, "agent");
+  const file = await fetch(`${base}/api/artifacts/${a.id}/file`, { headers: { authorization: `Bearer ${owner}` } });
+  assert.match(file.headers.get("content-disposition") ?? "", /filename="script\.txt"/);
+  assert.equal(await file.text(), "INT. STUDIO - NIGHT\n");
+  assert.match(await agentCli(t, ["artifacts"]), /script\.txt for the thread "script as text" \(asked: the script as a text file\)/);
+
+  // The asset store counts the file as used, so cleanup keeps it.
+  const assets = await call("GET", `/api/projects/${p.id}/assets`);
+  assert.deepEqual(assets.find((x: any) => x.hash === a.hash).branches, [{ branch: "artifacts", path: "script.txt" }]);
+
+  // A render that is not in the project, a directory, and the thread of another agent are refused.
+  await assert.rejects(agentCli(t, ["artifact", "script.txt", "--of", "render:deadbeef"]), /no render "deadbeef"/);
+  await assert.rejects(agentCli(t, ["artifact", "shots"]), /is a directory/);
+  const res = await fetch(`${base}/api/threads/${other.id}/artifacts?name=x.txt`, { method: "POST", headers: { authorization: `Bearer ${s.app.thread(t.id).token}` }, body: "x" });
+  assert.equal(res.status, 403);
+
+  // Only a person removes an artifact from the list.
+  await assert.rejects(call("DELETE", `/api/artifacts/${a.id}`, undefined, s.app.thread(t.id).token), (e: any) => e.status === 403);
+  await call("DELETE", `/api/artifacts/${a.id}`);
+  assert.deepEqual(await call("GET", `/api/projects/${p.id}/artifacts?thread=${t.id}`), []);
+});
+
 test("the space: an agent shows files, a person adds a reference and draws on it, and a video becomes playable", async () => {
   const [p] = await call("GET", "/api/projects");
   const t = await call("POST", `/api/projects/${p.id}/threads`, { title: "space", kind: "general" });
