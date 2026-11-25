@@ -143,8 +143,9 @@ export function mountFleet(el: HTMLElement): () => void {
               h("button.small", { onclick: () => { if (confirm("Make a new random join token? The old token stops working for new machines.")) act(() => post("/api/fleet/token", {}), "the fleet has a new join token").then(() => load()); } }, "random")),
             h("p.dim", null, "A new token stops new machines that use the old one. The machines that joined before stay in."))
         ]),
-        box("fleet agent", [chatLog, chatEl], "", state.me?.server.agents ? h("span.dim", null, "changes these settings when you ask") : null),
       ),
+      // The chat with the fleet agent is the last box, at the bottom of the pane.
+      box("fleet agent", [chatLog, chatEl], "fleet-agent", state.me?.server.agents ? h("span.dim", null, "changes these settings when you ask") : null),
     ));
     paintChat();
     paintComposer();
