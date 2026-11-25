@@ -34,10 +34,9 @@ function errorOf(data: unknown, status: number): string {
   return error ?? `HTTP ${status}`;
 }
 
-// The default type argument of api, get and post is any, because some
-// modules of the client read an answer with no type argument. When each
-// call names its type, change the default to unknown.
-export async function api<T = any>(method: string, path: string, body?: unknown, as: string | null = token): Promise<T> {
+// Name the type of the answer at each call. With no type argument, the
+// answer is unknown.
+export async function api<T = unknown>(method: string, path: string, body?: unknown, as: string | null = token): Promise<T> {
   const res = await fetch(path, {
     method,
     headers: { authorization: `Bearer ${as}`, ...(body !== undefined ? { "content-type": "application/json" } : {}) },
@@ -50,8 +49,8 @@ export async function api<T = any>(method: string, path: string, body?: unknown,
   return data as T;
 }
 
-export const get = <T = any>(p: string) => api<T>("GET", p);
-export const post = <T = any>(p: string, b: unknown = {}) => api<T>("POST", p, b);
+export const get = <T = unknown>(p: string) => api<T>("GET", p);
+export const post = <T = unknown>(p: string, b: unknown = {}) => api<T>("POST", p, b);
 
 /** A URL for media, with the token, for an <img> or a download link. */
 export function mediaUrl(path: string): string {
