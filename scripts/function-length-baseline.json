@@ -1,11 +1,6 @@
 {
   "limit": 80,
   "ceilings": {
-    "src/web/board.ts#mountBoard": 387,
-    "src/web/board.ts#mountBoard.draw": 97,
-    "src/web/fleet.ts#mountFleet": 119,
-    "src/web/image.ts#mountImage": 127,
-    "src/web/panels.ts#mountArtifacts": 81,
     "src/web/review.ts#mountReview": 597,
     "src/web/space.ts#mountSpace": 541
   }
