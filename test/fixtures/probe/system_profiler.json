@@ -1,0 +1,46 @@
+{
+  "SPApplicationsDataType" : [
+    {
+      "_name" : "Adobe After Effects 2026",
+      "arch_kind" : "arch_arm_i64",
+      "lastModified" : "2026-10-14T09:12:44Z",
+      "obtained_from" : "identified_developer",
+      "path" : "/Applications/Adobe After Effects 2026/Adobe After Effects 2026.app",
+      "signed_by" : [ "Developer ID Application: Adobe Inc. (JQ525L2MZD)" ],
+      "version" : "26.0.1"
+    },
+    {
+      "_name" : "Adobe After Effects 2025",
+      "obtained_from" : "identified_developer",
+      "path" : "/Applications/Adobe After Effects 2025/Adobe After Effects 2025.app",
+      "version" : "25.6.0"
+    },
+    {
+      "_name" : "Adobe After Effects (Beta)",
+      "path" : "/Applications/Adobe After Effects (Beta)/Adobe After Effects (Beta).app",
+      "version" : "27.1.0"
+    },
+    {
+      "_name" : "Blender",
+      "obtained_from" : "identified_developer",
+      "path" : "/Applications/Blender.app",
+      "version" : "4.5.3"
+    },
+    {
+      "_name" : "DaVinci Resolve Studio",
+      "path" : "/Applications/DaVinci Resolve/DaVinci Resolve Studio.app",
+      "version" : "21.1.0"
+    },
+    {
+      "_name" : "Safari",
+      "obtained_from" : "apple",
+      "path" : "/Applications/Safari.app",
+      "version" : "19.1"
+    },
+    {
+      "_name" : "Cinema 4D",
+      "path" : "/Applications/Maxon Cinema 4D 2026/Cinema 4D.app",
+      "version" : "2026.1.0"
+    }
+  ]
+}

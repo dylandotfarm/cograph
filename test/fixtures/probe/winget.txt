@@ -1,0 +1,7 @@
+   -   \                                                                                                                        
+Name                                   Id                               Version        Available     Source
+-------------------------------------------------------------------------------------------------------------
+Blender                                BlenderFoundation.Blender        4.2.3          4.5.3         winget
+REAPER (x64)                           Cockos.REAPER                    7.22                         winget
+Microsoft Edge                         Microsoft.Edge                   131.0.2903.70                winget
+Adobe Photoshop 2026                   ARP\Machine\X64\PHSP_27_0        27.0.0

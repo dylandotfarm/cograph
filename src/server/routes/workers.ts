@@ -6,9 +6,11 @@ import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { spawn } from "node:child_process";
 import { HttpError } from "../app.js";
-import { now, type ThreadRow, type WorkerRow } from "../db.js";
+import type { ThreadRow, WorkerRow } from "../db.js";
 import { gitOk } from "../git.js";
 import { infoOf, publicRender, renderDir, renderRow } from "../renders.js";
+import { fleetTools, saveMachine } from "../tools.js";
+import type { ToolRow } from "../../api/inventory.js";
 import type { Checks, Ok, RenderInfo, Worker, WorkerJob } from "../../api/types.js";
 import { json, person, type Ctx, type Route } from "./common.js";
 
@@ -17,7 +19,8 @@ async function claim(c: Ctx): Promise<{ job: WorkerJob | null }> {
   person(c.actor);
   const b = await json(c);
   const name = `worker:${String(b.name ?? "remote").slice(0, 40)}`;
-  app.db.run("INSERT INTO workers (id, name, info, last_seen) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET info = excluded.info, last_seen = excluded.last_seen", name, name, JSON.stringify(b.info ?? {}), now());
+  const info: unknown = b.info;
+  saveMachine(app, name, info && typeof info === "object" && !Array.isArray(info) ? info as Record<string, unknown> : {});
   const r = renders.claim(name);
   if (!r) return { job: null };
   const p = app.project(r.project_id);
@@ -85,6 +88,9 @@ export const workerRoutes: Route[] = [
   }],
   ["GET", "/api/workers", (c): Worker[] => {
     person(c.actor);
-    return c.s.app.db.all<WorkerRow>("SELECT * FROM workers ORDER BY last_seen DESC").map((w) => ({ ...w, info: JSON.parse(w.info) }));
+    // The row of the server holds only its inventory, for GET /api/tools. The server is not a worker.
+    return c.s.app.db.all<WorkerRow>("SELECT * FROM workers WHERE id NOT LIKE 'server:%' ORDER BY last_seen DESC").map((w) => ({ ...w, info: JSON.parse(w.info) }));
   }],
+  // An agent reads the apps of the fleet too, so this route is open to each actor.
+  ["GET", "/api/tools", (c): ToolRow[] => fleetTools(c.s.app)],
 ];

@@ -11,7 +11,9 @@ import { join } from "node:path";
 import { execFile } from "node:child_process";
 import { serve } from "../src/server/main.ts";
 import { buildCatalog, frontmatter, writeCatalog } from "../src/node/catalog.ts";
-import { inLibrary, matchWords, readFinderAnswer } from "../src/server/skills.ts";
+import { finderPrompt, inLibrary, matchWords, readFinderAnswer } from "../src/server/skills.ts";
+import { canRunOn } from "../src/server/tools.ts";
+import type { ToolRow } from "../src/api/inventory.ts";
 import { contractProblem } from "./contract.ts";
 
 const FIXTURE = join(import.meta.dirname, "fixtures", "library");
@@ -126,9 +128,11 @@ test("the skill routes list, filter by app, read one skill, and find skills", as
 test("an agent in a thread runs cograph skills find, read and list", async () => {
   const [p] = await call("GET", "/api/projects");
   const t = await call("POST", `/api/projects/${p.id}/threads`, { title: "conform the edit", kind: "edit" });
+  // The server probes its own machine at the start. With its inventory the fleet is known, and the file route needs no app.
+  for (let i = 0; i < 100 && (await call("GET", "/api/tools")).length === 0; i++) await new Promise((r) => setTimeout(r, 100));
   const found = await agentCli(t, ["skills", "find", "fix the markers in the Premiere XML"]);
   assert.match(found, /^premiere-interchange\n/);
-  assert.match(found, /route file, runs on the server; the fleet is not known yet/);
+  assert.match(found, /route file, runs on the server; the fleet can run it now/);
   assert.doesNotMatch(found, /blender|aftereffects/);
   const read = await agentCli(t, ["skills", "read", "premiere-interchange"]);
   assert.match(read, /Run `scripts\/markers.py` on the XML/);
@@ -144,4 +148,25 @@ test("a project gets the loop skills and not the library", async () => {
   const t = await call("POST", `/api/projects/${p.id}/threads`, { title: "look", kind: "general" });
   const skills = (await import("node:fs")).readdirSync(join(t.worktree, ".claude", "skills")).sort();
   assert.deepEqual(skills, ["boards", "cograph", "cograph-format", "frame-check", "nle-interchange", "sound-design"]);
+});
+
+test("the inventory of the fleet says whether it can run a skill, and the finder reads it", () => {
+  const { skills } = buildCatalog(FIXTURE);
+  const ae = skills.find((x) => x.name === "aftereffects-jsx")!;
+  const blender = skills.find((x) => x.name === "blender-headless")!;
+  const premiere = skills.find((x) => x.name === "premiere-interchange")!;
+  const row = (app: string, routes: ToolRow["routes"], instances: ToolRow["instances"] = null): ToolRow =>
+    ({ app, name: app, machine: "mac1", platform: "darwin", version: "1", edition: null, routes, plugins: [], instances, last_seen: "" });
+  assert.equal(canRunOn(ae, null), null, "no inventory: nobody knows");
+  assert.equal(canRunOn(premiere, []), true, "the file route needs no app");
+  assert.equal(canRunOn(ae, [row("com.adobe.AfterEffects", ["instance"], { max: 1, free: 0 })]), false, "no free instance");
+  assert.equal(canRunOn(ae, [row("com.adobe.AfterEffects", ["instance"], { max: 2, free: 1 })]), true);
+  assert.equal(canRunOn(ae, [row("com.adobe.AfterEffects", ["headless"])]), true, "aerender is the second route of the skill");
+  // The skill names Blender by its flatpak ID; the table gives the macOS bundle ID.
+  assert.equal(canRunOn(blender, [row("org.blenderfoundation.blender", ["headless"])]), true);
+  assert.equal(canRunOn(blender, [row("org.blenderfoundation.blender", ["instance"])]), false);
+  assert.equal(matchWords(skills, "render the blender scene", [])[0].canRun, false);
+  const prompt = finderPrompt(skills, "build the comp", [row("com.adobe.AfterEffects", ["headless", "instance"], { max: 2, free: 1 })]);
+  assert.match(prompt, /<fleet>\ncom\.adobe\.AfterEffects 1 on mac1 \(darwin\): routes headless,instance, 1 of 2 instances free\n<\/fleet>/);
+  assert.match(finderPrompt(skills, "x"), /no machine of the fleet has sent an inventory/i);
 });

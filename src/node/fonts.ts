@@ -55,6 +55,8 @@ function readFace(path: string): ReturnType<typeof fontInfo> | null {
 }
 
 let index: Map<string, SystemFace[]> | null = null;
+/** The name of each family as the font gives it, by the name in lower case. */
+const familyNames = new Map<string, string>();
 
 /** Each system font face, by its family in lower case. The server reads the folders once. */
 export function systemFonts(): Map<string, SystemFace[]> {
@@ -72,6 +74,7 @@ export function systemFonts(): Map<string, SystemFace[]> {
       const info = readFace(p);
       for (const family of info?.families ?? []) {
         const key = family.toLowerCase();
+        if (!familyNames.has(key)) familyNames.set(key, family);
         if (!index!.has(key)) index!.set(key, []);
         // The same face in two folders (or through a link) is one face.
         const faces = index!.get(key)!;
@@ -81,4 +84,9 @@ export function systemFonts(): Map<string, SystemFace[]> {
   };
   for (const d of systemFontDirs()) walk(d, 0);
   return index;
+}
+
+/** The family names of the system fonts, sorted. */
+export function systemFontFamilies(): string[] {
+  return [...systemFonts().keys()].map((k) => familyNames.get(k) ?? k).sort((a, b) => a.localeCompare(b));
 }

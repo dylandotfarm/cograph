@@ -15,6 +15,7 @@ import { startHttp, type Services } from "./http.js";
 import { Space } from "./space.js";
 import { haveFfmpeg } from "../node/media.js";
 import { errorMessage } from "../node/errors.js";
+import { startServerProbe } from "./tools.js";
 
 export function defaultHome(): string {
   return process.env.COGRAPH_HOME ?? join(homedir(), ".cograph");
@@ -106,6 +107,7 @@ export async function serve(opts: ServeOptions = {}) {
   if (!process.listenerCount("unhandledRejection")) process.on("unhandledRejection", (e) => console.error("cograph: an unhandled error:", e));
   const app = new App(config);
   const s = services(app, opts.host ?? null);
+  const stopProbe = startServerProbe(app);
   const server = await startHttp(s, await startHosts(s.fleet));
   s.fleet.listener = server;
 
@@ -121,6 +123,7 @@ export async function serve(opts: ServeOptions = {}) {
   if (!opts.quiet) await printStart(s, url, login);
 
   const stop = async () => {
+    stopProbe();
     await s.agents?.stopAll();
     server.close();
     app.db.close();

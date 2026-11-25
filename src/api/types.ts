@@ -712,7 +712,7 @@ export const FoundSkill = z.object({
   why: str,
   routes: z.array(skillRoute),
   runsOn: skillRunsOn,
-  /** Whether the fleet can run the skill now. Null: the server has no fleet inventory yet. */
+  /** Whether the apps of the fleet can run the skill now (see canRunOn in src/server/tools.ts). Null: no machine has sent an inventory yet. */
   canRun: z.nullable(bool),
 });
 export type FoundSkill = z.infer<typeof FoundSkill>;

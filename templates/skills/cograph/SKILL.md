@@ -12,6 +12,7 @@ You work in a cograph thread: a git worktree on its own branch, with a server th
 - `cograph files` lists everything in the project: the notes in `docs/`, the brief and the script, the assets that people supplied (with the family inside each font file), the artifacts, and the source. Run it first, as you would list the files of a new repository.
 - Read `brief.md`, `script.md` and each file in `docs/`. They hold what earlier agents and people decided.
 - `cograph status` shows the thread, its renders and the open notes.
+- `cograph tools` shows the apps of the fleet: the machine, the version, the routes and the free instances of each app. Run it when a request names an app, such as After Effects or Blender, to see if a machine of the fleet has it.
 - Read the `cograph-format` skill before you write a project file.
 
 ## Find the file that a person means

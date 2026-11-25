@@ -74,6 +74,31 @@ test("a worker claims a job, reports progress and fails it; the answers match th
   assert.equal((await waitRender(job.id)).status, "failed");
 });
 
+test("a worker sends its inventory with a claim, the server keeps it, and GET /api/tools lists the apps of the fleet", async () => {
+  const inventory = {
+    host: "mac1", platform: "darwin", probed: new Date().toISOString(), fonts: ["Inter"], licenses: [],
+    apps: [{ id: "com.adobe.AfterEffects", name: "After Effects", version: "26.0.1", edition: null, path: "/Applications/Adobe After Effects 2026/Adobe After Effects 2026.app", source: "system_profiler", routes: ["headless", "instance"], plugins: ["Keylight"] }],
+    capacity: { memory: 64e9, freeMemory: 32e9, cpus: 12, cpuModel: "Apple M3 Max", gpus: ["Apple M3 Max"], instances: { "com.adobe.AfterEffects": 2 } },
+  };
+  await call("POST", "/api/worker/claim", { name: "mac1", info: { cpus: 12, platform: "darwin", tools: ["cograph-render", "ffmpeg"], inventory } });
+  await call("POST", "/api/worker/claim", { name: "mac1", info: { cpus: 12, platform: "darwin", tools: ["cograph-render", "ffmpeg"] } });
+  const w = (await call("GET", "/api/workers")).find((x: any) => x.id === "worker:mac1");
+  assert.deepEqual(w.info.tools, ["cograph-render", "ffmpeg"], "the string list stays for the render jobs");
+  assert.equal(w.info.inventory.apps[0].id, "com.adobe.AfterEffects", "a claim with no inventory keeps the last one");
+  // The server probes its own machine at the start. The server needs ffmpeg, so the probe finds it.
+  let tools: any[] = [];
+  for (let i = 0; i < 100 && !tools.some((t) => t.app === "org.ffmpeg.ffmpeg"); i++) {
+    tools = await call("GET", "/api/tools");
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  const ae = tools.find((t) => t.app === "com.adobe.AfterEffects");
+  assert.deepEqual([ae.machine, ae.platform, ae.version, ae.routes, ae.instances, ae.plugins], ["mac1", "darwin", "26.0.1", ["headless", "instance"], { max: 2, free: 2 }, ["Keylight"]]);
+  const ffmpeg = tools.find((t) => t.app === "org.ffmpeg.ffmpeg");
+  assert.ok(ffmpeg, "the server row lists ffmpeg");
+  assert.equal(ffmpeg.instances, null);
+  assert.ok(!(await call("GET", "/api/workers")).some((x: any) => x.id.startsWith("server:")), "the server is not a worker, so the sidebar does not show it two times");
+});
+
 test("the cograph worker renders a job, and the next job of the target compares with the approved render", async () => {
   const [p] = await call("GET", "/api/projects");
   const log: string[] = [];

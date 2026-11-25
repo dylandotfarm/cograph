@@ -17,6 +17,8 @@ import { findClaude } from "./claude.js";
 import { checkAnswer } from "../api/check.js";
 import { buildCatalog, skillFiles, type CatalogSkill } from "../node/catalog.js";
 import type { FoundSkill, SkillDoc, SkillsFound } from "../api/types.js";
+import type { ToolRow } from "../api/inventory.js";
+import { canRunOn, fleetToolsOrNull } from "./tools.js";
 
 export const MAX_FOUND = 5;
 /** The small model of the titles of threads (title.ts). */
@@ -57,9 +59,9 @@ export function readSkillDoc(app: App, name: string): SkillDoc {
   return { name, dir, text: readFileSync(join(dir, "SKILL.md"), "utf8"), files: skillFiles(dir) };
 }
 
-/** A found skill. There is no fleet inventory yet (the probe is step 3 of the plan), so `canRun` is null. */
-function found(s: CatalogSkill, why: string): FoundSkill {
-  return { name: s.name, why, routes: s.routes, runsOn: s.runsOn, canRun: null };
+/** A found skill, and whether the apps of the fleet can run it now. `tools` is null when no machine has sent an inventory. */
+function found(s: CatalogSkill, why: string, tools: ToolRow[] | null): FoundSkill {
+  return { name: s.name, why, routes: s.routes, runsOn: s.runsOn, canRun: canRunOn(s, tools) };
 }
 
 const STOP = new Set(["the", "and", "for", "with", "this", "that", "from", "into", "make", "write", "use", "can", "you", "please", "file", "files", "some", "want", "need"]);
@@ -69,7 +71,7 @@ function words(text: string): string[] {
 }
 
 /** The skills whose name, description or apps share the most words with the request. */
-export function matchWords(skills: CatalogSkill[], request: string): FoundSkill[] {
+export function matchWords(skills: CatalogSkill[], request: string, tools: ToolRow[] | null = null): FoundSkill[] {
   const want = words(request);
   return skills
     .map((s) => {
@@ -79,7 +81,7 @@ export function matchWords(skills: CatalogSkill[], request: string): FoundSkill[
     .filter((x) => x.hits.length > 0)
     .sort((a, b) => b.hits.length - a.hits.length || a.s.name.localeCompare(b.s.name))
     .slice(0, MAX_FOUND)
-    .map((x) => found(x.s, `the request and the skill share the words: ${x.hits.join(", ")}`));
+    .map((x) => found(x.s, `the request and the skill share the words: ${x.hits.join(", ")}`, tools));
 }
 
 const FinderAnswer = z.object({ skills: z.array(z.object({ name: z.string(), why: z.string() })) });
@@ -97,18 +99,25 @@ const FINDER_SCHEMA = {
 };
 
 /** The skills of the answer of the finder that are in the catalog, at most five. Null for an answer of the wrong form. */
-export function readFinderAnswer(skills: CatalogSkill[], answer: unknown): FoundSkill[] | null {
+export function readFinderAnswer(skills: CatalogSkill[], answer: unknown, tools: ToolRow[] | null = null): FoundSkill[] | null {
   const r = checkAnswer(FinderAnswer, answer);
   if (!r.ok) return null;
   const out: FoundSkill[] = [];
   for (const a of r.data.skills) {
     const s = skills.find((x) => x.name === a.name);
-    if (s && !out.some((o) => o.name === s.name)) out.push(found(s, a.why.split("\n")[0].trim()));
+    if (s && !out.some((o) => o.name === s.name)) out.push(found(s, a.why.split("\n")[0].trim(), tools));
   }
   return out.slice(0, MAX_FOUND);
 }
 
-function finderPrompt(skills: CatalogSkill[], request: string): string {
+/** The apps of the fleet for the finder: one line for each app on each machine, with no plug-ins, so the prompt stays small. */
+export function fleetForFinder(tools: ToolRow[] | null): string {
+  if (!tools) return "No machine of the fleet has sent an inventory yet, so nobody knows which apps the fleet has.";
+  if (!tools.length) return "The fleet has none of the known apps. A skill on the file route still runs on the server.";
+  return tools.map((t) => `${t.app} ${t.version ?? "?"}${t.edition ? ` (${t.edition})` : ""} on ${t.machine} (${t.platform}): routes ${t.routes.join(",") || "none"}${t.instances ? `, ${t.instances.free} of ${t.instances.max} instances free` : ""}`).join("\n");
+}
+
+export function finderPrompt(skills: CatalogSkill[], request: string, tools: ToolRow[] | null = null): string {
   return [
     "You choose skills from a library for the agent of a motion-graphics work thread.",
     "The request of the agent and the catalog of the library are below. Your working directory is the library: each skill is a folder with SKILL.md, skill.json, scripts/ and tests/. Read a SKILL.md when the catalog does not make clear whether a skill fits.",
@@ -117,6 +126,10 @@ function finderPrompt(skills: CatalogSkill[], request: string): string {
     `<request>\n${request.slice(0, 4000)}\n</request>`,
     "",
     `<catalog>\n${JSON.stringify(skills)}\n</catalog>`,
+    "",
+    "The apps of the fleet are below. When two skills fit equally, put first the one that the fleet can run now. Say in the line of a skill when the fleet does not have its app.",
+    "",
+    `<fleet>\n${fleetForFinder(tools)}\n</fleet>`,
   ].join("\n");
 }
 
@@ -139,12 +152,12 @@ function libraryOnly(library: string): CanUseTool {
 }
 
 /** Ask the finder subagent. Null when it fails, takes too long, or answers in the wrong form. */
-async function askFinder(app: App, skills: CatalogSkill[], request: string): Promise<FoundSkill[] | null> {
+async function askFinder(app: App, skills: CatalogSkill[], request: string, tools: ToolRow[] | null): Promise<FoundSkill[] | null> {
   const abortController = new AbortController();
   const timer = setTimeout(() => abortController.abort(), FINDER_MS);
   try {
     const q = query({
-      prompt: finderPrompt(skills, request),
+      prompt: finderPrompt(skills, request, tools),
       options: {
         model: FINDER_MODEL, maxTurns: FINDER_TURNS, cwd: app.config.library, abortController,
         tools: ["Read", "Glob", "Grep"], canUseTool: libraryOnly(app.config.library), settingSources: [],
@@ -154,7 +167,7 @@ async function askFinder(app: App, skills: CatalogSkill[], request: string): Pro
     });
     let out: FoundSkill[] | null = null;
     for await (const m of q) {
-      if (m.type === "result" && m.subtype === "success") out = readFinderAnswer(skills, m.structured_output);
+      if (m.type === "result" && m.subtype === "success") out = readFinderAnswer(skills, m.structured_output, tools);
     }
     return out;
   } catch (e) {
@@ -168,12 +181,13 @@ async function askFinder(app: App, skills: CatalogSkill[], request: string): Pro
 export async function findSkills(app: App, request: string, appId?: string): Promise<SkillsFound> {
   const skills = listSkills(app, appId);
   if (skills.length === 0) return { skills: [], by: "words" };
+  const tools = fleetToolsOrNull(app);
   if (app.config.agents && existsSync(app.config.library)) {
-    const picked = await askFinder(app, skills, request);
+    const picked = await askFinder(app, skills, request, tools);
     if (picked) return { skills: picked, by: "model" };
   }
-  const matched = matchWords(skills, request);
+  const matched = matchWords(skills, request, tools);
   // The skills of the app fit a request that names the app, also with no word in common.
-  if (matched.length === 0 && appId) return { skills: skills.slice(0, MAX_FOUND).map((s) => found(s, `a skill for ${appId}`)), by: "words" };
+  if (matched.length === 0 && appId) return { skills: skills.slice(0, MAX_FOUND).map((s) => found(s, `a skill for ${appId}`, tools)), by: "words" };
   return { skills: matched, by: "words" };
 }

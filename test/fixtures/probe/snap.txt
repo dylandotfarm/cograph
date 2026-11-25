@@ -1,0 +1,4 @@
+Name      Version        Rev    Tracking         Publisher     Notes
+blender   4.2.3          5331   4.2lts/stable    blenderfoundation✓  classic
+core22    20241001       1663   latest/stable    canonical✓    base
+gimp      2.10.38        483    latest/stable    snapcrafters✪ -
