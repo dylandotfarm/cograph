@@ -3,3 +3,5 @@ dist/
 *.log
 .cograph-data/
 library/catalog.json
+library/*/.venv/
+__pycache__/

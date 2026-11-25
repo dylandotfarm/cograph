@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFile } from "node:child_process";
 import { serve } from "../src/server/main.ts";
-import { buildCatalog, frontmatter, writeCatalog } from "../src/node/catalog.ts";
+import { buildCatalog, frontmatter, skillFiles, writeCatalog } from "../src/node/catalog.ts";
 import { finderPrompt, inLibrary, matchWords, readFinderAnswer } from "../src/server/skills.ts";
 import { canRunOn } from "../src/server/tools.ts";
 import type { ToolRow } from "../src/api/inventory.ts";
@@ -83,6 +83,16 @@ test("the catalog build writes catalog.json, and names each skill folder that is
   assert.match(c.problems.join("\n"), /bad-route: skill.json is not correct: at routes.0/);
   const written = JSON.parse(readFileSync(join(dir, "catalog.json"), "utf8"));
   assert.deepEqual(written.skills.map((x: any) => x.name), ["aftereffects-jsx", "blender-headless", "premiere-interchange"]);
+});
+
+test("the files of a skill leave out the packages and the caches that the test runner makes", () => {
+  const dir = mkdtempSync(join(tmpdir(), "cograph-skill-"));
+  cpSync(join(FIXTURE, "premiere-interchange"), dir, { recursive: true });
+  for (const d of [".venv/bin", "node_modules/ag-psd", "scripts/__pycache__"]) mkdirSync(join(dir, d), { recursive: true });
+  writeFileSync(join(dir, ".venv/bin/python"), "");
+  writeFileSync(join(dir, "node_modules/ag-psd/index.js"), "");
+  writeFileSync(join(dir, "scripts/__pycache__/markers.cpython-312.pyc"), "");
+  assert.deepEqual(skillFiles(dir), ["SKILL.md", "scripts/markers.py", "skill.json", "tests/sequence.xml"]);
 });
 
 test("a word match finds the skill that a request names, and finds nothing for an unrelated request", () => {
