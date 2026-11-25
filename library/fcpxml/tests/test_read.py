@@ -83,6 +83,34 @@ class ReadExportTest(unittest.TestCase):
                 load(Path(tmp))
 
 
+MIXED_RATE = """<?xml version="1.0" encoding="UTF-8"?>
+<fcpxml version="1.11">
+  <resources>
+    <format id="r1" frameDuration="1001/30000s" width="1920" height="1080"/>
+    <format id="r2" frameDuration="100/2500s" width="1920" height="1080"/>
+    <asset id="r3" name="pal" start="0s" duration="10s" format="r2" hasVideo="1">
+      <media-rep kind="original-media" src="file:///tmp/pal.mov"/>
+    </asset>
+  </resources>
+  <project name="Mixed">
+    <sequence format="r1" duration="2002/30000s" tcStart="0s" tcFormat="NDF">
+      <spine>
+        <asset-clip ref="r3" name="pal" offset="0s" start="41/25s" duration="2002/30000s"/>
+      </spine>
+    </sequence>
+  </project>
+</fcpxml>"""
+
+
+class MixedRateTest(unittest.TestCase):
+    def test_source_frames_use_the_rate_of_the_asset(self):
+        project = read(ET.fromstring(MIXED_RATE))["projects"][0]
+        clip = project["items"][0]
+        self.assertEqual(project["fps"], "30000/1001")
+        self.assertEqual(clip["source_in_frames"], 41)
+        self.assertEqual(clip["sequence_out"]["frames"], 2)
+
+
 class RoundTripTest(unittest.TestCase):
     def test_write_then_read(self):
         root = build_fcpxml(EDIT)

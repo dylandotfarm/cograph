@@ -9,11 +9,13 @@ from fractions import Fraction
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
-from fcpxml_time import frames_to_timecode, parse_time, to_frames
+from fcpxml_time import frames_to_timecode, parse_time, resource_rate, to_frames
 
 STORY_TAGS = {"asset-clip", "clip", "gap", "title", "transition", "ref-clip", "sync-clip",
               "mc-clip", "audition", "video", "audio", "caption"}
 MARKER_TAGS = {"marker", "chapter-marker"}
+# The items whose start is in the timeline of their asset, at the rate of that asset.
+LOCAL_RATE_TAGS = {"asset-clip", "clip", "video", "audio"}
 
 
 def load(path: str | Path) -> ET.Element:
@@ -43,13 +45,6 @@ def _resources(root: ET.Element) -> dict:
         if el.get("id"):
             found[el.get("id")] = el
     return found
-
-
-def _rate(resources: dict, ref: str | None, fallback: Fraction) -> Fraction:
-    fmt = resources.get(ref) if ref else None
-    if fmt is None or not fmt.get("frameDuration"):
-        return fallback
-    return 1 / parse_time(fmt.get("frameDuration"))
 
 
 def _frames(seconds: Fraction, rate: Fraction) -> int | float:
@@ -108,10 +103,12 @@ class Reader:
         duration = parse_time(el.get("duration"))
         at = base + offset - parent_start
         ref, media = _media_of(el, self.resources)
+        # The source times use the rate of the asset of the clip, as fcpxml_validate.py does.
+        local = resource_rate(self.resources, el.get("ref"), self.rate) if el.tag in LOCAL_RATE_TAGS else self.rate
         entry = {"kind": el.tag, "name": el.get("name"), "lane": lane, "parent": owner, "ref": ref, "media": media,
                  "offset": el.get("offset", "0s"), "start": el.get("start", "0s"), "duration": el.get("duration", "0s"),
                  "sequence_in": self.seq_time(at), "sequence_out": self.seq_time(at + duration),
-                 "source_in_frames": _frames(start, self.rate), "source_out_frames": _frames(start + duration, self.rate),
+                 "source_in_frames": _frames(start, local), "source_out_frames": _frames(start + duration, local),
                  "markers": []}
         if el.tag == "title":
             entry["text"] = "".join(el.find("text").itertext()) if el.find("text") is not None else None
@@ -149,7 +146,7 @@ def read(root: ET.Element) -> dict:
         seq = project.find("sequence")
         if seq is None:
             continue
-        rate = _rate(resources, seq.get("format"), Fraction(25))
+        rate = resource_rate(resources, seq.get("format"), Fraction(25))
         fmt = resources.get(seq.get("format"))
         reader = Reader(resources, rate, parse_time(seq.get("tcStart")), seq.get("tcFormat") == "DF")
         spine = seq.find("spine")

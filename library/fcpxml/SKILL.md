@@ -44,7 +44,7 @@ Premiere Pro does not import FCPXML. For Premiere, use the `premiere-interchange
 - `fps` on a clip must be the same as the sequence rate. The script stops when it is different. Conform the media first.
 - `markers` on an item: `at` counts frames from the start of the item. `markers` at the top: `at` counts frames from the start of the sequence. The script puts each one on the item at that time.
 - `kind`: `marker`, `todo`, `done` (a to-do marker that is complete) or `chapter`.
-- `drop_frame`: writes `tcFormat="DF"`. Only 29.97 and 59.94 can use it. A drop-frame timecode has `;` before the frames.
+- `drop_frame`: writes `tcFormat="DF"`. Only 29.97 and 59.94 can use it. A drop-frame timecode has `;` before the frames. Drop-frame skips the frame labels `;00` and `;01` at the start of each minute, except each tenth minute. The script refuses a timecode with a skipped label, such as `00:01:00;00`.
 - `tc_start`: the timecode of the first frame of the sequence. The default is 0.
 
 The output: `resources` (one `format`, one `asset` with a `media-rep` for each media file, and a Basic Title `effect`), then `library` > `event` > `project` > `sequence` > `spine`. The spine holds `asset-clip`, `gap` and `title` elements, one after the other.
@@ -62,7 +62,7 @@ The output: `resources` (one `format`, one `asset` with a `media-rep` for each m
 ## What the files can hold
 
 - The writer makes one primary storyline of clips, gaps and titles, with markers. It does not write connected clips, transitions, effects, speed changes, audio roles or keywords.
-- The reader reads primary items, connected items (with their `lane`), secondary storylines, transitions, `clip` elements, titles and markers. Its JSON holds the names, the media paths, the source ranges and the sequence times. It does not hold effects, transforms, audio levels, roles, keywords or ratings.
+- The reader reads primary items, connected items (with their `lane`), secondary storylines, transitions, `clip` elements, titles and markers. Its JSON holds the names, the media paths, the source ranges and the sequence times. `source_in_frames` and `source_out_frames` count frames at the rate of the asset of the clip. In a mixed-rate project, this rate can be different from the `fps` of the sequence. It does not hold effects, transforms, audio levels, roles, keywords or ratings.
 - A round trip (read, then write from the JSON) loses each part that the JSON does not hold. To keep them, change the FCPXML with `xml.etree` and keep the other elements. Then run `check_fcpxml.py`.
 - The asset `duration` is the last frame that a clip uses. Final Cut Pro reads the real length when it links the media.
 

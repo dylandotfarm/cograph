@@ -88,6 +88,16 @@ class TimecodeTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             timecode_to_frames("00:00:00;01", Fraction(25))
 
+    def test_drop_frame_refuses_skipped_labels(self):
+        # Drop-frame skips the labels ;00 and ;01 at the start of each minute, except each tenth minute.
+        for bad in ("00:01:00;00", "00:01:00;01", "01:09:00;01"):
+            with self.assertRaises(ValueError):
+                timecode_to_frames(bad, NTSC30)
+        self.assertEqual(timecode_to_frames("00:10:00;00", NTSC30), 17982)
+        self.assertEqual(timecode_to_frames("00:00:00;00", NTSC30), 0)
+        with self.assertRaises(ValueError):
+            timecode_to_frames("00:01:00;03", Fraction(60000, 1001))
+
 
 if __name__ == "__main__":
     unittest.main()

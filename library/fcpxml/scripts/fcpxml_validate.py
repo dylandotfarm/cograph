@@ -12,7 +12,7 @@ These checks find the errors that make Final Cut Pro refuse an import:
 import xml.etree.ElementTree as ET
 from fractions import Fraction
 
-from fcpxml_time import on_grid, parse_time
+from fcpxml_time import on_grid, parse_time, resource_rate
 
 KNOWN_VERSIONS = ("1.9", "1.10", "1.11", "1.12", "1.13", "1.14", "1.15")
 SPINE_TAGS = {"asset-clip", "clip", "gap", "title", "transition", "ref-clip", "sync-clip",
@@ -41,12 +41,7 @@ class Checker:
         self.errors.append(text)
 
     def rate_of(self, ref: str | None, fallback: Fraction) -> Fraction:
-        res = self.resources.get(ref) if ref else None
-        if res is not None and res.tag == "asset":
-            res = self.resources.get(res.get("format"))
-        if res is None or res.tag != "format" or not res.get("frameDuration"):
-            return fallback
-        return 1 / parse_time(res.get("frameDuration"))
+        return resource_rate(self.resources, ref, fallback)
 
     def time(self, el: ET.Element, name: str, rate: Fraction, where: str) -> Fraction:
         """Return a time attribute, and add an error when it is off the frame grid."""

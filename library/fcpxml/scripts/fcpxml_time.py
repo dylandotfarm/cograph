@@ -110,9 +110,25 @@ def timecode_to_frames(tc: str, rate: Fraction) -> int:
         if not is_drop_rate(rate):
             raise ValueError(f"drop-frame timecode {tc!r} needs 29.97 or 59.94 fps")
         dropped = 2 * base // 30
+        if secs == 0 and frames < dropped and minutes % 10 != 0:
+            raise ValueError(f"the drop-frame timecode {tc!r} does not exist; drop-frame skips it")
         all_minutes = hours * 60 + minutes
         total -= dropped * (all_minutes - all_minutes // 10)
     return total
+
+
+def resource_rate(resources: dict, ref: str | None, fallback: Fraction) -> Fraction:
+    """Return the frame rate of a format, or of the format of an asset.
+
+    resources maps each resource id to its element. The function returns fallback
+    when the ref is not a format or an asset, or when the format has no frameDuration.
+    """
+    res = resources.get(ref) if ref else None
+    if res is not None and res.tag == "asset":
+        res = resources.get(res.get("format"))
+    if res is None or res.tag != "format" or not res.get("frameDuration"):
+        return fallback
+    return 1 / parse_time(res.get("frameDuration"))
 
 
 def frames_to_timecode(frames: int, rate: Fraction, drop: bool = False) -> str:
