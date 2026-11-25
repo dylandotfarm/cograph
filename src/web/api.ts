@@ -1,9 +1,12 @@
 /**
- * The HTTP API of the server, from the browser. src/api/types.ts has the
- * JSON of each answer: give its type as the type argument, for example
- * get<Thread[]>(`/api/projects/${id}/threads`).
+ * The HTTP API of the server, from the browser. src/api/types.ts has a
+ * schema for the JSON of each answer. Give the schema at each call, for
+ * example get(`/api/projects/${id}/threads`, z.array(Thread)). The answer
+ * has the type of the schema, and an answer that does not match it is an
+ * ApiError.
  */
-import type { ApiErrorBody } from "../api/types.js";
+import * as z from "zod/mini";
+import { checkAnswer } from "../api/check.js";
 
 let token: string | null = null;
 
@@ -30,13 +33,18 @@ export class ApiError extends Error {
 
 /** The text of the error of an answer, or a text from its status. */
 function errorOf(data: unknown, status: number): string {
-  const error = typeof data === "object" && data !== null ? (data as Partial<ApiErrorBody>).error : undefined;
-  return error ?? `HTTP ${status}`;
+  const error = typeof data === "object" && data !== null && "error" in data ? data.error : undefined;
+  return typeof error === "string" ? error : `HTTP ${status}`;
 }
 
-// Name the type of the answer at each call. With no type argument, the
-// answer is unknown.
-export async function api<T = unknown>(method: string, path: string, body?: unknown, as: string | null = token): Promise<T> {
+/** The data of an answer, as the schema reads it. A different answer is an ApiError. */
+function read<S extends z.ZodMiniType>(schema: S, data: unknown, method: string, path: string, status: number): z.infer<S> {
+  const r = checkAnswer(schema, data);
+  if (!r.ok) throw new ApiError(status, `the answer to ${method} ${path} is not correct: ${r.problem}`);
+  return r.data;
+}
+
+export async function api<S extends z.ZodMiniType>(method: string, path: string, schema: S, body?: unknown, as: string | null = token): Promise<z.infer<S>> {
   const res = await fetch(path, {
     method,
     headers: { authorization: `Bearer ${as}`, ...(body !== undefined ? { "content-type": "application/json" } : {}) },
@@ -46,23 +54,23 @@ export async function api<T = unknown>(method: string, path: string, body?: unkn
   let data: unknown;
   try { data = JSON.parse(text); } catch { data = text; }
   if (!res.ok) throw new ApiError(res.status, errorOf(data, res.status));
-  return data as T;
+  return read(schema, data, method, path, res.status);
 }
 
-export const get = <T = unknown>(p: string) => api<T>("GET", p);
-export const post = <T = unknown>(p: string, b: unknown = {}) => api<T>("POST", p, b);
+export const get = <S extends z.ZodMiniType>(p: string, schema: S) => api("GET", p, schema);
+export const post = <S extends z.ZodMiniType>(p: string, schema: S, b: unknown = {}) => api("POST", p, schema, b);
 
 /** A URL for media, with the token, for an <img> or a download link. */
 export function mediaUrl(path: string): string {
   return path + (path.includes("?") ? "&" : "?") + `token=${encodeURIComponent(token ?? "")}`;
 }
 
-/** Send a file as the body of a POST. The answer is of type T, for example Uploaded or SpaceItem. */
-export async function upload<T = unknown>(path: string, file: File): Promise<T> {
+/** Send a file as the body of a POST. The schema reads the answer, for example Uploaded or SpaceItem. */
+export async function upload<S extends z.ZodMiniType>(path: string, file: File, schema: S): Promise<z.infer<S>> {
   const res = await fetch(path, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/octet-stream" }, body: file });
   const data: unknown = await res.json();
   if (!res.ok) throw new ApiError(res.status, errorOf(data, res.status));
-  return data as T;
+  return read(schema, data, "POST", path, res.status);
 }
 
 export function fileToBase64(file: File): Promise<string> {

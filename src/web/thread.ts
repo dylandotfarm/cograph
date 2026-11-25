@@ -2,11 +2,12 @@
  * The conversation of a thread: the messages of people and the agent, tool
  * calls, renders, reviews and changes, and the composer.
  */
+import * as z from "zod/mini";
 import { h, clear, act, md, toast, namePasted } from "./dom.js";
 import { post, fileToBase64, mediaUrl } from "./api.js";
 import { state, currentThread, emitLocal } from "./state.js";
 import { openRender, selectThread } from "./main.js";
-import type { Chip as SentChip, Item, Merging, Ok, Thread } from "../api/types.js";
+import { type Chip as SentChip, type Item, Merging, Ok, Thread } from "../api/types.js";
 
 /** A drawover or a card of the space that waits in the composer, to go with the next message. */
 export interface Chip {
@@ -95,16 +96,16 @@ function header(t: Thread): HTMLElement {
   return h("div.thread-head", null,
     h("div.title", { title: "click to rename", onclick: () => {
       const title = prompt("Rename the thread:", t.title);
-      if (title?.trim()) act(() => post<Thread>(`/api/threads/${t.id}/rename`, { title }));
+      if (title?.trim()) act(() => post(`/api/threads/${t.id}/rename`, Thread, { title }));
     } }, t.kind !== "general" ? [h("span.kind", null, `[${t.kind}]`), " "] : null, t.title),
     h("div.meta", null,
       h("span", null, t.branch), " · ", h(`span.state-${t.state}`, null, stateLabel(t.state)), " · ",
       h(`span.st-${t.status}`, null, t.status === "running" ? "working…" : t.status),
       t.target ? [" · ", h("span", null, t.target)] : null),
     h("div.btns", null,
-      t.status === "running" ? h("button", { onclick: () => act(() => post<Ok>(`/api/threads/${t.id}/interrupt`), "interrupted") }, "■ stop") : null,
-      !closed ? h("button", { title: "merge main into this branch", onclick: () => act(async () => { const r = await post<{ ok: boolean; output: string }>(`/api/threads/${t.id}/sync`); toast(r.output || "up to date"); }) }, "⇣ sync main") : null,
-      !closed && t.state !== "approved" ? h("button.ok", { title: "you are done with this thread: its branch goes into the merge queue, and the queue merges it into main", onclick: () => { if (confirm(`Settle "${t.title}"? Its branch goes into the merge queue.`)) act(() => post<Merging>(`/api/threads/${t.id}/settle`, {}), "settling: the branch is in the merge queue"); } }, "✓ settle") : null,
+      t.status === "running" ? h("button", { onclick: () => act(() => post(`/api/threads/${t.id}/interrupt`, Ok), "interrupted") }, "■ stop") : null,
+      !closed ? h("button", { title: "merge main into this branch", onclick: () => act(async () => { const r = await post(`/api/threads/${t.id}/sync`, z.object({ ok: z.boolean(), output: z.string() })); toast(r.output || "up to date"); }) }, "⇣ sync main") : null,
+      !closed && t.state !== "approved" ? h("button.ok", { title: "you are done with this thread: its branch goes into the merge queue, and the queue merges it into main", onclick: () => { if (confirm(`Settle "${t.title}"? Its branch goes into the merge queue.`)) act(() => post(`/api/threads/${t.id}/settle`, Merging, {}), "settling: the branch is in the merge queue"); } }, "✓ settle") : null,
     ));
 }
 
@@ -132,7 +133,7 @@ function composer(t: Thread): HTMLElement {
     const list = chips.get(t.id) ?? [];
     if (!text && pending.length === 0 && list.length === 0) return;
     const payload = await Promise.all(pending.map(async (f) => ({ name: f.name, data: await fileToBase64(f) })));
-    const ok = await act(() => post<Ok>(`/api/threads/${t.id}/messages`, {
+    const ok = await act(() => post(`/api/threads/${t.id}/messages`, Ok, {
       text, files: payload,
       drawovers: list.filter((c) => c.kind === "drawover").map((c) => c.id),
       items: list.filter((c) => c.kind === "item").map((c) => c.id),

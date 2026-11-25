@@ -3,7 +3,7 @@
  * as a drawover on that card. A drawing across cards goes as a snapshot of
  * the region, as an image file.
  */
-import type { Note, SpaceCard } from "../../api/types.js";
+import { Note, type SpaceCard } from "../../api/types.js";
 import { drawShapes, type Shape } from "../../format/annotate.js";
 import { mediaUrl, post } from "../api.js";
 import { act, toast } from "../dom.js";
@@ -103,7 +103,7 @@ async function drawoverToChat(sv: SpaceView, threadId: string, target: SpaceCard
   const frame = rr ? (v ? Math.round(v.currentTime * Number(v.dataset.fps ?? 30)) : Math.floor((rr.info?.frames ?? 1) / 2)) : null;
   const body: DrawoverBody = { threadId, itemId: target.id, shapes: local };
   if (frame !== null) { body.frameIn = frame; body.frameOut = frame; }
-  const d = await act(() => post<Note>(`/api/projects/${state.projectId}/drawovers`, body));
+  const d = await act(() => post(`/api/projects/${state.projectId}/drawovers`, Note, body));
   if (!d) return false;
   addToChat(threadId, { kind: "drawover", id: d.id, label: `${target.title}${frame !== null ? ` · frame ${frame}` : ""} · ${local.length} shape${local.length > 1 ? "s" : ""}`, thumb: mediaUrl(`/api/drawovers/${d.id}/image`) });
   return true;

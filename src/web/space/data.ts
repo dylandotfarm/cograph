@@ -2,7 +2,8 @@
  * The data of a space: load its cards, notes and source, and add cards from
  * text and files. A card that a person adds goes to the chat composer.
  */
-import type { Note, ProjectSource, SpaceCard, SpaceItem } from "../../api/types.js";
+import * as z from "zod/mini";
+import { Note, ProjectSource, SpaceCard, SpaceItem } from "../../api/types.js";
 import { get, mediaUrl, post, upload } from "../api.js";
 import { act, namePasted } from "../dom.js";
 import { loadProjectFonts } from "../fonts.js";
@@ -17,9 +18,9 @@ export async function load(sv: SpaceView) {
   const th = currentThread();
   if (!th) return;
   const [its, ns, src] = await Promise.all([
-    get<SpaceCard[]>(`/api/threads/${th.id}/space`),
-    get<Note[]>(`/api/projects/${state.projectId}/notes?thread=${th.id}`),
-    get<ProjectSource>(`/api/projects/${state.projectId}/source?thread=${th.id}`).catch(() => null),
+    get(`/api/threads/${th.id}/space`, z.array(SpaceCard)),
+    get(`/api/projects/${state.projectId}/notes?thread=${th.id}`, z.array(Note)),
+    get(`/api/projects/${state.projectId}/source?thread=${th.id}`, ProjectSource).catch(() => null),
   ]);
   if (sv.disposed) return;
   sv.items = its;
@@ -76,7 +77,7 @@ export async function addText(sv: SpaceView) {
   const text = prompt("Text for the card:");
   if (!text?.trim()) return;
   const c = center(sv);
-  const it = await act(() => post<SpaceItem>(`/api/threads/${th.id}/space`, { kind: "text", title: text.slice(0, 40), meta: { text }, x: c[0], y: c[1], w: 320 }));
+  const it = await act(() => post(`/api/threads/${th.id}/space`, SpaceItem, { kind: "text", title: text.slice(0, 40), meta: { text }, x: c[0], y: c[1], w: 320 }));
   if (it) toChat(it);
 }
 
@@ -88,7 +89,7 @@ export async function uploadFiles(sv: SpaceView, files: File[], at?: [number, nu
     const p = at ?? center(sv);
     const q = new URLSearchParams({ name: f.name, x: String(Math.round(p[0] + i * 30)), y: String(Math.round(p[1] + i * 30)) });
     i++;
-    const it = await act(() => upload<SpaceItem>(`/api/threads/${th.id}/space/file?${q}`, f));
+    const it = await act(() => upload(`/api/threads/${th.id}/space/file?${q}`, f, SpaceItem));
     // What a person adds goes to the agent with the next message.
     if (it) toChat(it);
   }

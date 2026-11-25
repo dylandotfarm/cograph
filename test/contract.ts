@@ -1,0 +1,101 @@
+/**
+ * The schema of the answer of each route that the tests call. The server
+ * tests check each answer against it, so a schema in src/api/types.ts that
+ * does not match what the server sends fails a test.
+ */
+import * as z from "zod/mini";
+import { checkAnswer } from "../src/api/check.ts";
+import * as T from "../src/api/types.ts";
+
+const sent = z.object({ sent: z.number() });
+
+const ROUTES: [string, string, z.ZodMiniType][] = [
+  ["GET", "/api/me", T.Me],
+  ["POST", "/api/me/name", T.Client],
+  ["GET", "/api/users", z.array(T.Client)],
+  ["POST", "/api/join", T.Joined],
+  ["GET", "/api/fleet", T.FleetInfo],
+  ["POST", "/api/fleet/token", T.FleetInfo],
+  ["POST", "/api/fleet/mode", T.FleetInfo],
+  ["GET", "/api/fleet/chat", T.FleetChatLog],
+  ["POST", "/api/fleet/chat", T.Ok],
+  ["GET", "/api/workers", z.array(T.Worker)],
+  ["GET", "/api/projects", z.array(T.ProjectInfo)],
+  ["POST", "/api/projects", T.ProjectInfo],
+  ["GET", "/api/projects/:id", T.ProjectDetail],
+  ["DELETE", "/api/projects/:id", T.Ok],
+  ["POST", "/api/projects/:id/archive", T.Ok],
+  ["GET", "/api/projects/:id/source", T.ProjectSource],
+  ["GET", "/api/projects/:id/main", T.MainView],
+  ["GET", "/api/projects/:id/renders", z.array(T.Render)],
+  ["POST", "/api/projects/:id/renders", T.Render],
+  ["GET", "/api/projects/:id/assets", z.array(T.StoreAsset)],
+  ["POST", "/api/projects/:id/assets", T.Uploaded],
+  ["POST", "/api/projects/:id/cleanup", z.object({ removed: z.array(z.string()) })],
+  ["GET", "/api/projects/:id/notes", z.array(T.Note)],
+  ["POST", "/api/projects/:id/notes", T.Note],
+  ["POST", "/api/projects/:id/drawovers", T.Note],
+  ["GET", "/api/projects/:id/changes", z.array(T.Change)],
+  ["POST", "/api/projects/:id/changes", T.Change],
+  ["GET", "/api/projects/:id/merges", z.array(T.Merge)],
+  ["GET", "/api/projects/:id/artifacts", z.array(T.Artifact)],
+  ["GET", "/api/projects/:id/approved", z.array(T.Approved)],
+  ["GET", "/api/projects/:id/threads", z.array(T.Thread)],
+  ["POST", "/api/projects/:id/threads", T.Thread],
+  ["POST", "/api/projects/:id/boards/:id/approve", T.BoardApproved],
+  ["POST", "/api/projects/:id/boards/:id/send-notes", sent],
+  ["POST", "/api/projects/:id/boards/:id/shots", z.object({ threads: z.array(T.Thread) })],
+  ["GET", "/api/renders/:id", T.Render],
+  ["GET", "/api/renders/:id/wait", T.RenderWait],
+  ["GET", "/api/renders/:id/changes", T.RenderChanges],
+  ["POST", "/api/renders/:id/approve", T.RenderApproved],
+  ["POST", "/api/renders/:id/send-notes", sent],
+  ["POST", "/api/renders/:id/cancel", T.Ok],
+  ["POST", "/api/notes/:id/status", T.Note],
+  ["GET", "/api/drawovers/:id", T.Drawover],
+  ["GET", "/api/fonts", z.array(T.FontFace)],
+  ["GET", "/api/threads/:id", T.ThreadDetail],
+  ["GET", "/api/threads/:id/items", z.array(T.Item)],
+  ["GET", "/api/threads/:id/diff", T.ThreadDiff],
+  ["POST", "/api/threads/:id/messages", T.Ok],
+  ["POST", "/api/threads/:id/archive", T.Ok],
+  ["POST", "/api/threads/:id/settle", T.Merging],
+  ["POST", "/api/threads/:id/approve", T.Merging],
+  ["POST", "/api/threads/:id/rename", T.Thread],
+  ["POST", "/api/threads/:id/feedback", T.FeedbackSent],
+  ["POST", "/api/threads/:id/materialize", T.Materialized],
+  ["POST", "/api/threads/:id/give-asset", z.object({ path: z.string() })],
+  ["GET", "/api/threads/:id/space", z.array(T.SpaceCard)],
+  ["POST", "/api/threads/:id/space", T.SpaceItem],
+  ["POST", "/api/threads/:id/space/file", T.SpaceItem],
+  ["POST", "/api/threads/:id/artifacts", T.Artifact],
+  ["PATCH", "/api/space/:id", T.SpaceItem],
+  ["DELETE", "/api/space/:id", T.Ok],
+  ["DELETE", "/api/artifacts/:id", T.Ok],
+  ["POST", "/api/merges/:id/retry", T.Ok],
+  ["POST", "/api/threads/:id/sync", z.object({ ok: z.boolean(), output: z.string() })],
+  ["POST", "/api/worker/claim", z.object({ job: z.nullable(T.WorkerJob) })],
+  ["POST", "/api/worker/progress/:id", z.object({ cancel: z.boolean() })],
+  ["PUT", "/api/worker/result/:id", T.Ok],
+  ["POST", "/api/worker/fail/:id", T.Ok],
+];
+
+const patterns = ROUTES.map(([method, path, schema]) => ({
+  method,
+  re: new RegExp("^" + path.replace(/:id/g, "[^/]+") + "$"),
+  schema,
+}));
+
+/** The problem of an answer of the API, or null when the answer matches the schema of its route. */
+export function contractProblem(method: string, path: string, data: unknown): string | null {
+  const route = patterns.find((p) => p.method === method && p.re.test(path.split("?")[0] ?? path));
+  if (!route) return `${method} ${path} has no schema in test/contract.ts`;
+  const r = checkAnswer(route.schema, data);
+  return r.ok ? null : `${method} ${path}: ${r.problem}`;
+}
+
+/** The problem of an event of the hub, as the WebSocket sends it, or null. */
+export function eventProblem(e: unknown): string | null {
+  const r = checkAnswer(T.ServerEvent, JSON.parse(JSON.stringify(e)));
+  return r.ok ? null : `the event ${JSON.stringify(e).slice(0, 120)}: ${r.problem}`;
+}

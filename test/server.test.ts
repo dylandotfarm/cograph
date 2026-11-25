@@ -10,12 +10,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFile, execFileSync } from "node:child_process";
 import { serve } from "../src/server/main.ts";
+import { contractProblem, eventProblem } from "./contract.ts";
 
 const home = mkdtempSync(join(tmpdir(), "cograph-test-"));
 const port = 42000 + Math.floor(Math.random() * 2000);
 const s = await serve({ home, port, agents: false, quiet: true, demo: true, renderSlots: 1 });
 const base = `http://127.0.0.1:${port}`;
 const owner = s.login!;
+const eventProblems: string[] = [];
+s.app.hub.subscribe((e) => { const p = eventProblem(e); if (p) eventProblems.push(p); });
 
 after(() => {
   s.server.close();
@@ -30,6 +33,7 @@ async function call(method: string, path: string, body?: unknown, token = owner)
   });
   const data = await res.json().catch(() => null);
   if (!res.ok) throw Object.assign(new Error(data?.error ?? `HTTP ${res.status}`), { status: res.status });
+  assert.equal(contractProblem(method, path, data), null);
   return data;
 }
 
@@ -614,4 +618,8 @@ test("a settled thread keeps its history and comes back with its worktree", asyn
   assert.ok(existsSync(join(t.worktree, "shots/logo/layers/word.json")), "the worktree is back on the branch");
   const after = await call("GET", `/api/threads/${t.id}/items`);
   assert.equal(after.length, before.length + 1);
+});
+
+test("each event of the hub matches the schema that the browser reads it with", () => {
+  assert.deepEqual(eventProblems, []);
 });

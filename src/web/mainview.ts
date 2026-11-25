@@ -11,7 +11,7 @@ import { get, post } from "./api.js";
 import { state, onEvent } from "./state.js";
 import { mountReview } from "./review.js";
 import { errorMessage } from "../node/errors.js";
-import type { MainView, Render } from "../api/types.js";
+import { MainView, Render } from "../api/types.js";
 
 export function mountMain(el: HTMLElement): () => void {
   let disposed = false;
@@ -24,7 +24,7 @@ export function mountMain(el: HTMLElement): () => void {
   clear(el, h("div.review", null, bar, body));
 
   async function load() {
-    const d = await get<MainView>(`/api/projects/${state.projectId}/main`);
+    const d = await get(`/api/projects/${state.projectId}/main`, MainView);
     if (disposed) return;
     data = d;
     if (!target || !d.targets.some((x) => x.target === target)) target = d.targets[0]?.target ?? null;
@@ -37,7 +37,7 @@ export function mountMain(el: HTMLElement): () => void {
     // While a new render of main runs, keep the last approved render on the screen.
     const render = row?.current?.status === "done" ? row.current : row?.approved ?? row?.current ?? null;
     const busy = row?.current && !["done"].includes(row.current.status);
-    const renderMain = () => act(async () => { await post<Render>(`/api/projects/${state.projectId}/renders`, { target }); await load(); }, `rendering ${target} from main`);
+    const renderMain = () => act(async () => { await post(`/api/projects/${state.projectId}/renders`, Render, { target }); await load(); }, `rendering ${target} from main`);
     let status: (HTMLElement | string)[] = [];
     if (!row) status = [h("span.dim", null, "main has no render target")];
     else if (row.current && busy && row.approved) status = [h("span.dim", null, `the approved v${row.approved.version} · rendering main ${data.head.slice(0, 8)}: ${row.current.status} ${Math.round((row.current.progress ?? 0) * 100)}%`)];

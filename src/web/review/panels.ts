@@ -5,7 +5,7 @@ import { state, currentThread } from "../state.js";
 import { addToChat } from "../thread.js";
 import { mountImage } from "../image.js";
 import { timecode } from "../../format/animate.js";
-import type { Note, Render, RenderApproved } from "../../api/types.js";
+import { Note, type Render, RenderApproved } from "../../api/types.js";
 import { open, setCompare } from "./data.js";
 import { stop, seek, toggle } from "./player.js";
 import { clearLoop } from "./input.js";
@@ -133,7 +133,7 @@ async function addDrawover(v: ReviewView, threadId: string) {
   const [fin, fout] = noteRange(v);
   const n = await act(() => {
     const render = v.render!;
-    return post<Note>(`/api/projects/${state.projectId}/drawovers`, { ...(onItem(v, render) ?? { renderId: render.id }), threadId, frameIn: fin, frameOut: fout, shapes: ink.draft });
+    return post(`/api/projects/${state.projectId}/drawovers`, Note, { ...(onItem(v, render) ?? { renderId: render.id }), threadId, frameIn: fin, frameOut: fout, shapes: ink.draft });
   });
   if (!n) return;
   const what = renderName(v.render!);
@@ -165,7 +165,7 @@ function approve(v: ReviewView) {
   const render = v.render!;
   const body = prompt(`Approve v${render.version} of ${render.target}? The branch goes into the merge queue.\nA comment (optional):`, "");
   if (body !== null) act(async () => {
-    await post<RenderApproved>(`/api/renders/${v.render!.id}/approve`, { body: body || undefined });
+    await post(`/api/renders/${v.render!.id}/approve`, RenderApproved, { body: body || undefined });
     toast("approved: the branch is in the merge queue");
     v.render!.review = "approved";
     paintHead(v);

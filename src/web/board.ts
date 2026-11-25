@@ -4,6 +4,7 @@
  * shows what the source says. A person draws on a frame, writes notes,
  * approves the board, and starts shot threads from its frames.
  */
+import * as z from "zod/mini";
 import { h, clear, act, toast } from "./dom.js";
 import { get, post, mediaUrl } from "./api.js";
 import { state, onEvent, currentThread } from "./state.js";
@@ -14,7 +15,7 @@ import { addToChat } from "./thread.js";
 import { drawBoard, frameRect, itemHeight, toBoard, type BoardView } from "./boarddraw.js";
 import { errorMessage } from "../node/errors.js";
 import type { ImageLayer, Layer } from "../format/types.js";
-import type { BoardApproved, Note, ProjectSource, Thread } from "../api/types.js";
+import { BoardApproved, Note, ProjectSource, Thread } from "../api/types.js";
 
 export function mountBoard(el: HTMLElement, opts: { itemId?: string } = {}): () => void {
   const canvas = h("canvas.boardcanvas") as HTMLCanvasElement;
@@ -54,7 +55,7 @@ export function mountBoard(el: HTMLElement, opts: { itemId?: string } = {}): () 
 
 async function load(v: BoardView) {
   const t = currentThread();
-  const src = await get<ProjectSource>(`/api/projects/${state.projectId}/source${t ? `?thread=${t.id}` : ""}`);
+  const src = await get(`/api/projects/${state.projectId}/source${t ? `?thread=${t.id}` : ""}`, ProjectSource);
   if (v.disposed) return;
   const project = src.project;
   v.project = project;
@@ -88,7 +89,7 @@ function loadImages(v: BoardView, t: Thread | null) {
 
 async function loadNotes(v: BoardView) {
   if (!v.board) { v.notes = []; return; }
-  v.notes = await get<Note[]>(`/api/projects/${state.projectId}/notes?board=${encodeURIComponent(v.board.id)}`);
+  v.notes = await get(`/api/projects/${state.projectId}/notes?board=${encodeURIComponent(v.board.id)}`, z.array(Note));
   v.dirty = true;
 }
 
@@ -205,14 +206,14 @@ function paintSide(v: BoardView) {
       const board = v.board;
       if (!board) return;
       if (!confirm(`Approve board "${board.name ?? board.id}"${t ? ` of the thread "${t.title}"` : " on main"}?${t ? " The branch goes into the merge queue." : ""}`)) return;
-      act(() => post<BoardApproved>(`/api/projects/${state.projectId}/boards/${encodeURIComponent(board.id)}/approve`, { thread: t?.id ?? null }), "the board is approved");
+      act(() => post(`/api/projects/${state.projectId}/boards/${encodeURIComponent(board.id)}/approve`, BoardApproved, { thread: t?.id ?? null }), "the board is approved");
     } }, "✓ approve board"),
     h("button.wide", { title: "one shot thread for each frame of the approved board", onclick: () => {
       const board = v.board;
       if (!board) return;
       if (!confirm("Start one shot thread for each frame of this approved board? Each agent starts at once.")) return;
       act(async () => {
-        const r = await post<{ threads: Thread[] }>(`/api/projects/${state.projectId}/boards/${encodeURIComponent(board.id)}/shots`, { thread: t?.id ?? null });
+        const r = await post(`/api/projects/${state.projectId}/boards/${encodeURIComponent(board.id)}/shots`, z.object({ threads: z.array(Thread) }), { thread: t?.id ?? null });
         toast(`started ${r.threads.length} shot threads`);
         if (r.threads[0]) selectThread(r.threads[0].id);
       });
@@ -241,7 +242,7 @@ function paintChat(v: BoardView) {
     t ? h("button.primary", { onclick: async () => {
       // Do nothing for a board that is not open now. The chat bar shows the new board soon.
       if (v.board !== board) return;
-      const d = await act(() => post<Note>(`/api/projects/${state.projectId}/drawovers`, { ...(v.opts.itemId ? { itemId: v.opts.itemId } : {}), board: board.id, boardFrame: fr.id, threadId: t.id, shapes: v.ink.draft }));
+      const d = await act(() => post(`/api/projects/${state.projectId}/drawovers`, Note, { ...(v.opts.itemId ? { itemId: v.opts.itemId } : {}), board: board.id, boardFrame: fr.id, threadId: t.id, shapes: v.ink.draft }));
       if (!d) return;
       addToChat(t.id, { kind: "drawover", id: d.id, label: `board ${board.id} · ${fr.title ?? fr.id}${n ? ` · ${n} shape${n > 1 ? "s" : ""}` : ""}`, thumb: mediaUrl(`/api/drawovers/${d.id}/image`) });
       v.ink.clear();
