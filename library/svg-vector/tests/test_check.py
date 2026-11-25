@@ -42,6 +42,14 @@ class CheckTest(unittest.TestCase):
         self.assertIn("aspect", codes(wrap("", 'width="200" height="100" viewBox="0 0 100 100"')))
         self.assertNotIn("aspect", codes(wrap("", 'width="200mm" height="200mm" viewBox="0 0 100 100"')))
 
+    def test_zero_size_and_bad_viewbox(self):
+        self.assertIn("zero-size", codes(wrap("", 'width="10" height="0" viewBox="0 0 10 10"')))
+        self.assertIn("zero-size", codes(wrap("", 'width="0" height="10"')))
+        self.assertIn("bad-viewbox", codes(wrap("", 'width="10" height="10" viewBox="0 0 a b"')))
+
+    def test_root_paint_is_checked(self):
+        self.assertIn("color-format", codes(wrap('<g id="A"/>', 'width="10" height="10" viewBox="0 0 10 10" fill="red"')))
+
     def test_inherited_font_is_accepted(self):
         self.assertNotIn("no-font", codes(wrap('<g id="T" font-family="Inter"><text>Hi</text></g>')))
         self.assertIn("no-font", codes(wrap('<g id="T"><text>Hi</text></g>')))
@@ -105,6 +113,40 @@ class FixTest(unittest.TestCase):
             self.assertEqual(r.returncode, 0, r.stdout)
             root = ET.parse(out).getroot()
             self.assertEqual((root.get("width"), root.get("height")), ("640", "360"))
+
+    def fix_text(self, text):
+        with tempfile.TemporaryDirectory() as tmp:
+            src, out = os.path.join(tmp, "in.svg"), os.path.join(tmp, "out.svg")
+            with open(src, "w", encoding="utf-8") as f:
+                f.write(text)
+            before = self.run_cli(src)
+            after = self.run_cli(src, "--fix", out)
+            return before, after, (read(out) if os.path.exists(out) else "")
+
+    def test_fix_keeps_an_ns1_prefix(self):
+        before, after, out = self.fix_text(
+            '<svg xmlns="http://www.w3.org/2000/svg" xmlns:ns1="http://example.com/x" width="10" height="10" '
+            'viewBox="0 0 10 10"><g id="A"><rect ns1:a="b" fill="red" width="1" height="1"/></g></svg>')
+        self.assertEqual(after.returncode, 0, after.stderr)
+        self.assertNotIn("Traceback", after.stderr)
+        root = ET.fromstring(out)
+        self.assertEqual(root.find(f".//{SVG_NS}rect").get("{http://example.com/x}a"), "b")
+
+    def test_zero_height_does_not_crash(self):
+        before, after, out = self.fix_text(wrap('<g id="A"/>', 'width="10" height="0"'))
+        for r in (before, after):
+            self.assertEqual(r.returncode, 1, r.stderr)
+            self.assertIn("zero-size", r.stdout)
+        self.assertIsNone(ET.fromstring(out).get("viewBox"))
+
+    def test_check_and_fix_agree_on_root_paint(self):
+        before, after, out = self.fix_text(wrap('<g id="A"/>', 'width="10" height="10" viewBox="0 0 10 10" fill="red"'))
+        self.assertEqual(before.returncode, 1)
+        self.assertIn("color-format", before.stdout)
+        self.assertIn("[<svg>]", before.stdout)
+        self.assertEqual(after.returncode, 0, after.stdout)
+        self.assertIn("<svg> fill red -> #ff0000", after.stderr)
+        self.assertEqual(ET.fromstring(out).get("fill"), "#ff0000")
 
     def test_bad_xml(self):
         with tempfile.TemporaryDirectory() as tmp:

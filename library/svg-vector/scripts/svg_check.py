@@ -71,17 +71,31 @@ def length(value):
     return (float(m.group(1)), m.group(2) or "px") if m else None
 
 
+def viewbox(root):
+    """Return the viewBox as four floats, or None when it is missing or not valid."""
+    parts = (root.get("viewBox") or "").replace(",", " ").split()
+    try:
+        vb = tuple(float(v) for v in parts)
+    except ValueError:
+        return None
+    return vb if len(vb) == 4 else None
+
+
 def check_root(root, raw, out):
     if root.get("viewBox") is None:
         out.append(Finding("no-viewbox", "the root has no viewBox; Figma and Illustrator can scale the art wrongly"))
+    elif viewbox(root) is None:
+        out.append(Finding("bad-viewbox", f"the viewBox {root.get('viewBox')!r} is not four numbers"))
     w, h = length(root.get("width")), length(root.get("height"))
     if root.get("width") is None or root.get("height") is None:
         out.append(Finding("no-size", "the root has no width or height; the importer guesses the size"))
     elif (w and w[1] == "%") or (h and h[1] == "%"):
         out.append(Finding("percent-size", "the width or height is a percent; the importer guesses the size"))
-    vb = (root.get("viewBox") or "").replace(",", " ").split()
-    if w and h and len(vb) == 4 and w[1] != "%" and h[1] != "%":
-        vw, vh = float(vb[2]), float(vb[3])
+    elif (w and w[0] == 0) or (h and h[0] == 0):
+        out.append(Finding("zero-size", "the width or height is 0; the importer shows nothing"))
+    vb = viewbox(root)
+    if w and h and vb and w[1] != "%" and h[1] != "%" and w[0] > 0 and h[0] > 0:
+        vw, vh = vb[2], vb[3]
         if vw > 0 and vh > 0 and abs(w[0] / h[0] - vw / vh) > 0.01 * (vw / vh):
             out.append(Finding("aspect", f"the width/height ({w[0]:g}x{h[0]:g}) and the viewBox ({vw:g}x{vh:g}) have a different aspect"))
     if re.search(r"<\?xml-stylesheet", raw):
@@ -153,6 +167,7 @@ def check_tree(root, raw):
     if local(root.tag) != "svg":
         return [Finding("not-svg", f"the root element is <{local(root.tag)}>, not <svg>")]
     check_root(root, raw, out)
+    check_paint(root, out)
     ids = {}
 
     def walk(parent, has_font):
@@ -185,11 +200,11 @@ def fix_tree(root):
     """Apply the safe fixes in place. Return a list of the changes."""
     done = []
     w, h = length(root.get("width")), length(root.get("height"))
-    if root.get("viewBox") is None and w and h and w[1] not in ("%", "em", "ex"):
+    if root.get("viewBox") is None and w and h and w[1] not in ("%", "em", "ex") and w[0] > 0 and h[0] > 0:
         root.set("viewBox", f"0 0 {w[0]:g} {h[0]:g}")
         done.append(f"added viewBox 0 0 {w[0]:g} {h[0]:g} (one user unit = one {w[1]})")
     vb = (root.get("viewBox") or "").replace(",", " ").split()
-    if len(vb) == 4 and (root.get("width") is None or root.get("height") is None):
+    if viewbox(root) and (root.get("width") is None or root.get("height") is None):
         root.set("width", root.get("width") or vb[2])
         root.set("height", root.get("height") or vb[3])
         done.append(f"set the size to {root.get('width')}x{root.get('height')} from the viewBox")
@@ -223,8 +238,17 @@ def fix_tree(root):
 
 
 def register_namespaces(raw):
+    """Keep the namespace prefixes of the input in the output.
+
+    ElementTree keeps the prefixes ns0, ns1, ... for its own use. The script
+    does not register them, and ElementTree gives those namespaces a new
+    ns<number> prefix. The prefix changes, but the namespace stays the same.
+    """
     for prefix, uri in re.findall(r'xmlns:([A-Za-z_][\w.\-]*)="([^"]+)"', raw):
-        ET.register_namespace(prefix, uri)
+        try:
+            ET.register_namespace(prefix, uri)
+        except ValueError:
+            continue
     ET.register_namespace("", SVG)
 
 

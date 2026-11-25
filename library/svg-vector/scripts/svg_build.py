@@ -76,6 +76,18 @@ def num(value, where):
     return f"{value:.4f}".rstrip("0").rstrip(".") if isinstance(value, float) else str(value)
 
 
+def font_px(value, where):
+    """Return a font size in px as a number. Accept 16, "16" or "16px"."""
+    if isinstance(value, str):
+        m = re.fullmatch(r"\s*([0-9]*\.?[0-9]+)\s*(px)?\s*", value)
+        if not m:
+            raise SpecError(f"{where}: a text with more than one line needs a size in px, got {value!r}")
+        return float(m.group(1))
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise SpecError(f"{where}: expected a number, got {value!r}")
+    return value
+
+
 def make_id(name):
     """Return an XML id for a name, in the form that Illustrator uses."""
     s = re.sub(r"[^A-Za-z0-9_.\-]", "_", name.strip())
@@ -186,8 +198,11 @@ class Builder:
         if len(lines) == 1:
             el.text = str(lines[0])
             return
-        size = item.get("fontSize", 16)
-        step = item.get("lineHeight", 1.2) * size
+        size = font_px(item.get("fontSize", 16), f"{where}.fontSize")
+        height = item.get("lineHeight", 1.2)
+        if isinstance(height, bool) or not isinstance(height, (int, float)):
+            raise SpecError(f"{where}.lineHeight: expected a number, got {height!r}")
+        step = height * size
         for i, line in enumerate(lines):
             span = ET.SubElement(el, q(SVG, "tspan"))
             span.set("x", el.get("x"))

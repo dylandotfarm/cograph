@@ -108,12 +108,23 @@ class SpecErrorTest(unittest.TestCase):
             ({"layers": [{"name": "A", "children": [{"type": "path", "d": "M0 0", "fill": "url(#nope)"}]}]}, "no gradient"),
             ({"layers": [{"name": "A", "id": "x"}, {"name": "B", "id": "x"}]}, "two times"),
             ({"unit": "furlong"}, "spec.unit"),
+            ({"layers": [{"name": "A", "children": [{"type": "text", "x": 0, "y": 0, "fontSize": "2em",
+                                                     "text": ["a", "b"]}]}]}, "needs a size in px"),
+            ({"layers": [{"name": "A", "children": [{"type": "text", "x": 0, "y": 0, "lineHeight": "2",
+                                                     "text": ["a", "b"]}]}]}, "lineHeight"),
         ]
         for extra, message in cases:
             with self.subTest(message=message):
                 with self.assertRaises(SpecError) as ctx:
                     build_svg(self.base(**extra))
                 self.assertIn(message, str(ctx.exception))
+
+    def test_string_font_size_on_lines(self):
+        text = {"type": "text", "x": 0, "y": 0, "fontSize": "20px", "text": ["a", "b"]}
+        root = ET.fromstring(build_svg(self.base(layers=[{"name": "A", "children": [text]}])))
+        el = root.find(f".//{SVG_NS}text")
+        self.assertEqual(el.get("font-size"), "20px")
+        self.assertEqual(el.findall(SVG_NS + "tspan")[1].get("dy"), "24")
 
     def test_units(self):
         root = ET.fromstring(build_svg(self.base(width=210, height=297, unit="mm")))

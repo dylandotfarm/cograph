@@ -12,6 +12,11 @@ prints the command and does not run it. --actions writes the command as one
 `--actions="...;export-do"` string in place of the export flags. The two
 forms do the same export.
 
+The script refuses an output that is the same file as the input. Inkscape
+writes to a temporary file in the folder of the output, and the script moves
+it to the output only when the export succeeds. A failed export does not
+change the old output.
+
 The script needs Inkscape 1.0 or later. Inkscape 0.92 uses different flags
 (`--export-png`, `-z`), and the script stops with an error for it.
 """
@@ -22,6 +27,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
 import xml.etree.ElementTree as ET
 
 TYPES = ("png", "pdf", "svg", "eps", "ps")
@@ -112,8 +118,31 @@ def svg_ids(svg):
     return {el.get("id") for el in ET.parse(svg).getroot().iter() if el.get("id")}
 
 
-def run_export(command, svg, output, object_id=None, inkscape="inkscape"):
-    """Check the input, run Inkscape, and check that the output exists."""
+def same_file(a, b):
+    """Return True when the two paths name the same file."""
+    if os.path.exists(a) and os.path.exists(b):
+        return os.path.samefile(a, b)
+    return os.path.normcase(os.path.realpath(a)) == os.path.normcase(os.path.realpath(b))
+
+
+def check_paths(svg, output):
+    if same_file(svg, output):
+        raise ExportError(f"the output {output!r} is the input file; give a different output")
+
+
+def with_filename(opts, path):
+    return [(name, path if name == "export-filename" else value) for name, value in opts]
+
+
+def run_export(svg, opts, object_id=None, inkscape="inkscape", build=flags_command):
+    """Check the input, run Inkscape, and check the output.
+
+    Inkscape writes to a temporary file in the folder of the output. The
+    script moves the temporary file to the output only when the export
+    succeeds. Thus a failed export does not remove an old output.
+    """
+    output = dict(opts)["export-filename"]
+    check_paths(svg, output)
     if shutil.which(inkscape) is None:
         raise ExportError(f"{inkscape} is not on PATH")
     version = inkscape_version(inkscape)
@@ -121,11 +150,18 @@ def run_export(command, svg, output, object_id=None, inkscape="inkscape"):
         raise ExportError(f"Inkscape {'.'.join(map(str, version))} is older than 1.0; the export flags are different")
     if object_id and object_id not in svg_ids(svg):
         raise ExportError(f"the SVG has no element with id {object_id!r}")
-    if os.path.exists(output):
-        os.remove(output)
-    r = subprocess.run(command, capture_output=True, text=True, timeout=600)
-    if r.returncode != 0 or not os.path.exists(output) or os.path.getsize(output) == 0:
-        raise ExportError(f"Inkscape did not write {output} (exit {r.returncode}): {r.stderr.strip()}")
+    folder = os.path.dirname(os.path.abspath(output))
+    fd, temp = tempfile.mkstemp(prefix=".svg_export-", suffix=os.path.splitext(output)[1], dir=folder)
+    os.close(fd)
+    try:
+        r = subprocess.run(build(svg, with_filename(opts, temp), inkscape),
+                           capture_output=True, text=True, timeout=600)
+        if r.returncode != 0 or os.path.getsize(temp) == 0:
+            raise ExportError(f"Inkscape did not write {output} (exit {r.returncode}): {r.stderr.strip()}")
+        os.replace(temp, output)
+    finally:
+        if os.path.exists(temp):
+            os.remove(temp)
     return r
 
 
@@ -155,11 +191,11 @@ def main(argv=None):
             object_id=args.object_id, id_only=not args.show_all, area=args.area,
             background=args.background, background_opacity=args.background_opacity,
             text_to_path=args.text_to_path, pdf_version=args.pdf_version)
+        check_paths(args.svg, args.output)
         build = actions_command if args.actions else flags_command
-        command = build(args.svg, opts, args.inkscape)
-        print(shlex.join(command))
+        print(shlex.join(build(args.svg, opts, args.inkscape)))
         if not args.dry_run:
-            run_export(command, args.svg, args.output, args.object_id, args.inkscape)
+            run_export(args.svg, opts, args.object_id, args.inkscape, build)
             print(f"wrote {args.output}")
     except (ExportError, OSError, ET.ParseError, subprocess.TimeoutExpired) as e:
         print(f"error: {e}", file=sys.stderr)

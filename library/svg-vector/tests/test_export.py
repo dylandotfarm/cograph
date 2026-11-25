@@ -73,8 +73,69 @@ class CommandTest(unittest.TestCase):
 
     def test_missing_inkscape(self):
         with self.assertRaises(ExportError) as ctx:
-            run_export(["/nowhere/inkscape"], "in.svg", "out.png", inkscape="/nowhere/inkscape")
+            run_export("in.svg", export_options("out.png", "png"), inkscape="/nowhere/inkscape")
         self.assertIn("not on PATH", str(ctx.exception))
+
+
+FAKE_INKSCAPE = '''#!/bin/sh
+# A fake Inkscape 1.2: it prints the version. It fails each export, unless FAKE_OK is set.
+case "$1" in --version) echo "Inkscape 1.2.2 (b0a8486541, 2022-12-01)"; exit 0;; esac
+for arg in "$@"; do
+  case "$arg" in --export-filename=*) out="${arg#--export-filename=}";; esac
+done
+if [ -n "$FAKE_OK" ]; then echo new > "$out"; exit 0; fi
+echo "fake export failure" >&2
+exit 1
+'''
+
+
+class OutputSafetyTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp)
+        self.svg = os.path.join(self.tmp, "art.svg")
+        with open(self.svg, "w", encoding="utf-8") as f:
+            f.write('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>')
+        self.fake = os.path.join(self.tmp, "inkscape")
+        with open(self.fake, "w", encoding="utf-8") as f:
+            f.write(FAKE_INKSCAPE)
+        os.chmod(self.fake, 0o755)
+
+    def run_cli(self, *args, ok=False):
+        env = dict(os.environ, FAKE_OK="1") if ok else None
+        return subprocess.run([sys.executable, os.path.join(SCRIPTS, "svg_export.py"), *args],
+                              capture_output=True, text=True, cwd=self.tmp, env=env)
+
+    def test_good_export_replaces_the_old_output(self):
+        out = os.path.join(self.tmp, "art.png")
+        with open(out, "wb") as f:
+            f.write(b"old")
+        r = self.run_cli("art.svg", "-o", out, "--inkscape", self.fake, ok=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        with open(out, "rb") as f:
+            self.assertEqual(f.read(), b"new\n")
+        self.assertEqual(sorted(os.listdir(self.tmp)), ["art.png", "art.svg", "inkscape"])
+
+    def test_refuses_output_that_is_the_input(self):
+        for out in ("art.svg", "./art.svg", self.svg):
+            with self.subTest(out=out):
+                r = self.run_cli("art.svg", "-o", out, "--inkscape", self.fake)
+                self.assertEqual(r.returncode, 2)
+                self.assertIn("is the input file", r.stderr)
+                self.assertTrue(os.path.exists(self.svg))
+        r = self.run_cli("art.svg", "-o", "art.svg", "--dry-run")
+        self.assertEqual(r.returncode, 2)
+
+    def test_failed_export_keeps_the_old_output(self):
+        out = os.path.join(self.tmp, "art.png")
+        with open(out, "wb") as f:
+            f.write(b"old")
+        r = self.run_cli("art.svg", "-o", out, "--inkscape", self.fake)
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("fake export failure", r.stderr)
+        with open(out, "rb") as f:
+            self.assertEqual(f.read(), b"old")
+        self.assertEqual(sorted(os.listdir(self.tmp)), ["art.png", "art.svg", "inkscape"])
 
 
 @unittest.skipUnless(HAS_INKSCAPE, NO_INKSCAPE)
@@ -91,8 +152,7 @@ class InkscapeTest(unittest.TestCase):
         out = os.path.join(self.tmp, name)
         actions = kw.pop("actions", False)
         opts = export_options(out, export_type(out), **kw)
-        cmd = (actions_command if actions else flags_command)(self.svg, opts)
-        run_export(cmd, self.svg, out, kw.get("object_id"))
+        run_export(self.svg, opts, kw.get("object_id"), build=actions_command if actions else flags_command)
         return out
 
     def png_size(self, path):
