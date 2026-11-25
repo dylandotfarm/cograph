@@ -22,6 +22,7 @@ import { renderRoutes } from "./routes/renders.js";
 import { reviewRoutes } from "./routes/review.js";
 import { changeRoutes } from "./routes/changes.js";
 import { workerRoutes } from "./routes/workers.js";
+import { skillRoutes } from "./routes/skills.js";
 
 export type { Services };
 export { publicThread } from "./app.js";
@@ -148,7 +149,7 @@ function makeListener(port: number, handler: ReturnType<typeof makeHandler>, onU
 
 export async function startHttp(s: Services, hosts: string[]): Promise<Listener> {
   const routes = compile([
-    ...fleetRoutes, ...projectRoutes, ...threadRoutes, ...spaceRoutes, ...renderRoutes, ...reviewRoutes, ...changeRoutes, ...workerRoutes,
+    ...fleetRoutes, ...projectRoutes, ...threadRoutes, ...spaceRoutes, ...renderRoutes, ...reviewRoutes, ...changeRoutes, ...workerRoutes, ...skillRoutes,
   ]);
   const listener = makeListener(s.app.config.port, makeHandler(s, routes), makeUpgrade(s));
   await listener.listen(hosts);

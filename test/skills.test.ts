@@ -1,0 +1,136 @@
+/**
+ * The skill library: the catalog build, the finder, and the `cograph skills`
+ * commands against a small test library. Agents are off, so the finder
+ * matches words; the answer of the model is tested on its own.
+ */
+import { test, after } from "node:test";
+import assert from "node:assert/strict";
+import { cpSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { execFile } from "node:child_process";
+import { serve } from "../src/server/main.ts";
+import { buildCatalog, frontmatter, writeCatalog } from "../src/node/catalog.ts";
+import { matchWords, readFinderAnswer } from "../src/server/skills.ts";
+import { contractProblem } from "./contract.ts";
+
+const FIXTURE = join(import.meta.dirname, "fixtures", "library");
+const home = mkdtempSync(join(tmpdir(), "cograph-skills-"));
+const port = 44000 + Math.floor(Math.random() * 2000);
+const s = await serve({ home, port, agents: false, quiet: true, demo: true, localWorker: false, autoReview: false, library: FIXTURE });
+const base = `http://127.0.0.1:${port}`;
+
+after(() => {
+  s.server.close();
+  s.app.db.close();
+});
+
+async function call(method: string, path: string, body?: unknown): Promise<any> {
+  const res = await fetch(base + path, {
+    method,
+    headers: { authorization: `Bearer ${s.login}`, ...(body !== undefined ? { "content-type": "application/json" } : {}) },
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok) throw Object.assign(new Error(data?.error ?? `HTTP ${res.status}`), { status: res.status });
+  assert.equal(contractProblem(method, path, data), null);
+  return data;
+}
+
+function agentCli(t: any, args: string[]): Promise<string> {
+  const token = s.app.thread(t.id).token;
+  return new Promise((resolve, reject) => {
+    execFile(process.execPath, ["--import", import.meta.resolve("tsx"), join(process.cwd(), "src/cli/index.ts"), ...args], {
+      cwd: t.worktree, encoding: "utf8",
+      env: { ...process.env, COGRAPH_URL: base, COGRAPH_TOKEN: token, COGRAPH_THREAD_ID: t.id, COGRAPH_PROJECT_ID: t.project_id },
+    }, (err, stdout, stderr) => (err ? reject(new Error(`cograph ${args.join(" ")} failed: ${stderr}${stdout}`)) : resolve(stdout)));
+  });
+}
+
+test("the frontmatter of a SKILL.md gives its name and its description, with or without quotes", () => {
+  assert.deepEqual(frontmatter('---\nname: a-skill\ndescription: "Do one thing: well."\n---\n# A'), { name: "a-skill", description: "Do one thing: well." });
+  assert.deepEqual(frontmatter("# no frontmatter"), {});
+});
+
+test("the catalog has the name, the description, the apps and the routes of each skill", () => {
+  const c = buildCatalog(FIXTURE);
+  assert.deepEqual(c.problems, []);
+  assert.deepEqual(c.skills.map((x) => x.name), ["aftereffects-jsx", "blender-headless", "premiere-interchange"]);
+  const p = c.skills.find((x) => x.name === "premiere-interchange")!;
+  assert.deepEqual(p.apps, ["com.adobe.PremierePro"]);
+  assert.deepEqual(p.routes, ["file"]);
+  assert.equal(p.runsOn, "server");
+  assert.match(p.description, /FCP7 XML/);
+});
+
+test("the catalog build writes catalog.json, and names each skill folder that is not correct", () => {
+  const dir = mkdtempSync(join(tmpdir(), "cograph-library-"));
+  cpSync(FIXTURE, dir, { recursive: true });
+  mkdirSync(join(dir, "no-meta"));
+  writeFileSync(join(dir, "no-meta", "SKILL.md"), "---\nname: no-meta\ndescription: x\n---\n");
+  mkdirSync(join(dir, "wrong-name"));
+  writeFileSync(join(dir, "wrong-name", "SKILL.md"), "---\nname: other\ndescription: x\n---\n");
+  writeFileSync(join(dir, "wrong-name", "skill.json"), "{}");
+  mkdirSync(join(dir, "bad-route"));
+  writeFileSync(join(dir, "bad-route", "SKILL.md"), "---\nname: bad-route\ndescription: x\n---\n");
+  writeFileSync(join(dir, "bad-route", "skill.json"), JSON.stringify({ apps: [], routes: ["magic"], runsOn: "server", os: [], source: { kind: "cograph" } }));
+  const c = writeCatalog(dir);
+  assert.equal(c.problems.length, 3);
+  assert.match(c.problems.join("\n"), /no-meta: the folder has no skill.json/);
+  assert.match(c.problems.join("\n"), /wrong-name: the name in the frontmatter/);
+  assert.match(c.problems.join("\n"), /bad-route: skill.json is not correct: at routes.0/);
+  const written = JSON.parse(readFileSync(join(dir, "catalog.json"), "utf8"));
+  assert.deepEqual(written.skills.map((x: any) => x.name), ["aftereffects-jsx", "blender-headless", "premiere-interchange"]);
+});
+
+test("a word match finds the skill that a request names, and finds nothing for an unrelated request", () => {
+  const { skills } = buildCatalog(FIXTURE);
+  assert.equal(matchWords(skills, "add markers to the Premiere XML that the editor sent")[0].name, "premiere-interchange");
+  assert.equal(matchWords(skills, "render the blender scene")[0].name, "blender-headless");
+  assert.deepEqual(matchWords(skills, "a cup of tea"), []);
+});
+
+test("the answer of the finder keeps only the skills of the catalog, once each, at most five", () => {
+  const { skills } = buildCatalog(FIXTURE);
+  const r = readFinderAnswer(skills, { skills: [
+    { name: "premiere-interchange", why: "it reads the XML\nmore" }, { name: "not-a-skill", why: "x" }, { name: "premiere-interchange", why: "again" },
+  ] });
+  assert.deepEqual(r, [{ name: "premiere-interchange", why: "it reads the XML", routes: ["file"], runsOn: "server", canRun: null }]);
+  assert.equal(readFinderAnswer(skills, { wrong: true }), null);
+});
+
+test("the skill routes list, filter by app, read one skill, and find skills", async () => {
+  assert.equal((await call("GET", "/api/skills")).skills.length, 3);
+  assert.deepEqual((await call("GET", "/api/skills?app=aftereffects")).skills.map((x: any) => x.name), ["aftereffects-jsx"]);
+  const doc = await call("GET", "/api/skills/premiere-interchange");
+  assert.deepEqual(doc.files, ["SKILL.md", "scripts/markers.py", "skill.json", "tests/sequence.xml"]);
+  assert.match(doc.text, /^---\nname: premiere-interchange/);
+  await assert.rejects(call("GET", "/api/skills/nope"), (e: any) => e.status === 404);
+  await assert.rejects(call("GET", "/api/skills/..%2F..%2Fpackage.json"), (e: any) => e.status === 404);
+  await assert.rejects(call("POST", "/api/skills/find", { request: " " }), (e: any) => e.status === 400);
+  const found = await call("POST", "/api/skills/find", { request: "make the comp", app: "com.adobe.AfterEffects" });
+  assert.deepEqual(found.skills.map((x: any) => x.name), ["aftereffects-jsx"]);
+});
+
+test("an agent in a thread runs cograph skills find, read and list", async () => {
+  const [p] = await call("GET", "/api/projects");
+  const t = await call("POST", `/api/projects/${p.id}/threads`, { title: "conform the edit", kind: "edit" });
+  const found = await agentCli(t, ["skills", "find", "fix the markers in the Premiere XML"]);
+  assert.match(found, /^premiere-interchange\n/);
+  assert.match(found, /route file, runs on the server; the fleet is not known yet/);
+  assert.doesNotMatch(found, /blender|aftereffects/);
+  const read = await agentCli(t, ["skills", "read", "premiere-interchange"]);
+  assert.match(read, /Run `scripts\/markers.py` on the XML/);
+  assert.match(read, new RegExp(`The files of premiere-interchange, in ${FIXTURE.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/premiere-interchange:\n  SKILL.md\n  scripts/markers.py`));
+  const list = await agentCli(t, ["skills", "list", "--app", "org.blender.Blender"]);
+  assert.match(list, /^blender-headless {2}\[headless; worker\] {2}org\.blender\.Blender\n/);
+  const none = await agentCli(t, ["skills", "find", "a cup of tea"]);
+  assert.match(none, /no skill in the library fits this request/);
+});
+
+test("a project gets the loop skills and not the library", async () => {
+  const [p] = await call("GET", "/api/projects");
+  const t = await call("POST", `/api/projects/${p.id}/threads`, { title: "look", kind: "general" });
+  const skills = (await import("node:fs")).readdirSync(join(t.worktree, ".claude", "skills")).sort();
+  assert.deepEqual(skills, ["boards", "cograph", "cograph-format", "frame-check", "nle-interchange", "sound-design"]);
+});

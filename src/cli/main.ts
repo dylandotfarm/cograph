@@ -26,6 +26,7 @@ import { fileKind } from "../format/filekind.js";
 import type { ExportResult } from "../format/export.js";
 import { errorMessage } from "../node/errors.js";
 import { api, clientConfig, die, download, joinFleet } from "./api.js";
+import { cmdSkills } from "./skills.js";
 import { Artifact, Change, Drawover, FleetInfo, Materialized, Note, Ok, Render, RenderWait, SpaceCard, SpaceItem, Thread, Uploaded, WorkerJob } from "../api/types.js";
 
 const HELP = `cograph — motion-graphics work with many agents and many people
@@ -79,6 +80,12 @@ In a thread (agents):
   cograph note resolve <id>
   cograph changes [--range A..B]   the change log
   cograph sync                     merge main into this thread branch
+
+Skills (agents): the skill library is on the server. When a request names an app, find its skills first.
+  cograph skills find "<request>" [--app <id>]
+                                   at most five skills for the request: why each fits, its route, and where it runs
+  cograph skills read <name>       print SKILL.md of a skill and the list of its files
+  cograph skills list [--app <id>] the catalog of the library
 `;
 
 interface Args {
@@ -745,6 +752,7 @@ export async function main(argv: string[]): Promise<number> {
     case "note": return cmdNote(a);
     case "changes": return cmdChanges(a);
     case "sync": return cmdSync();
+    case "skills": return cmdSkills({ words: a._.slice(1), app: str(a.flags.app) });
     default: die(`unknown command "${cmd}". Run \`cograph help\`.`);
   }
 }

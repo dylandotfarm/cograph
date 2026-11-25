@@ -4,7 +4,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir, hostname } from "node:os";
 import { join, resolve } from "node:path";
-import { App, cleanName, type Config } from "./app.js";
+import { App, PKG_ROOT, cleanName, type Config } from "./app.js";
 import { Fleet } from "./fleet.js";
 import { FleetChat } from "./fleetchat.js";
 import { Agents } from "./agent.js";
@@ -38,6 +38,7 @@ function configOf(opts: ServeOptions): Config {
     renderSlots: opts.renderSlots ?? 2,
     localWorker: opts.localWorker ?? true,
     agents: opts.agents ?? true,
+    library: resolve(opts.library ?? process.env.COGRAPH_LIBRARY ?? join(PKG_ROOT, "library")),
   };
 }
 
