@@ -19,6 +19,7 @@ import { canonicalJson } from "../format/canonical.js";
 import { sceneShot, renderShotFrame } from "../format/render.js";
 import { readManifest, writeManifest, hashFile } from "../server/store.js";
 import { fontInfo } from "../format/fontname.js";
+import { fileKind } from "../format/filekind.js";
 
 const HELP = `cograph — motion-graphics work with many agents and many people
 
@@ -521,11 +522,9 @@ async function cmdFiles(): Promise<number> {
 }
 
 function assetKind(path: string): string {
+  const kind = fileKind(path);
+  if (kind !== "file") return kind;
   const ext = extname(path).toLowerCase();
-  if ([".ttf", ".otf", ".woff", ".woff2"].includes(ext)) return "font";
-  if ([".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg", ".psd", ".tif", ".tiff", ".exr"].includes(ext)) return "image";
-  if ([".mp4", ".mov", ".webm", ".mkv", ".m4v"].includes(ext)) return "video";
-  if ([".wav", ".mp3", ".aif", ".aiff", ".flac", ".ogg", ".m4a"].includes(ext)) return "sound";
   return ext ? `${ext.slice(1)} file` : "file";
 }
 

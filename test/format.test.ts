@@ -7,6 +7,7 @@ import { loadProject } from "../src/node/load.ts";
 import { parseTarget } from "../src/format/types.ts";
 import { buildTarget } from "../src/format/timeline.ts";
 import { fontInfo } from "../src/format/fontname.ts";
+import { fileKind, ASSET_FOLDERS } from "../src/format/filekind.ts";
 
 test("canonical JSON has a fixed key order, short numbers, and one keyframe on each line", () => {
   const a = canonicalJson({ type: "rect", id: "a", transform: { opacity: { keys: [{ v: 0, t: 0, ease: "linear" }, { t: 10, v: 100.123456 }] } }, zeta: 1, alpha: -0 });
@@ -114,4 +115,12 @@ test("a font file names its family, its weight and its style; the file name may 
   // The typographic family comes first; a Mac name is read too.
   assert.deepEqual(fontInfo(tinyFont([[1, 1, "Inter Display"], [3, 16, "Inter"]], 400, true)), { families: ["Inter", "Inter Display"], weight: 400, italic: true });
   assert.deepEqual(fontInfo(Buffer.from("wOF2 not a ttf")).families, []);
+});
+
+test("the kind of a file picks its folder under assets/", () => {
+  assert.equal(fileKind("someFont.TTF"), "font");
+  assert.equal(ASSET_FOLDERS[fileKind("ref.psd")], "images");
+  assert.equal(ASSET_FOLDERS[fileKind("vo.wav")], "sound");
+  assert.equal(ASSET_FOLDERS[fileKind("collect.zip")], "files");
+  assert.equal(fileKind("no-extension"), "file");
 });

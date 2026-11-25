@@ -20,15 +20,11 @@ import { git, authorEnv } from "./git.js";
 import { readManifest, writeManifest, materialize } from "./store.js";
 import { recordChange } from "./changes.js";
 import type { Row } from "./db.js";
+import { fileKind, ASSET_FOLDERS } from "../format/filekind.js";
 
 /** The folder under assets/ for a file name. */
 export function assetFolder(name: string): string {
-  const ext = extname(name).toLowerCase();
-  if ([".ttf", ".otf", ".woff", ".woff2"].includes(ext)) return "fonts";
-  if ([".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg", ".psd", ".tif", ".tiff", ".exr"].includes(ext)) return "images";
-  if ([".mp4", ".mov", ".webm", ".mkv", ".m4v"].includes(ext)) return "video";
-  if ([".wav", ".mp3", ".aif", ".aiff", ".flac", ".ogg", ".m4a"].includes(ext)) return "sound";
-  return "files";
+  return ASSET_FOLDERS[fileKind(name)];
 }
 
 export interface Imported {
@@ -58,20 +54,28 @@ export async function importIntoThread(app: App, t: Row, hash: string, name: str
   writeManifest(t.worktree, m);
   materialize(t.worktree, app.store);
 
-  // Commit only the manifest, so the uncommitted work of the agent stays out of the commit.
+  // Commit only the manifest, so the other uncommitted files of the agent stay out of the commit.
+  // Two limits: an entry that the agent imported and did not commit yet goes into this commit too,
+  // and an agent that writes assets.json at the same moment as the read and the write above can lose
+  // one of the two entries. Both need the agent and a person to act within the same second.
   const id = randomUUID();
   const reason = `${actor.name} added ${name} to the project as ${path}`;
   const before = (await git(t.worktree, ["rev-parse", "HEAD"])).stdout.trim();
-  const blobBefore = (await git(t.worktree, ["rev-parse", "HEAD:assets.json"])).stdout.trim();
+  const blobBefore = await blob(t.worktree);
   const r = await git(t.worktree, ["commit", "-q", "-m", `${reason}\n\nCograph-Change: ${id}`, "--", "assets.json"], authorEnv(actor.name));
   if (r.code !== 0) return { path, committed: false, existed: false };
   const after = (await git(t.worktree, ["rev-parse", "HEAD"])).stdout.trim();
-  const blobAfter = (await git(t.worktree, ["rev-parse", "HEAD:assets.json"])).stdout.trim();
   recordChange(app, t.project_id, t.id, {
     id, kind: "import", reason, script: null, commitBefore: before, commitAfter: after,
-    files: [{ path: "assets.json", before: blobBefore ? `git:${blobBefore}` : null, after: `git:${blobAfter}` }],
+    files: [{ path: "assets.json", before: blobBefore, after: await blob(t.worktree) }],
   }, actor);
   return { path, committed: true, existed: false };
+}
+
+/** The blob of assets.json at HEAD, or null when HEAD has no assets.json. */
+async function blob(root: string): Promise<string | null> {
+  const r = await git(root, ["rev-parse", "--verify", "--quiet", "HEAD:assets.json"]);
+  return r.code === 0 && r.stdout.trim() ? `git:${r.stdout.trim()}` : null;
 }
 
 function occupied(p: string): boolean {

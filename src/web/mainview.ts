@@ -32,11 +32,13 @@ export function mountMain(el: HTMLElement): () => void {
   function paint() {
     if (!data) return;
     const row = data.targets.find((x) => x.target === target) ?? null;
-    const render = row?.current ?? row?.approved ?? null;
+    // While a new render of main runs, keep the last approved render on the screen.
+    const render = row?.current?.status === "done" ? row.current : row?.approved ?? row?.current ?? null;
     const busy = row?.current && !["done"].includes(row.current.status);
     const renderMain = () => act(async () => { await post(`/api/projects/${state.projectId}/renders`, { target }); await load(); }, `rendering ${target} from main`);
     let status: (HTMLElement | string)[] = [];
     if (!row) status = [h("span.dim", null, "main has no render target")];
+    else if (row.current && busy && row.approved) status = [h("span.dim", null, `the approved v${row.approved.version} · rendering main ${data.head.slice(0, 8)}: ${row.current.status} ${Math.round((row.current.progress ?? 0) * 100)}%`)];
     else if (row.current) status = [h("span.dim", null, `v${row.current.version} · the render of main ${data.head.slice(0, 8)}${busy ? ` · ${row.current.status} ${Math.round((row.current.progress ?? 0) * 100)}%` : ""}`)];
     else if (row.approved) status = [h("span.warn", null, `the approved v${row.approved.version}; main changed after it `), h("button.small", { onclick: renderMain }, "render main")];
     else status = [h("span.dim", null, "no render of this target yet "), h("button.small", { onclick: renderMain }, "render main")];
