@@ -13,11 +13,20 @@ import { copyFileSync, mkdirSync } from "node:fs";
 import { basename, extname, join, relative } from "node:path";
 import type { App, Actor } from "./app.js";
 import { HttpError } from "./app.js";
-import { now, type Row } from "./db.js";
+import { now, type Fields, type RenderRow, type SpaceItemRow } from "./db.js";
+import type { MediaClass, SpaceItem, SpaceItemKind, SpaceItemMeta } from "../api/types.js";
 import type { Renders } from "./renders.js";
 
-export const ITEM_KINDS = ["render", "media", "board", "preview", "text"] as const;
-export type ItemKind = (typeof ITEM_KINDS)[number];
+export const ITEM_KINDS: readonly SpaceItemKind[] = ["render", "media", "board", "preview", "text"];
+export type ItemKind = SpaceItemKind;
+
+/** A card of the space, with its file copied into the worktree for a message. */
+export interface CardFile {
+  item: SpaceItem;
+  path: string;
+  rel: string;
+  isImage: boolean;
+}
 
 const MIME: Record<string, string> = {
   ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif", ".svg": "image/svg+xml",
@@ -30,15 +39,19 @@ export function mimeOf(name: string): string {
   return MIME[extname(name).toLowerCase()] ?? "application/octet-stream";
 }
 
-export function mediaClass(mime: string): "image" | "video" | "audio" | "file" {
+export function mediaClass(mime: string): MediaClass {
   if (mime.startsWith("image/")) return "image";
   if (mime.startsWith("video/")) return "video";
   if (mime.startsWith("audio/")) return "audio";
   return "file";
 }
 
-export function publicItem(r: Row): Row {
-  return { ...r, meta: JSON.parse(r.meta ?? "{}"), sent: !!r.sent, removed: !!r.removed };
+export function publicItem(r: SpaceItemRow): SpaceItem {
+  return { ...r, meta: parseMeta(r.meta), sent: !!r.sent, removed: !!r.removed };
+}
+
+function parseMeta(meta: string | null): SpaceItemMeta {
+  return JSON.parse(meta ?? "{}");
 }
 
 export class Space {
@@ -52,12 +65,12 @@ export class Space {
    * target, and remove the cards of drafts that the server added by itself.
    */
   private collapseRenderCards() {
-    const rows = this.app.db.all(
+    const rows = this.app.db.all<Pick<SpaceItemRow, "id" | "thread_id" | "author_kind" | "meta"> & Pick<RenderRow, "target" | "draft" | "created">>(
       "SELECT s.id, s.thread_id, s.author_kind, s.meta, r.target, r.draft, r.created FROM space_items s JOIN renders r ON r.id = s.ref WHERE s.kind = 'render' AND s.removed = 0 ORDER BY r.created DESC");
     const seen = new Set<string>();
     for (const r of rows) {
       // A card that a person or an agent put there on purpose stays.
-      if (JSON.parse(r.meta ?? "{}").shown) continue;
+      if (parseMeta(r.meta).shown) continue;
       const key = `${r.thread_id}|${r.target}`;
       if (r.draft) { this.app.db.update("space_items", r.id, { removed: 1 }); continue; }
       if (seen.has(key)) this.app.db.update("space_items", r.id, { removed: 1 });
@@ -65,12 +78,12 @@ export class Space {
     }
   }
 
-  items(threadId: string): Row[] {
-    return this.app.db.all("SELECT * FROM space_items WHERE thread_id = ? AND removed = 0 ORDER BY created", threadId).map(publicItem);
+  items(threadId: string): SpaceItem[] {
+    return this.app.db.all<SpaceItemRow>("SELECT * FROM space_items WHERE thread_id = ? AND removed = 0 ORDER BY created", threadId).map(publicItem);
   }
 
-  item(id: string): Row {
-    const r = this.app.db.get("SELECT * FROM space_items WHERE id = ?", id);
+  item(id: string): SpaceItemRow {
+    const r = this.app.db.get<SpaceItemRow>("SELECT * FROM space_items WHERE id = ?", id);
     if (!r) throw new HttpError(404, `no item "${id}"`);
     return r;
   }
@@ -81,11 +94,11 @@ export class Space {
 
   /** The next free place on the canvas: a grid of three columns. */
   private nextPlace(threadId: string): { x: number; y: number } {
-    const n = this.app.db.get("SELECT COUNT(*) AS n FROM space_items WHERE thread_id = ? AND removed = 0", threadId)?.n ?? 0;
+    const n = this.app.db.get<{ n: number }>("SELECT COUNT(*) AS n FROM space_items WHERE thread_id = ? AND removed = 0", threadId)?.n ?? 0;
     return { x: (n % 3) * 540, y: Math.floor(n / 3) * 440 };
   }
 
-  add(threadId: string, input: { kind: ItemKind; title?: string; ref?: string | null; meta?: Record<string, unknown>; x?: number; y?: number; w?: number }, actor: Actor): Row {
+  add(threadId: string, input: { kind: ItemKind; title?: string; ref?: string | null; meta?: SpaceItemMeta; x?: number; y?: number; w?: number }, actor: Actor): SpaceItem {
     const t = this.app.thread(threadId);
     if (!ITEM_KINDS.includes(input.kind)) throw new HttpError(400, `the kind of an item is one of ${ITEM_KINDS.join(", ")}`);
     const place = this.nextPlace(threadId);
@@ -108,7 +121,7 @@ export class Space {
   }
 
   /** Put a file of the asset store in the space. A video or a sound file gets a review package. */
-  addFile(threadId: string, hash: string, name: string, actor: Actor, extra: { title?: string; x?: number; y?: number; note?: string; sent?: boolean; path?: string | null } = {}): Row {
+  addFile(threadId: string, hash: string, name: string, actor: Actor, extra: { title?: string; x?: number; y?: number; note?: string; sent?: boolean; path?: string | null } = {}): SpaceItem {
     const t = this.app.thread(threadId);
     if (!this.app.store.has(hash)) throw new HttpError(404, "the file is not in the asset store");
     const mime = mimeOf(name);
@@ -129,10 +142,10 @@ export class Space {
    * space never stacks copies. A draft is for the agent itself and gets no
    * card; the agent shows one with `cograph show render:<id>` if it wants.
    */
-  addRender(render: Row, actor: Actor): Row | null {
+  addRender(render: RenderRow, actor: Actor): SpaceItem | null {
     if (!render.thread_id || String(render.target).startsWith("file:") || render.draft) return null;
     const title = `v${render.version} ${render.target}`;
-    const prev = this.app.db.get(
+    const prev = this.app.db.get<{ id: string }>(
       "SELECT s.id FROM space_items s JOIN renders r ON r.id = s.ref WHERE s.thread_id = ? AND s.kind = 'render' AND s.removed = 0 AND r.target = ? AND s.meta NOT LIKE ? ORDER BY s.created DESC LIMIT 1",
       render.thread_id, render.target, '%"shown":true%');
     if (prev) {
@@ -144,12 +157,13 @@ export class Space {
     return this.add(render.thread_id, { kind: "render", ref: render.id, title }, actor);
   }
 
-  move(id: string, fields: { x?: number; y?: number; w?: number; title?: string }, actor: Actor): Row {
+  /** Move a card, change its size or its title. A client sends the fields, so each one is checked here. */
+  move(id: string, fields: { x?: unknown; y?: unknown; w?: unknown; title?: unknown }, actor: Actor): SpaceItem {
     const it = this.item(id);
-    const f: Row = {};
-    if (Number.isFinite(fields.x)) f.x = fields.x;
-    if (Number.isFinite(fields.y)) f.y = fields.y;
-    if (Number.isFinite(fields.w)) f.w = Math.max(120, Math.min(4000, fields.w!));
+    const f: Fields = {};
+    if (typeof fields.x === "number" && Number.isFinite(fields.x)) f.x = fields.x;
+    if (typeof fields.y === "number" && Number.isFinite(fields.y)) f.y = fields.y;
+    if (typeof fields.w === "number" && Number.isFinite(fields.w)) f.w = Math.max(120, Math.min(4000, fields.w));
     if (typeof fields.title === "string" && fields.title.trim()) f.title = fields.title.trim().slice(0, 200);
     this.app.db.update("space_items", id, f);
     this.emit(it.thread_id, it.project_id, id);
@@ -165,7 +179,7 @@ export class Space {
   }
 
   /** Copy the files of these cards into the worktree, for a message. */
-  copyToWorktree(threadId: string, cards: Row[]): { item: Row; path: string; rel: string; isImage: boolean }[] {
+  copyToWorktree(threadId: string, cards: SpaceItemRow[]): CardFile[] {
     const t = this.app.thread(threadId);
     const dir = join(t.worktree, ".cograph", "files");
     mkdirSync(dir, { recursive: true });
@@ -192,14 +206,14 @@ export class Space {
    * The files that people added and the agent has not had yet. Each one is
    * copied into the worktree. The caller marks them as sent with markSent().
    */
-  takeUnsentFiles(threadId: string): { item: Row; path: string; rel: string; isImage: boolean }[] {
+  takeUnsentFiles(threadId: string): CardFile[] {
     const t = this.app.thread(threadId);
-    const rows = this.app.db.all("SELECT * FROM space_items WHERE thread_id = ? AND removed = 0 AND sent = 0 AND author_kind = 'person' ORDER BY created", threadId);
-    const out: { item: Row; path: string; isImage: boolean }[] = [];
+    const rows = this.app.db.all<SpaceItemRow>("SELECT * FROM space_items WHERE thread_id = ? AND removed = 0 AND sent = 0 AND author_kind = 'person' ORDER BY created", threadId);
+    const out: Omit<CardFile, "rel">[] = [];
     const dir = join(t.worktree, ".cograph", "files");
     mkdirSync(dir, { recursive: true });
     for (const r of rows) {
-      const meta = JSON.parse(r.meta ?? "{}");
+      const meta = parseMeta(r.meta);
       if (r.kind === "media" && r.ref && this.app.store.has(r.ref)) {
         const dest = join(dir, `${r.id.slice(0, 8)}-${String(meta.name ?? "file").replace(/[^A-Za-z0-9._-]/g, "_")}`);
         copyFileSync(this.app.store.pathOf(r.ref), dest);

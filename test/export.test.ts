@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { loadProject } from "../src/node/load.ts";
-import { exportLottie, exportOtio, exportEdl, exportNotesOtio } from "../src/format/export.ts";
+import { exportLottie, exportOtio, exportEdl, exportNotesOtio, prop, trimProp, lottiePath, cueFrames } from "../src/format/export.ts";
 
 test("Lottie export keeps the layers, the keyframes and the timing of a shot", () => {
   const { project } = loadProject("templates/demo");
@@ -51,4 +51,38 @@ test("notes export as OTIO markers with the drawing", () => {
   assert.equal(m.marked_range.start_time.value, 10);
   assert.equal(m.marked_range.duration.value, 11);
   assert.equal(m.metadata.cograph.annotation.shapes[0].type, "box");
+});
+
+test("a Lottie property holds on a hold key and has bezier handles on other keys", () => {
+  assert.deepEqual(prop(undefined, 5, (x) => [x]), { a: 0, k: [5] });
+  assert.deepEqual(prop(7, 5, (x) => [x]), { a: 0, k: [7] });
+  const p = prop({ keys: [{ t: 0, v: 1, ease: "hold" }, { t: 10, v: 2, ease: "linear" }, { t: 20, v: 3 }] }, 0, (x) => [x]);
+  assert.deepEqual(p, {
+    a: 1,
+    k: [{ t: 0, s: [1], h: 1 }, { t: 10, s: [2], o: { x: [0], y: [0] }, i: { x: [1], y: [1] } }, { t: 20, s: [3] }],
+  }, "the last key has no handles");
+});
+
+test("a trim exports each end as its own property, and a hold key there eases", () => {
+  assert.deepEqual(trimProp([10, 80], 0), { a: 0, k: 10 });
+  assert.deepEqual(trimProp([10, 80], 1), { a: 0, k: 80 });
+  const t = trimProp({ keys: [{ t: 0, v: [0, 0], ease: "hold" }, { t: 30, v: [0, 100] }] }, 1);
+  assert.deepEqual(t, { a: 1, k: [{ t: 0, s: [0], o: { x: [0.42], y: [0] }, i: { x: [0.58], y: [1] } }, { t: 30, s: [100] }] });
+});
+
+test("a Lottie path has a tangent out of the point before each cubic curve, and a tangent into its end", () => {
+  assert.deepEqual(lottiePath([[0, 0], [10, -20, 30, -20, 40, 0], [50, 50]]), {
+    i: [[0, 0], [-10, -20], [0, 0]],
+    o: [[10, -20], [0, 0], [0, 0]],
+    v: [[0, 0], [40, 0], [50, 50]],
+  });
+});
+
+test("the length of a sound cue in OTIO comes from its kind", () => {
+  assert.equal(cueFrames({ id: "p", type: "preset", preset: "pop", duration: 1 }, 30), 45, "a preset is its duration and 0.5 s");
+  assert.equal(cueFrames({ id: "p", type: "preset", preset: "pop" }, 30), 45, "the default duration of a preset is 1 s");
+  assert.equal(cueFrames({ id: "s", type: "synth", voices: [{ wave: "sine", notes: [{ t: 0, d: 0.5 }, { t: 1, d: 0.3 }] }] }, 30), 45, "a synth cue ends 0.2 s after its last note");
+  assert.equal(cueFrames({ id: "a", type: "asset", asset: "assets/vo.wav" }, 30), 60, "an asset is 2 s");
+  assert.equal(cueFrames(undefined, 30), 60, "a missing cue is 2 s");
+  assert.equal(cueFrames({ id: "s", type: "synth", voices: [] }, 30), 1, "a cue is at least one frame");
 });

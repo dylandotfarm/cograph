@@ -6,6 +6,7 @@ import { h, clear, act, md, toast, namePasted } from "./dom.js";
 import { post, fileToBase64, mediaUrl } from "./api.js";
 import { state, currentThread, emitLocal } from "./state.js";
 import { openRender, selectThread } from "./main.js";
+import type { Chip as SentChip, Item, Merging, Ok, Thread } from "../api/types.js";
 
 /** A drawover or a card of the space that waits in the composer, to go with the next message. */
 export interface Chip {
@@ -47,7 +48,7 @@ export function resetThreadView() {
   shownThread = null;
 }
 
-export function renderThread(el: HTMLElement, item?: any) {
+export function renderThread(el: HTMLElement, item?: Item) {
   const t = currentThread();
   if (!t) {
     shownThread = null;
@@ -89,25 +90,25 @@ export function stateLabel(s: string): string {
   return s === "approved" ? "settling" : s === "merged" ? "settled" : s;
 }
 
-function header(t: any): HTMLElement {
+function header(t: Thread): HTMLElement {
   const closed = t.state === "merged" || t.state === "archived";
   return h("div.thread-head", null,
     h("div.title", { title: "click to rename", onclick: () => {
       const title = prompt("Rename the thread:", t.title);
-      if (title?.trim()) act(() => post(`/api/threads/${t.id}/rename`, { title }));
+      if (title?.trim()) act(() => post<Thread>(`/api/threads/${t.id}/rename`, { title }));
     } }, t.kind !== "general" ? [h("span.kind", null, `[${t.kind}]`), " "] : null, t.title),
     h("div.meta", null,
       h("span", null, t.branch), " · ", h(`span.state-${t.state}`, null, stateLabel(t.state)), " · ",
       h(`span.st-${t.status}`, null, t.status === "running" ? "working…" : t.status),
       t.target ? [" · ", h("span", null, t.target)] : null),
     h("div.btns", null,
-      t.status === "running" ? h("button", { onclick: () => act(() => post(`/api/threads/${t.id}/interrupt`), "interrupted") }, "■ stop") : null,
-      !closed ? h("button", { title: "merge main into this branch", onclick: () => act(async () => { const r = await post(`/api/threads/${t.id}/sync`); toast(r.output || "up to date"); }) }, "⇣ sync main") : null,
-      !closed && t.state !== "approved" ? h("button.ok", { title: "you are done with this thread: its branch goes into the merge queue, and the queue merges it into main", onclick: () => { if (confirm(`Settle "${t.title}"? Its branch goes into the merge queue.`)) act(() => post(`/api/threads/${t.id}/settle`, {}), "settling: the branch is in the merge queue"); } }, "✓ settle") : null,
+      t.status === "running" ? h("button", { onclick: () => act(() => post<Ok>(`/api/threads/${t.id}/interrupt`), "interrupted") }, "■ stop") : null,
+      !closed ? h("button", { title: "merge main into this branch", onclick: () => act(async () => { const r = await post<{ ok: boolean; output: string }>(`/api/threads/${t.id}/sync`); toast(r.output || "up to date"); }) }, "⇣ sync main") : null,
+      !closed && t.state !== "approved" ? h("button.ok", { title: "you are done with this thread: its branch goes into the merge queue, and the queue merges it into main", onclick: () => { if (confirm(`Settle "${t.title}"? Its branch goes into the merge queue.`)) act(() => post<Merging>(`/api/threads/${t.id}/settle`, {}), "settling: the branch is in the merge queue"); } }, "✓ settle") : null,
     ));
 }
 
-function composer(t: any): HTMLElement {
+function composer(t: Thread): HTMLElement {
   const ta = h("textarea.input", { rows: 3, placeholder: "Message the agent…" }) as HTMLTextAreaElement;
   ta.value = drafts.get(t.id) ?? "";
   ta.addEventListener("input", () => drafts.set(t.id, ta.value));
@@ -131,7 +132,7 @@ function composer(t: any): HTMLElement {
     const list = chips.get(t.id) ?? [];
     if (!text && pending.length === 0 && list.length === 0) return;
     const payload = await Promise.all(pending.map(async (f) => ({ name: f.name, data: await fileToBase64(f) })));
-    const ok = await act(() => post(`/api/threads/${t.id}/messages`, {
+    const ok = await act(() => post<Ok>(`/api/threads/${t.id}/messages`, {
       text, files: payload,
       drawovers: list.filter((c) => c.kind === "drawover").map((c) => c.id),
       items: list.filter((c) => c.kind === "item").map((c) => c.id),
@@ -174,7 +175,7 @@ function time(iso: string) {
 }
 
 /** A drawover, a card or a file that went with a message: a small chip, not the JSON that the agent read. */
-function chipView(c: any): HTMLElement {
+function chipView(c: SentChip): HTMLElement {
   if (c.kind === "drawover") {
     const url = mediaUrl(`/api/drawovers/${c.id}/image`);
     return h("a.msg-chip.drawover", { href: url, target: "_blank", title: "open the drawing" }, h("img.chip-thumb", { src: url, loading: "lazy" }), `[ ${c.label} ]`);
@@ -183,24 +184,27 @@ function chipView(c: any): HTMLElement {
   return h("span.msg-chip", null, `[ ${c.label} ]`);
 }
 
-function itemView(it: any): HTMLElement {
-  const d = it.data ?? {};
+function itemView(it: Item): HTMLElement {
   switch (it.kind) {
-    case "user":
+    case "user": {
+      const d = it.data;
       return h(`div.item.user${d.queued ? ".queued" : ""}`, null,
         h("div.who", null, h("span.name", null, it.author), d.authorKind === "agent" ? h("span.tag", null, "agent") : null, h("span.time", null, time(it.created)), d.queued ? h("span.tag", null, "queued") : null),
         d.text ? md(d.text) : null,
-        (d.chips ?? []).length ? h("div.msg-chips", null, d.chips.map((c: any) => chipView(c)))
+        (d.chips ?? []).length ? h("div.msg-chips", null, d.chips.map((c) => chipView(c)))
           : (d.images ?? []).length ? h("div.dim", null, `${d.images.length} image${d.images.length > 1 ? "s" : ""} attached`) : null);
+    }
     case "assistant":
-      return h("div.item.assistant", null, h("div.who", null, h("span.name", null, "agent"), h("span.time", null, time(it.created))), md(d.text ?? ""));
+      return h("div.item.assistant", null, h("div.who", null, h("span.name", null, "agent"), h("span.time", null, time(it.created))), md(it.data.text ?? ""));
     case "tool": {
+      const d = it.data;
       const out = h("pre.tool-out", { hidden: true }, d.output ?? "");
       return h(`div.item.tool.${d.status}`, { onclick: () => { out.hidden = !out.hidden; } },
         h("span.glyph", null, d.status === "running" ? "◐" : d.status === "error" ? "✕" : "·"),
         h("span.tname", null, d.name), " ", h("span.tsum", null, d.summary ?? ""), out);
     }
     case "render": {
+      const d = it.data;
       const pct = Math.round((d.progress ?? 0) * 100);
       const bar = d.status === "rendering" ? h("span.bar", null, "█".repeat(Math.round(pct / 10)) + "░".repeat(10 - Math.round(pct / 10)), ` ${pct}%`) : null;
       return h(`div.item.render.${d.status}`, { onclick: () => openRender(d.renderId) },
@@ -211,19 +215,28 @@ function itemView(it: any): HTMLElement {
         d.status === "done" ? h("img.thumb", { src: mediaUrl(`/api/renders/${d.renderId}/file/frames/00000.jpg`), loading: "lazy" }) : null,
         d.error ? h("div.err", null, d.error) : null);
     }
-    case "review":
+    case "review": {
+      const d = it.data;
       return h(`div.item.review.${d.decision}`, { onclick: () => openRender(d.renderId) },
         h("div.who", null, h("span.name", null, "reviewer"), h("span.tag", null, "agent"), h("span.time", null, time(it.created))),
         h("div", null, h("b", null, d.decision === "approve" ? "✓ approves" : d.decision === "changes" ? "✎ asks for changes" : "? no clear verdict"), d.notes ? ` · ${d.notes} notes` : ""),
         md(d.summary ?? ""));
-    case "change":
+    }
+    case "change": {
+      const d = it.data;
       return h("div.item.change", null, h("span.glyph", null, "◆"), h("b", null, `${d.kind === "edit" ? "change" : d.kind} `), d.reason,
         h("span.dim", null, ` · ${(d.files ?? []).length} files${d.commit ? ` · ${String(d.commit).slice(0, 8)}` : ""}${(d.notes ?? []).length ? ` · answers ${d.notes.length} note${d.notes.length > 1 ? "s" : ""}` : ""}`));
-    case "result":
+    }
+    case "result": {
+      const d = it.data;
       return h(`div.item.result${d.ok ? "" : ".bad"}`, null, `── turn ${d.ok ? "done" : `ended: ${d.error ?? "error"}`}${d.durationMs ? ` in ${(d.durationMs / 1000).toFixed(0)} s` : ""}${d.costUsd ? ` · $${Number(d.costUsd).toFixed(2)}` : ""} ──`);
+    }
     case "error":
-      return h("div.item.error", null, "✕ ", d.text);
-    default:
-      return h("div.item.event", { onclick: d.renderId ? () => openRender(d.renderId) : undefined }, h("span.glyph", null, "•"), " ", d.text ?? it.kind, h("span.time", null, time(it.created)));
+      return h("div.item.error", null, "✕ ", it.data.text);
+    default: {
+      const d = it.data;
+      const renderId = d.renderId;
+      return h("div.item.event", { onclick: renderId ? () => openRender(renderId) : undefined }, h("span.glyph", null, "•"), " ", d.text ?? it.kind, h("span.time", null, time(it.created)));
+    }
   }
 }

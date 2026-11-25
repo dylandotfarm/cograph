@@ -64,6 +64,12 @@ test("a request with no token or a bad token gets 401", async () => {
   await assert.rejects(call("GET", "/api/projects", undefined, "cgu_nope"), (e: any) => e.status === 401);
 });
 
+test("a body that is not a JSON object gets 400", async () => {
+  for (const body of [null, 3, "text", [1, 2]]) {
+    await assert.rejects(call("POST", "/api/projects", body), (e: any) => e.status === 400 && /not a JSON object/.test(e.message));
+  }
+});
+
 test("the whole loop: thread, change, render, notes, approval, merge", async () => {
   const [p] = await call("GET", "/api/projects");
   assert.equal(p.name, "cograph demo");

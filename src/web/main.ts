@@ -8,7 +8,9 @@
 import { setToken, get, getToken, api, ApiError } from "./api.js";
 import { h, clear, act } from "./dom.js";
 import { post } from "./api.js";
-import { state, connect, refreshProjects, refreshThreads, threadsByProject, onEvent, writeHash, readHash, currentThread, currentProject, emitLocal, type Pane } from "./state.js";
+import { state, connect, refreshProjects, refreshThreads, threadsByProject, onEvent, writeHash, readHash, currentThread, currentProject, emitLocal, type Me, type Pane } from "./state.js";
+import type { Client, Item, Joined, Me as ApiMe, Ok, Thread } from "../api/types.js";
+import { errorMessage, errorStatus } from "../node/errors.js";
 import { renderSidebar, openProject } from "./sidebar.js";
 import { renderThread, resetThreadView } from "./thread.js";
 import { mountSpace } from "./space.js";
@@ -68,7 +70,7 @@ export async function selectThread(id: string | null) {
   state.pane = id ? "space" : "main";
   rerender();
   if (id) {
-    const items = await get(`/api/threads/${id}/items`);
+    const items = await get<Item[]>(`/api/threads/${id}/items`);
     if (state.threadId !== id) return;
     state.items = items;
     resetThreadView();
@@ -99,7 +101,7 @@ function renderPaneHead() {
     h("span.spacer"),
     h("button.link.dim", {
       title: p.archived ? "show the project in the list again" : "move the project to the archived projects; it keeps its threads and its files",
-      onclick: () => act(() => post(`/api/projects/${p.id}/archive`, { archived: !p.archived })),
+      onclick: () => act(() => post<Ok>(`/api/projects/${p.id}/archive`, { archived: !p.archived })),
     }, p.archived ? "unarchive project" : "archive project"));
 }
 
@@ -128,7 +130,7 @@ function renderStatus() {
 export async function rename() {
   const name = prompt("Your name in the fleet:", state.me?.name ?? "")?.trim();
   if (!name || name === state.me?.name) return;
-  const u = await act(() => post("/api/me/name", { name }), `you are ${name} now`);
+  const u = await act(() => post<Client>("/api/me/name", { name }), `you are ${name} now`);
   if (u && state.me) { state.me.name = u.name; renderStatus(); }
 }
 
@@ -167,14 +169,19 @@ function login(message?: string) {
 async function useToken(t: string): Promise<boolean> {
   if (t.startsWith("cgu_")) { setToken(t); return true; }
   try {
-    const r = await api("POST", "/api/join", {}, t);
+    const r = await api<Joined>("POST", "/api/join", {}, t);
     setToken(r.token);
     return true;
-  } catch (e: any) {
+  } catch (e) {
     setToken(null);
-    login(e?.status === 401 ? "That join token does not work on this server." : String(e?.message ?? e));
+    login(errorStatus(e) === 401 ? "That join token does not work on this server." : errorMessage(e));
     return false;
   }
+}
+
+/** The client of a person token. A thread token is not a person. The server gives each person a userId. */
+function isPerson(me: ApiMe): me is Me {
+  return me.kind === "person";
 }
 
 async function start() {
@@ -185,18 +192,18 @@ async function start() {
   if (fromUrl && (fromUrl.startsWith("cgu_") || !saved)) { if (!await useToken(fromUrl)) return; }
   else if (saved) setToken(saved);
   if (!getToken()) return login();
-  let me = await get("/api/me").catch((e) => e as ApiError);
+  let me = await get<ApiMe>("/api/me").catch((e: unknown) => e as ApiError);
   if (me instanceof ApiError && me.status === 401 && fromUrl && !fromUrl.startsWith("cgu_") && saved) {
     // The saved login is gone from the server: join again with the token of the link.
     if (!await useToken(fromUrl)) return;
-    me = await get("/api/me").catch((e) => e as ApiError);
+    me = await get<ApiMe>("/api/me").catch((e: unknown) => e as ApiError);
   }
   if (me instanceof Error) {
     setToken(null);
     return login((me as ApiError).status === 401 ? "That token does not work on this server." : me.message);
   }
+  if (!isPerson(me)) { setToken(null); return login("Use a person token, not a thread token."); }
   state.me = me;
-  if ((state.me as any).kind !== "person") { setToken(null); return login("Use a person token, not a thread token."); }
   layout();
   Object.assign(state, readHash());
   await refreshProjects();
@@ -205,11 +212,11 @@ async function start() {
   if (!state.projectId) state.projectId = first;
   if (state.projectId && !state.projects.some((p) => p.id === state.projectId)) state.projectId = first;
   if (state.projectId) {
-    state.threads = await get(`/api/projects/${state.projectId}/threads`);
+    state.threads = await get<Thread[]>(`/api/projects/${state.projectId}/threads`);
     threadsByProject.set(state.projectId, state.threads);
     openProject(state.projectId);
   }
-  if (state.threadId) state.items = await act(() => get(`/api/threads/${state.threadId}/items`)) ?? [];
+  if (state.threadId) state.items = await act(() => get<Item[]>(`/api/threads/${state.threadId}/items`)) ?? [];
   if (!state.threadId && state.pane === "space") state.pane = "main";
   connect();
   onEvent((e) => {
@@ -221,7 +228,7 @@ async function start() {
       if (state.me && state.me.name === e.from) state.me.name = e.to;
       paneKey = "";
       refreshThreads();
-      if (state.threadId) get(`/api/threads/${state.threadId}/items`).then((items) => { state.items = items; renderThread(threadEl); }).catch(() => {});
+      if (state.threadId) get<Item[]>(`/api/threads/${state.threadId}/items`).then((items) => { state.items = items; renderThread(threadEl); }).catch(() => {});
       rerender();
     }
   });

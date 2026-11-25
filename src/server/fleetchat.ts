@@ -7,11 +7,13 @@
  * network. Each message takes one turn; the next message waits for it.
  */
 import { query, tool, createSdkMcpServer, type SDKMessage } from "@anthropic-ai/claude-agent-sdk";
-import { execFileSync } from "node:child_process";
 import { z } from "zod";
 import type { App, Actor } from "./app.js";
 import { HttpError } from "./app.js";
-import { now } from "./db.js";
+import { now, type FleetMessageRow } from "./db.js";
+import type { FleetMessage } from "../api/types.js";
+import { errorMessage } from "../node/errors.js";
+import { findClaude, inputField } from "./claude.js";
 import type { Fleet } from "./fleet.js";
 
 const PROMPT = [
@@ -37,14 +39,14 @@ export class FleetChat {
 
   constructor(private app: App, private fleet: Fleet) {}
 
-  messages(): any[] {
-    return this.app.db.all("SELECT * FROM fleet_messages ORDER BY seq DESC LIMIT 200").reverse().map((m) => ({ ...m, data: JSON.parse(m.data) }));
+  messages(): FleetMessage[] {
+    return this.app.db.all<FleetMessageRow>("SELECT * FROM fleet_messages ORDER BY seq DESC LIMIT 200").reverse().map((m) => ({ ...m, data: JSON.parse(m.data) }) as FleetMessage);
   }
 
-  private add(kind: string, author: string | null, data: Record<string, unknown>) {
+  private add(kind: FleetMessage["kind"], author: string | null, data: FleetMessage["data"]) {
     this.app.db.insert("fleet_messages", { kind, author, data: JSON.stringify(data), created: now() });
-    const row = this.app.db.get("SELECT * FROM fleet_messages ORDER BY seq DESC LIMIT 1")!;
-    this.app.hub.emit({ type: "fleet-chat", message: { ...row, data } });
+    const row = this.app.db.get<FleetMessageRow>("SELECT * FROM fleet_messages ORDER BY seq DESC LIMIT 1")!;
+    this.app.hub.emit({ type: "fleet-chat", message: { ...row, kind, data } });
   }
 
   send(text: string, actor: Actor) {
@@ -67,7 +69,7 @@ export class FleetChat {
     if (this.busy || this.queue.length === 0) return;
     const m = this.queue.shift()!;
     this.setBusy(true);
-    this.turn(m).catch((e) => this.add("error", null, { text: String(e?.message ?? e) })).finally(() => {
+    this.turn(m).catch((e) => this.add("error", null, { text: errorMessage(e) })).finally(() => {
       this.current = null;
       this.setBusy(false);
       this.pump();
@@ -77,7 +79,7 @@ export class FleetChat {
   private tools() {
     const fleet = this.fleet;
     const out = (v: unknown) => ({ content: [{ type: "text" as const, text: JSON.stringify(v, null, 2) }] });
-    const fail = (e: any) => ({ content: [{ type: "text" as const, text: String(e?.message ?? e) }], isError: true });
+    const fail = (e: unknown) => ({ content: [{ type: "text" as const, text: errorMessage(e) }], isError: true });
     return createSdkMcpServer({
       name: "fleet",
       tools: [
@@ -95,8 +97,6 @@ export class FleetChat {
   }
 
   private async turn(m: { text: string; author: string }) {
-    let claude: string | undefined = this.app.config.claudePath ?? undefined;
-    if (!claude) { try { claude = execFileSync("which", ["claude"], { encoding: "utf8" }).trim() || undefined; } catch { /* the bundled one */ } }
     const env: Record<string, string> = { ...(process.env as Record<string, string>) };
     delete env.NODE_ENV;
     const q = query({
@@ -106,7 +106,7 @@ export class FleetChat {
         env,
         resume: this.app.db.setting("fleet_session") ?? undefined,
         model: this.app.config.model ?? undefined,
-        pathToClaudeCodeExecutable: claude,
+        pathToClaudeCodeExecutable: findClaude(this.app),
         permissionMode: "bypassPermissions",
         allowDangerouslySkipPermissions: true,
         settingSources: [],
@@ -120,15 +120,15 @@ export class FleetChat {
   }
 
   private handle(m: SDKMessage) {
-    if (m.type === "system" && (m as any).subtype === "init" && (m as any).session_id) {
-      this.app.db.setSetting("fleet_session", (m as any).session_id);
+    if (m.type === "system" && m.subtype === "init" && m.session_id) {
+      this.app.db.setSetting("fleet_session", m.session_id);
     } else if (m.type === "assistant") {
-      for (const b of (m as any).message?.content ?? []) {
+      for (const b of m.message?.content ?? []) {
         if (b.type === "text" && b.text?.trim()) this.add("assistant", "fleet agent", { text: b.text });
-        else if (b.type === "tool_use") this.add("tool", "fleet agent", { name: String(b.name).replace(/^mcp__fleet__/, ""), summary: b.name === "Bash" ? String(b.input?.command ?? "").slice(0, 300) : JSON.stringify(b.input ?? {}).slice(0, 200) });
+        else if (b.type === "tool_use") this.add("tool", "fleet agent", { name: String(b.name).replace(/^mcp__fleet__/, ""), summary: b.name === "Bash" ? String(inputField(b.input, "command") ?? "").slice(0, 300) : JSON.stringify(b.input ?? {}).slice(0, 200) });
       }
-    } else if (m.type === "result" && (m as any).subtype !== "success") {
-      this.add("error", null, { text: `the turn stopped: ${(m as any).subtype}` });
+    } else if (m.type === "result" && m.subtype !== "success") {
+      this.add("error", null, { text: `the turn stopped: ${m.subtype}` });
     }
   }
 }

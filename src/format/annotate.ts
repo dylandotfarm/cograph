@@ -5,6 +5,8 @@
  * The browser draws them over the player, and the server draws them over the
  * frame image that goes to the agent.
  */
+import { context2d, type Ctx } from "./canvas.js";
+
 export type Shape =
   | { type: "pen"; points: [number, number][]; color: string; width: number }
   /** A wide stroke that the picture shows through, like a marker. */
@@ -16,8 +18,10 @@ export type Shape =
 
 export const SHAPE_TYPES = ["pen", "highlight", "arrow", "box", "ellipse", "text"] as const;
 
-export function isShape(s: any): s is Shape {
-  if (!s || typeof s !== "object" || !SHAPE_TYPES.includes(s.type)) return false;
+export function isShape(v: unknown): v is Shape {
+  if (!v || typeof v !== "object") return false;
+  const s = v as Record<string, unknown>;
+  if (!(SHAPE_TYPES as readonly unknown[]).includes(s.type)) return false;
   const n = (v: unknown) => typeof v === "number" && Number.isFinite(v);
   const pt = (p: unknown) => Array.isArray(p) && p.length === 2 && p.every(n);
   switch (s.type) {
@@ -29,8 +33,9 @@ export function isShape(s: any): s is Shape {
   return false;
 }
 
-/** Draw shapes on a context that covers a frame of w by h pixels at (ox, oy). */
-export function drawShapes(ctx: any, shapes: Shape[], w: number, h: number, ox = 0, oy = 0) {
+/** Draw shapes on a context that covers a frame of w by h pixels at (ox, oy). A null context is an error. */
+export function drawShapes(canvasCtx: Ctx | null, shapes: Shape[], w: number, h: number, ox = 0, oy = 0) {
+  const ctx = context2d(canvasCtx);
   ctx.save();
   ctx.lineCap = "round";
   ctx.lineJoin = "round";

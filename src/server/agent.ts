@@ -7,11 +7,12 @@
  */
 import { query, type Query, type SDKMessage, type SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import { existsSync, readFileSync } from "node:fs";
-import { execFileSync } from "node:child_process";
 import { join, relative } from "node:path";
 import type { App, Actor, Display } from "./app.js";
 import { PKG_ROOT } from "./app.js";
-import type { Row } from "./db.js";
+import type { ThreadRow } from "./db.js";
+import { errorMessage } from "../node/errors.js";
+import { findClaude, imageBlock, inputField, type UserContent } from "./claude.js";
 
 interface Queued {
   text: string;
@@ -20,7 +21,7 @@ interface Queued {
   itemId: string;
 }
 
-function preamble(app: App, t: Row): string {
+function preamble(app: App, t: ThreadRow): string {
   const kindHint: Record<string, string> = {
     script: "This thread works on the brief, the script and the shot list (brief.md, script.md). Nothing renders here.",
     board: "This thread makes or changes a board in boards/. A person reviews the board in the client, draws on its frames and writes notes. Use `cograph still` to look at a board frame.",
@@ -53,25 +54,16 @@ function preamble(app: App, t: Row): string {
   ].join("\n");
 }
 
-function findClaude(app: App): string | undefined {
-  if (app.config.claudePath) return app.config.claudePath;
-  try {
-    const p = execFileSync("which", ["claude"], { encoding: "utf8" }).trim();
-    return p || undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-function summarize(name: string, input: any, cwd: string): string {
-  const rel = (p: string) => (typeof p === "string" && p.startsWith(cwd) ? relative(cwd, p) || "." : p);
+function summarize(name: string, input: unknown, cwd: string): string {
+  const rel = (p: unknown) => String(typeof p === "string" && p.startsWith(cwd) ? relative(cwd, p) || "." : p);
+  const f = (key: string) => inputField(input, key);
   switch (name) {
-    case "Bash": return String(input?.command ?? "").slice(0, 300);
-    case "Read": case "Write": case "Edit": case "NotebookEdit": return rel(input?.file_path ?? "");
-    case "Glob": return String(input?.pattern ?? "");
-    case "Grep": return `${input?.pattern ?? ""}${input?.path ? ` in ${rel(input.path)}` : ""}`;
-    case "Skill": return String(input?.skill ?? input?.command ?? "");
-    case "TodoWrite": return `${(input?.todos ?? []).length} todos`;
+    case "Bash": return String(f("command") ?? "").slice(0, 300);
+    case "Read": case "Write": case "Edit": case "NotebookEdit": return rel(f("file_path") ?? "");
+    case "Glob": return String(f("pattern") ?? "");
+    case "Grep": return `${f("pattern") ?? ""}${f("path") ? ` in ${rel(f("path"))}` : ""}`;
+    case "Skill": return String(f("skill") ?? f("command") ?? "");
+    case "TodoWrite": { const todos = f("todos"); return `${Array.isArray(todos) ? todos.length : 0} todos`; }
     default: {
       const s = JSON.stringify(input ?? {});
       return s.length > 200 ? s.slice(0, 200) + "…" : s;
@@ -81,7 +73,7 @@ function summarize(name: string, input: any, cwd: string): string {
 
 function resultText(content: unknown): string {
   if (typeof content === "string") return content;
-  if (Array.isArray(content)) return content.map((c: any) => (c.type === "text" ? c.text : c.type === "image" ? "[image]" : "")).join("\n");
+  if (Array.isArray(content)) return content.map((c: { type?: string; text?: string }) => (c.type === "text" ? c.text : c.type === "image" ? "[image]" : "")).join("\n");
   return "";
 }
 
@@ -111,7 +103,7 @@ class Session {
 
   constructor(private app: App, private threadId: string, private onGone: () => void) {}
 
-  private thread(): Row {
+  private thread(): ThreadRow {
     return this.app.thread(this.threadId);
   }
 
@@ -127,14 +119,14 @@ class Session {
     if (this.idleTimer) { clearTimeout(this.idleTimer); this.idleTimer = null; }
     this.app.updateItem(m.itemId, { queued: false });
     this.app.updateThread(this.threadId, { status: "running" });
-    const content: any[] = [{ type: "text", text: `${m.author}: ${m.text}` }];
+    const content: UserContent = [{ type: "text", text: `${m.author}: ${m.text}` }];
     for (const img of m.images ?? []) {
       if (!existsSync(img.path)) continue;
-      content.push({ type: "image", source: { type: "base64", media_type: img.mime, data: readFileSync(img.path).toString("base64") } });
+      content.push(imageBlock(img.mime, readFileSync(img.path)));
     }
     if (!this.q || !this.inbox) this.start();
     const box = this.inbox!;
-    box.items.push({ type: "user", message: { role: "user", content }, parent_tool_use_id: null } as SDKUserMessage);
+    box.items.push({ type: "user", message: { role: "user", content }, parent_tool_use_id: null });
     const w = box.wake;
     box.wake = null;
     w?.();
@@ -178,7 +170,7 @@ class Session {
       },
     });
     this.q = q;
-    this.consume(q, box).catch((e) => this.fail(q, String(e?.message ?? e)));
+    this.consume(q, box).catch((e) => this.fail(q, errorMessage(e)));
   }
 
   private async consume(q: Query, box: Inbox) {
@@ -211,12 +203,12 @@ class Session {
     const cwd = this.thread().worktree;
     switch (m.type) {
       case "system":
-        if ((m as any).subtype === "init" && (m as any).session_id) {
-          app.db.update("threads", tid, { session_id: (m as any).session_id });
+        if (m.subtype === "init" && m.session_id) {
+          app.db.update("threads", tid, { session_id: m.session_id });
         }
         return;
       case "assistant": {
-        for (const b of (m as any).message?.content ?? []) {
+        for (const b of m.message?.content ?? []) {
           if (b.type === "text" && b.text?.trim()) app.addItem(tid, "assistant", "agent", { text: b.text });
           else if (b.type === "tool_use") {
             const row = app.addItem(tid, "tool", "agent", { name: b.name, summary: summarize(b.name, b.input, cwd), status: "running" });
@@ -226,7 +218,7 @@ class Session {
         return;
       }
       case "user": {
-        const content = (m as any).message?.content;
+        const content = m.message?.content;
         if (!Array.isArray(content)) return;
         for (const b of content) {
           if (b.type !== "tool_result") continue;
@@ -239,11 +231,10 @@ class Session {
         return;
       }
       case "result": {
-        const r = m as any;
         app.addItem(tid, "result", null, {
-          ok: r.subtype === "success" && !r.is_error,
-          durationMs: r.duration_ms, costUsd: r.total_cost_usd, turns: r.num_turns,
-          error: r.subtype !== "success" ? r.subtype : undefined,
+          ok: m.subtype === "success" && !m.is_error,
+          durationMs: m.duration_ms, costUsd: m.total_cost_usd, turns: m.num_turns,
+          error: m.subtype !== "success" ? m.subtype : undefined,
         });
         this.busy = false;
         app.updateThread(tid, { status: "idle" });
@@ -297,7 +288,7 @@ export class Agents {
     return s;
   }
 
-  send(thread: Row, text: string, actor: Actor, images?: { path: string; mime: string }[], display?: Display) {
+  send(thread: ThreadRow, text: string, actor: Actor, images?: { path: string; mime: string }[], display?: Display) {
     const s = this.session(thread.id);
     const queued = s.busy || s.queue.length > 0;
     const item = this.app.addItem(thread.id, "user", actor.name, {

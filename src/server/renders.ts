@@ -11,7 +11,9 @@ import { join } from "node:path";
 import { spawn } from "node:child_process";
 import type { App, Actor } from "./app.js";
 import { HttpError } from "./app.js";
-import { now, type Row } from "./db.js";
+import { now, type Fields, type RenderRow, type ThreadRow } from "./db.js";
+import type { Render, RenderInfo } from "../api/types.js";
+import { errorMessage } from "../node/errors.js";
 import { gitOk, isDirty } from "./git.js";
 import { loadProject } from "../node/load.js";
 import { validateProject } from "../format/validate.js";
@@ -22,19 +24,24 @@ export function renderDir(app: App, id: string): string {
   return join(app.config.home, "renders", id);
 }
 
-export function renderRow(app: App, id: string): Row {
-  const r = app.db.get("SELECT * FROM renders WHERE id = ?", id);
+export function renderRow(app: App, id: string): RenderRow {
+  const r = app.db.get<RenderRow>("SELECT * FROM renders WHERE id = ?", id);
   if (!r) throw new HttpError(404, `no render "${id}"`);
   return r;
 }
 
-export function publicRender(r: Row): Row {
+export function publicRender(r: RenderRow): Render {
   return {
     ...r,
     checks: r.checks ? JSON.parse(r.checks) : null,
     info: r.info ? JSON.parse(r.info) : null,
     draft: !!r.draft,
   };
+}
+
+/** The info of a review package, without its checks. */
+export function infoOf(p: RenderInfo): RenderInfo {
+  return { frames: p.frames, width: p.width, height: p.height, proxyWidth: p.proxyWidth, proxyHeight: p.proxyHeight, rate: p.rate, hasAudio: p.hasAudio, seconds: p.seconds };
 }
 
 function extract(repo: string, commit: string, dest: string): Promise<void> {
@@ -52,9 +59,9 @@ function extract(repo: string, commit: string, dest: string): Promise<void> {
 export class Renders {
   private running = new Map<string, AbortController>();
   /** Called when a full render is done, to start the review. */
-  onDone: ((render: Row) => void) | null = null;
+  onDone: ((render: RenderRow) => void) | null = null;
   /** Called when a thread asks for a render, to put it in the space of the thread. */
-  onRequested: ((render: Row, actor: Actor) => void) | null = null;
+  onRequested: ((render: RenderRow, actor: Actor) => void) | null = null;
 
   constructor(private app: App) {
     // A render that ran when the server stopped starts again.
@@ -63,7 +70,7 @@ export class Renders {
   }
 
   /** Ask for a render. For a full render, the source must be committed. */
-  async request(projectId: string, threadId: string | null, targetText: string, draft: boolean, actor: Actor): Promise<Row> {
+  async request(projectId: string, threadId: string | null, targetText: string, draft: boolean, actor: Actor): Promise<RenderRow> {
     const app = this.app;
     const target = parseTarget(targetText);
     if (!target) throw new HttpError(400, `"${targetText}" is not a render target. Use shot:<id>, sequence:<id> or edit`);
@@ -84,7 +91,7 @@ export class Renders {
     if (target.kind === "shot" && !project.shots[target.id]) throw new HttpError(404, `no shot "${target.id}"`);
     if (target.kind === "sequence" && !project.sequences[target.id]) throw new HttpError(404, `no sequence "${target.id}"`);
     if (target.kind === "edit" && !project.edit) throw new HttpError(404, "the project has no edit.json");
-    const version = draft ? null : (app.db.get("SELECT MAX(version) AS v FROM renders WHERE project_id = ? AND target = ? AND draft = 0", projectId, label)?.v ?? 0) + 1;
+    const version = draft ? null : (app.db.get<{ v: number | null }>("SELECT MAX(version) AS v FROM renders WHERE project_id = ? AND target = ? AND draft = 0", projectId, label)?.v ?? 0) + 1;
     const id = randomUUID();
     app.db.insert("renders", {
       id, project_id: projectId, thread_id: t?.id ?? null, target: label, commit_sha: commit, version, draft: draft ? 1 : 0,
@@ -104,7 +111,7 @@ export class Renders {
    * Make a review package of a video or sound file in the asset store. The
    * package is a draft: nobody approves it, but each frame takes notes.
    */
-  ingest(projectId: string, threadId: string, hash: string, name: string, actor: Actor): Row {
+  ingest(projectId: string, threadId: string, hash: string, name: string, actor: Actor): RenderRow {
     const id = randomUUID();
     this.app.db.insert("renders", {
       id, project_id: projectId, thread_id: threadId, target: `file:${name.slice(0, 120)}`, source: hash, commit_sha: null, version: null, draft: 1,
@@ -119,12 +126,12 @@ export class Renders {
     const r = renderRow(this.app, id);
     this.app.hub.emit({ type: "render", projectId: r.project_id, threadId: r.thread_id, render: publicRender(r) });
     if (r.thread_id) {
-      const item = this.app.db.get("SELECT id FROM items WHERE id = ?", `render-${id}`);
+      const item = this.app.db.get<{ id: string }>("SELECT id FROM items WHERE id = ?", `render-${id}`);
       if (item) this.app.updateItem(item.id, { status: r.status, progress: r.progress, review: r.review, checks: r.checks ? JSON.parse(r.checks).status : null, error: r.error });
     }
   }
 
-  update(id: string, fields: Row) {
+  update(id: string, fields: Fields) {
     this.app.db.update("renders", id, fields);
     this.emit(id);
   }
@@ -142,7 +149,7 @@ export class Renders {
   private tick() {
     if (!this.app.config.localWorker) return;
     while (this.running.size < this.app.config.renderSlots) {
-      const next = this.app.db.get("SELECT * FROM renders WHERE status = 'queued' ORDER BY draft DESC, created LIMIT 1");
+      const next = this.app.db.get<RenderRow>("SELECT * FROM renders WHERE status = 'queued' ORDER BY draft DESC, created LIMIT 1");
       if (!next) return;
       const ac = new AbortController();
       this.running.set(next.id, ac);
@@ -150,7 +157,7 @@ export class Renders {
       this.runLocal(next, ac.signal)
         .catch((e) => {
           const cancelled = ac.signal.aborted;
-          this.safely(() => this.update(next.id, { status: cancelled ? "cancelled" : "failed", error: cancelled ? null : String(e?.message ?? e), finished: now() }));
+          this.safely(() => this.update(next.id, { status: cancelled ? "cancelled" : "failed", error: cancelled ? null : errorMessage(e), finished: now() }));
         })
         .finally(() => {
           this.running.delete(next.id);
@@ -166,8 +173,8 @@ export class Renders {
   }
 
   /** The stats of the last approved full render of the same target, for compare. */
-  compareFor(r: Row): { renderId: string; stats: FrameStats } | null {
-    const prev = this.app.db.get(
+  compareFor(r: RenderRow): { renderId: string; stats: FrameStats } | null {
+    const prev = this.app.db.get<{ id: string }>(
       "SELECT id FROM renders WHERE project_id = ? AND target = ? AND review = 'approved' AND draft = 0 AND id != ? ORDER BY created DESC LIMIT 1",
       r.project_id, r.target, r.id,
     );
@@ -176,20 +183,17 @@ export class Renders {
     return existsSync(f) ? { renderId: prev.id, stats: JSON.parse(readFileSync(f, "utf8")) } : null;
   }
 
-  private async runLocal(r: Row, signal: AbortSignal) {
+  private async runLocal(r: RenderRow, signal: AbortSignal) {
     const app = this.app;
     const out = renderDir(app, r.id);
     rmSync(out, { recursive: true, force: true });
     mkdirSync(out, { recursive: true });
     const p = app.project(r.project_id);
-    const t = r.thread_id ? app.db.get("SELECT * FROM threads WHERE id = ?", r.thread_id) : null;
+    const t = r.thread_id ? app.db.get<ThreadRow>("SELECT * FROM threads WHERE id = ?", r.thread_id) : null;
     if (String(r.target).startsWith("file:")) {
       if (!r.source || !app.store.has(r.source)) throw new Error("the file is not in the asset store");
       const result = await ingestPackage(app.store.pathOf(r.source), r.target.slice(5), out, (x) => this.update(r.id, { progress: x }));
-      this.update(r.id, {
-        status: "done", progress: 1, finished: now(), checks: JSON.stringify(result.checks),
-        info: JSON.stringify({ frames: result.frames, width: result.width, height: result.height, proxyWidth: result.proxyWidth, proxyHeight: result.proxyHeight, rate: result.rate, hasAudio: result.hasAudio, seconds: result.seconds }),
-      });
+      this.update(r.id, { status: "done", progress: 1, finished: now(), checks: JSON.stringify(result.checks), info: JSON.stringify(infoOf(result)) });
       return;
     }
     let root: string;
@@ -197,7 +201,8 @@ export class Renders {
       root = t && existsSync(t.worktree) ? t.worktree : p.repo;
     } else {
       root = join(out, "src");
-      await extract(p.repo, r.commit_sha, root);
+      // A full render always has a commit.
+      await extract(p.repo, r.commit_sha!, root);
     }
     const { project } = loadProject(root);
     const target = parseTarget(r.target) as RenderTarget;
@@ -224,7 +229,7 @@ export class Renders {
     this.update(r.id, {
       status: "done", progress: 1, finished: now(),
       checks: JSON.stringify(result.checks),
-      info: JSON.stringify({ frames: result.frames, width: result.width, height: result.height, proxyWidth: result.proxyWidth, proxyHeight: result.proxyHeight, rate: result.rate, hasAudio: result.hasAudio, seconds: result.seconds }),
+      info: JSON.stringify(infoOf(result)),
       review: r.draft ? "none" : "pending",
     });
   }
@@ -237,24 +242,24 @@ export class Renders {
     this.finished(renderRow(this.app, id));
   }
 
-  private finished(r: Row) {
+  private finished(r: RenderRow) {
     if (r.status === "done" && !r.draft) this.onDone?.(r);
   }
 
   /** The renders of a project, newest first. */
-  list(projectId: string, opts: { threadId?: string; target?: string; drafts?: boolean } = {}): Row[] {
+  list(projectId: string, opts: { threadId?: string; target?: string; drafts?: boolean } = {}): Render[] {
     const where = ["project_id = ?"];
-    const args: any[] = [projectId];
+    const args: string[] = [projectId];
     if (opts.threadId) { where.push("thread_id = ?"); args.push(opts.threadId); }
     if (opts.target) { where.push("target = ?"); args.push(opts.target); }
     if (!opts.drafts) where.push("draft = 0");
-    return this.app.db.all(`SELECT * FROM renders WHERE ${where.join(" AND ")} ORDER BY created DESC LIMIT 200`, ...args).map(publicRender);
+    return this.app.db.all<RenderRow>(`SELECT * FROM renders WHERE ${where.join(" AND ")} ORDER BY created DESC LIMIT 200`, ...args).map(publicRender);
   }
 
   /** A queued render for a remote worker, or null. */
-  claim(worker: string): Row | null {
+  claim(worker: string): RenderRow | null {
     // A file in a space needs the asset store, so the server makes its package itself.
-    const next = this.app.db.get("SELECT * FROM renders WHERE status = 'queued' AND target NOT LIKE 'file:%' ORDER BY draft DESC, created LIMIT 1");
+    const next = this.app.db.get<RenderRow>("SELECT * FROM renders WHERE status = 'queued' AND target NOT LIKE 'file:%' ORDER BY draft DESC, created LIMIT 1");
     if (!next) return null;
     this.update(next.id, { status: "rendering", worker, progress: 0 });
     return renderRow(this.app, next.id);

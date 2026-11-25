@@ -9,16 +9,18 @@ import type {
   Layer, Shot, Paint, Vec2, Transform, Effect, Rate, ShapeStyle, BoardFrame, ProjectFile, BlendMode,
 } from "./types.js";
 import { valueAt, paintAt, noise1, rng, hashUnit, fps, parseColor, formatColor } from "./animate.js";
+import { context2d, type Ctx, type CanvasLike, type GradientLike } from "./canvas.js";
 
-/** A 2D context. The browser and @napi-rs/canvas both have this API. */
-export type Ctx = any;
-export type CanvasLike = { width: number; height: number; getContext(kind: "2d"): Ctx };
+export type { Ctx, CanvasLike } from "./canvas.js";
 
 export interface RenderEnv {
   createCanvas(w: number, h: number): CanvasLike;
   /** An image that the caller loaded before the render, by its asset path. */
   image(asset: string): { width: number; height: number } | null;
 }
+
+/** The layer of one type. */
+type LayerOf<T extends Layer["type"]> = Extract<Layer, { type: T }>;
 
 /** A 2D affine matrix [a, b, c, d, e, f], as in canvas setTransform. */
 type M = [number, number, number, number, number, number];
@@ -99,7 +101,7 @@ function worldMatrix(fc: FrameContext, layer: Layer, frame: number, depth = 0): 
   return local;
 }
 
-function setStyle(ctx: Ctx, paint: Paint): any {
+function setStyle(ctx: Ctx, paint: Paint): string | GradientLike {
   if (typeof paint === "string") return paint;
   const g = paint.type === "radial"
     ? ctx.createRadialGradient(paint.from[0], paint.from[1], 0, paint.from[0], paint.from[1], Math.hypot(paint.to[0] - paint.from[0], paint.to[1] - paint.from[1]) || 1)
@@ -212,7 +214,7 @@ function tracePolyline(ctx: Ctx, pts: number[]) {
 }
 
 function drawShape(ctx: Ctx, style: ShapeStyle, frame: number, native: () => void, poly: () => Polyline, alwaysOpen = false) {
-  const fill = paintAt(style.fill as any, frame);
+  const fill = paintAt(style.fill, frame);
   const stroke = style.stroke ? valueAt<string>(style.stroke, frame, "#ffffff") : null;
   const sw = valueAt<number>(style.strokeWidth, frame, stroke ? 4 : 0);
   const trim = style.trim ? valueAt<Vec2>(style.trim, frame, [0, 100]) : null;
@@ -235,14 +237,14 @@ function drawShape(ctx: Ctx, style: ShapeStyle, frame: number, native: () => voi
 
 // ---------------------------------------------------------------- layer bodies
 
-function drawText(ctx: Ctx, layer: Extract<Layer, { type: "text" }>, frame: number) {
+function drawText(ctx: Ctx, layer: LayerOf<"text">, frame: number) {
   const p = layer.props;
   const size = valueAt<number>(p.size, frame, 72);
   const weight = p.weight ?? "normal";
   const family = p.font ?? "DejaVu Sans";
   ctx.font = `${p.italic ? "italic " : ""}${weight} ${size}px "${family}"`;
   ctx.textBaseline = "middle";
-  const fill = paintAt(p.fill as any, frame) ?? "#ffffff";
+  const fill = paintAt(p.fill, frame) ?? "#ffffff";
   const stroke = p.stroke ? valueAt<string>(p.stroke, frame, "#000000") : null;
   const sw = valueAt<number>(p.strokeWidth, frame, 0);
   const tracking = valueAt<number>(p.tracking, frame, 0);
@@ -290,7 +292,7 @@ function drawText(ctx: Ctx, layer: Extract<Layer, { type: "text" }>, frame: numb
   });
 }
 
-function drawParticles(ctx: Ctx, layer: Extract<Layer, { type: "particles" }>, frame: number, rate: Rate) {
+function drawParticles(ctx: Ctx, layer: LayerOf<"particles">, frame: number, rate: Rate) {
   const p = layer.props;
   const s = (frame - (layer.in ?? 0)) / fps(rate);
   if (s < 0 || p.rate <= 0) return;
@@ -331,96 +333,98 @@ function drawParticles(ctx: Ctx, layer: Extract<Layer, { type: "particles" }>, f
   ctx.globalAlpha = baseAlpha;
 }
 
+/** A solid fills the frame, whatever its transform. */
+function drawSolid(fc: FrameContext, ctx: Ctx, layer: LayerOf<"solid">, frame: number) {
+  ctx.save();
+  ctx.setTransform(fc.scale, 0, 0, fc.scale, 0, 0);
+  const c = paintAt(layer.props.color, frame) ?? "#000000";
+  ctx.fillStyle = setStyle(ctx, c);
+  ctx.fillRect(0, 0, fc.project.width, fc.project.height);
+  ctx.restore();
+}
+
+function drawRect(ctx: Ctx, layer: LayerOf<"rect">, frame: number) {
+  const [w, h] = valueAt<Vec2>(layer.props.size, frame, [100, 100]);
+  const r = valueAt<number>(layer.props.radius, frame, 0);
+  drawShape(ctx, layer.props, frame, () => {
+    ctx.beginPath();
+    if (r > 0 && ctx.roundRect) ctx.roundRect(-w / 2, -h / 2, w, h, Math.min(r, w / 2, h / 2));
+    else ctx.rect(-w / 2, -h / 2, w, h);
+  }, () => rectPoly(w, h, r));
+}
+
+function drawEllipse(ctx: Ctx, layer: LayerOf<"ellipse">, frame: number) {
+  const [w, h] = valueAt<Vec2>(layer.props.size, frame, [100, 100]);
+  drawShape(ctx, layer.props, frame, () => {
+    ctx.beginPath();
+    ctx.ellipse(0, 0, Math.abs(w / 2), Math.abs(h / 2), 0, 0, Math.PI * 2);
+  }, () => ellipsePoly(w, h));
+}
+
+function drawPolygon(ctx: Ctx, layer: LayerOf<"polygon">, frame: number) {
+  const r = valueAt<number>(layer.props.radius, frame, 100);
+  const inner = layer.props.innerRadius !== undefined ? valueAt<number>(layer.props.innerRadius, frame, r / 2) : undefined;
+  const pts = polygonPoints(layer.props.sides, r, inner);
+  drawShape(ctx, layer.props, frame, () => {
+    tracePolyline(ctx, pts);
+    ctx.closePath();
+  }, () => ({ pts: [...pts, pts[0], pts[1]], closed: true }));
+}
+
+function drawPath(ctx: Ctx, layer: LayerOf<"path">, frame: number) {
+  const points = valueAt<number[][]>(layer.props.points, frame, []);
+  if (points.length < 2) return;
+  const closed = !!layer.props.closed;
+  drawShape(ctx, layer.props, frame, () => {
+    ctx.beginPath();
+    points.forEach((p, i) => {
+      if (i === 0) ctx.moveTo(p[p.length - 2], p[p.length - 1]);
+      else if (p.length >= 6) ctx.bezierCurveTo(p[0], p[1], p[2], p[3], p[4], p[5]);
+      else ctx.lineTo(p[0], p[1]);
+    });
+    if (closed) ctx.closePath();
+  }, () => pathPoly(points, closed), !closed);
+}
+
+function drawImageLayer(fc: FrameContext, ctx: Ctx, layer: LayerOf<"image">, frame: number) {
+  const img = fc.env.image(layer.props.asset);
+  if (!img) {
+    // A missing image draws a magenta box, so a check or a reviewer sees it.
+    ctx.fillStyle = "#ff00ff";
+    ctx.fillRect(-50, -50, 100, 100);
+    return;
+  }
+  const [w, h] = valueAt<Vec2>(layer.props.size, frame, [img.width, img.height]);
+  const fit = layer.props.fit ?? "fill";
+  let dw = w, dh = h;
+  if (fit !== "fill") {
+    const k = fit === "contain" ? Math.min(w / img.width, h / img.height) : Math.max(w / img.width, h / img.height);
+    dw = img.width * k;
+    dh = img.height * k;
+  }
+  if (fit === "cover") {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(-w / 2, -h / 2, w, h);
+    ctx.clip();
+    ctx.drawImage(img, -dw / 2, -dh / 2, dw, dh);
+    ctx.restore();
+  } else ctx.drawImage(img, -dw / 2, -dh / 2, dw, dh);
+}
+
 function drawBody(fc: FrameContext, ctx: Ctx, layer: Layer, frame: number) {
   switch (layer.type) {
     case "null":
     case "repeater":
       return;
-    case "solid": {
-      // A solid fills the frame, whatever its transform.
-      ctx.save();
-      ctx.setTransform(fc.scale, 0, 0, fc.scale, 0, 0);
-      const c = paintAt(layer.props.color, frame) ?? "#000000";
-      ctx.fillStyle = setStyle(ctx, c);
-      ctx.fillRect(0, 0, fc.project.width, fc.project.height);
-      ctx.restore();
-      return;
-    }
-    case "rect": {
-      const [w, h] = valueAt<Vec2>(layer.props.size, frame, [100, 100]);
-      const r = valueAt<number>(layer.props.radius, frame, 0);
-      drawShape(ctx, layer.props, frame, () => {
-        ctx.beginPath();
-        if (r > 0 && ctx.roundRect) ctx.roundRect(-w / 2, -h / 2, w, h, Math.min(r, w / 2, h / 2));
-        else ctx.rect(-w / 2, -h / 2, w, h);
-      }, () => rectPoly(w, h, r));
-      return;
-    }
-    case "ellipse": {
-      const [w, h] = valueAt<Vec2>(layer.props.size, frame, [100, 100]);
-      drawShape(ctx, layer.props, frame, () => {
-        ctx.beginPath();
-        ctx.ellipse(0, 0, Math.abs(w / 2), Math.abs(h / 2), 0, 0, Math.PI * 2);
-      }, () => ellipsePoly(w, h));
-      return;
-    }
-    case "polygon": {
-      const r = valueAt<number>(layer.props.radius, frame, 100);
-      const inner = layer.props.innerRadius !== undefined ? valueAt<number>(layer.props.innerRadius, frame, r / 2) : undefined;
-      const pts = polygonPoints(layer.props.sides, r, inner);
-      drawShape(ctx, layer.props, frame, () => {
-        tracePolyline(ctx, pts);
-        ctx.closePath();
-      }, () => ({ pts: [...pts, pts[0], pts[1]], closed: true }));
-      return;
-    }
-    case "path": {
-      const points = valueAt<number[][]>(layer.props.points, frame, []);
-      if (points.length < 2) return;
-      const closed = !!layer.props.closed;
-      drawShape(ctx, layer.props, frame, () => {
-        ctx.beginPath();
-        points.forEach((p, i) => {
-          if (i === 0) ctx.moveTo(p[p.length - 2], p[p.length - 1]);
-          else if (p.length >= 6) ctx.bezierCurveTo(p[0], p[1], p[2], p[3], p[4], p[5]);
-          else ctx.lineTo(p[0], p[1]);
-        });
-        if (closed) ctx.closePath();
-      }, () => pathPoly(points, closed), !closed);
-      return;
-    }
-    case "text":
-      drawText(ctx, layer, frame);
-      return;
-    case "image": {
-      const img = fc.env.image(layer.props.asset);
-      if (!img) {
-        // A missing image draws a magenta box, so a check or a reviewer sees it.
-        ctx.fillStyle = "#ff00ff";
-        ctx.fillRect(-50, -50, 100, 100);
-        return;
-      }
-      const [w, h] = valueAt<Vec2>(layer.props.size, frame, [img.width, img.height]);
-      const fit = layer.props.fit ?? "fill";
-      let dw = w, dh = h;
-      if (fit !== "fill") {
-        const k = fit === "contain" ? Math.min(w / img.width, h / img.height) : Math.max(w / img.width, h / img.height);
-        dw = img.width * k;
-        dh = img.height * k;
-      }
-      if (fit === "cover") {
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(-w / 2, -h / 2, w, h);
-        ctx.clip();
-        ctx.drawImage(img, -dw / 2, -dh / 2, dw, dh);
-        ctx.restore();
-      } else ctx.drawImage(img, -dw / 2, -dh / 2, dw, dh);
-      return;
-    }
-    case "particles":
-      drawParticles(ctx, layer, frame, fc.project.rate);
-      return;
+    case "solid": return drawSolid(fc, ctx, layer, frame);
+    case "rect": return drawRect(ctx, layer, frame);
+    case "ellipse": return drawEllipse(ctx, layer, frame);
+    case "polygon": return drawPolygon(ctx, layer, frame);
+    case "path": return drawPath(ctx, layer, frame);
+    case "text": return drawText(ctx, layer, frame);
+    case "image": return drawImageLayer(fc, ctx, layer, frame);
+    case "particles": return drawParticles(ctx, layer, frame, fc.project.rate);
   }
 }
 
@@ -481,7 +485,7 @@ function drawLayer(fc: FrameContext, ctx: Ctx, layer: Layer, frame: number, extr
 /** A copy of a shape or text layer in one colour, for a glow of that colour. */
 function tinted(layer: Layer, color: string | undefined): Layer {
   if (!color) return layer;
-  const p: any = { ...(layer as any).props };
+  const p: Record<string, unknown> = { ...layer.props };
   if ((p.fill !== undefined && p.fill !== null) || layer.type === "text") p.fill = color;
   if (p.stroke) p.stroke = color;
   if (layer.type === "solid") p.color = color;
@@ -489,7 +493,7 @@ function tinted(layer: Layer, color: string | undefined): Layer {
   return { ...layer, props: p } as Layer;
 }
 
-function drawRepeater(fc: FrameContext, ctx: Ctx, layer: Extract<Layer, { type: "repeater" }>, frame: number) {
+function drawRepeater(fc: FrameContext, ctx: Ctx, layer: LayerOf<"repeater">, frame: number) {
   const src = fc.shot.layerMap[layer.props.source];
   if (!src) return;
   const count = Math.max(0, Math.round(valueAt<number>(layer.props.count, frame, 1)));
@@ -519,9 +523,10 @@ function paintBackground(ctx: Ctx, bg: Paint | undefined, w: number, h: number, 
 
 /**
  * Draw frame `frame` of a shot. The canvas must be `project.width * scale`
- * by `project.height * scale` pixels.
+ * by `project.height * scale` pixels. A null context is an error.
  */
-export function renderShotFrame(ctx: Ctx, fc: FrameContext) {
+export function renderShotFrame(canvasCtx: Ctx | null, fc: FrameContext) {
+  const ctx = context2d(canvasCtx);
   const { shot, frame, project, scale } = fc;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   paintBackground(ctx, shot.background, project.width, project.height, scale);
@@ -540,7 +545,7 @@ export function renderShotFrame(ctx: Ctx, fc: FrameContext) {
     if (layer.matte && shot.layerMap[layer.matte.layer]) {
       const src = shot.layerMap[layer.matte.layer];
       const a = fc.env.createCanvas(W, H), b = fc.env.createCanvas(W, H);
-      const actx = a.getContext("2d"), bctx = b.getContext("2d");
+      const actx = context2d(a.getContext("2d")), bctx = context2d(b.getContext("2d"));
       drawLayer(fc, actx, { ...layer, blend: "normal" }, frame);
       if (visible(src, frame, shot.duration)) drawLayer(fc, bctx, { ...src, hidden: false, blend: "normal" }, frame);
       actx.setTransform(1, 0, 0, 1, 0, 0);
@@ -599,7 +604,7 @@ export function renderTimelineFrame(ctx: Ctx, project: ProjectFile, tl: Timeline
     // A crossfade: the later clip comes in over the earlier one.
     const t = c.transition.duration > 0 ? (frame - c.start + 1) / (c.transition.duration + 1) : 1;
     const off = env.createCanvas(W, H);
-    const octx = off.getContext("2d");
+    const octx = context2d(off.getContext("2d"));
     renderShotFrame(octx, { project, shot: c.shot, frame: frame - c.start + c.srcIn, env, scale });
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);

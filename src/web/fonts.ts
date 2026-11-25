@@ -12,6 +12,7 @@ import { get, mediaUrl } from "./api.js";
 import { fontInfo } from "../format/fontname.js";
 import type { Project } from "../format/types.js";
 import { sceneShot } from "../format/render.js";
+import type { FontFace as ServerFace } from "../api/types.js";
 
 const loaded = new Map<string, Promise<string[]>>();
 const system = new Map<string, Promise<boolean>>();
@@ -51,7 +52,7 @@ function loadSystem(family: string): Promise<boolean> {
   const key = family.toLowerCase();
   let job = system.get(key);
   if (!job) {
-    job = get(`/api/fonts?family=${encodeURIComponent(family)}`).then(async (faces: { i: number; weight: number; italic: boolean }[]) => {
+    job = get<ServerFace[]>(`/api/fonts?family=${encodeURIComponent(family)}`).then(async (faces) => {
       const ok = await Promise.all(faces.map((f) => addFace(family,
         `url("${mediaUrl(`/api/fonts/file?family=${encodeURIComponent(family)}&i=${f.i}`)}")`,
         { weight: String(f.weight), style: f.italic ? "italic" : "normal" })));

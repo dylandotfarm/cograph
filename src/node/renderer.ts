@@ -16,14 +16,21 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, extname, join } from "node:path";
 import { createCanvas, GlobalFonts, loadImage, type Image } from "@napi-rs/canvas";
-import type { Project, RenderTarget, Rate } from "../format/types.js";
+import type { Project, RenderTarget, Rate, Layer, AudioPlacement } from "../format/types.js";
 import { targetLabel } from "../format/types.js";
 import { buildTarget } from "../format/timeline.js";
-import { renderTimelineFrame, type RenderEnv } from "../format/render.js";
+import { renderTimelineFrame, type RenderEnv, type Timeline, type Ctx } from "../format/render.js";
 import { mixTimeline, peaksPerFrame, encodeWav, type Stereo } from "../format/audio.js";
-import { timecode, fps } from "../format/animate.js";
+import { timecode } from "../format/animate.js";
 import { systemFontDirs } from "./fonts.js";
-import { FFMPEG, FFPROBE, decodeAudio, loudness, probe, run } from "./media.js";
+import { FFMPEG, FFPROBE, decodeAudio, loudness, probe, run, parseProbe } from "./media.js";
+import { errorMessage } from "./errors.js";
+import {
+  videoChecks, blackFramesCheck, frozenFramesCheck, loudnessCheck, fontsCheck, assetsCheck, compareCheck, overallStatus,
+  type Check, type Checks, type FrameStats,
+} from "./checks.js";
+
+export type { Check, Checks, CheckStatus, FrameStats } from "./checks.js";
 
 export const RENDERER_VERSION = "cograph-render 0.1.0";
 const GRID_W = 16, GRID_H = 9;
@@ -47,28 +54,6 @@ export interface RenderOptions {
   signal?: AbortSignal;
   /** Information to write into the manifest. */
   info?: Record<string, unknown>;
-}
-
-export interface FrameStats {
-  grid: [number, number];
-  /** For each frame, GRID_W * GRID_H brightness values from 0 to 255. */
-  frames: number[][];
-}
-
-export type CheckStatus = "pass" | "warn" | "fail" | "info";
-
-export interface Check {
-  id: string;
-  title: string;
-  status: CheckStatus;
-  detail: string;
-  /** Frame ranges [first, last] that the check found, for markers on the timeline. */
-  ranges?: [number, number][];
-}
-
-export interface Checks {
-  status: CheckStatus;
-  checks: Check[];
 }
 
 export interface RenderResult {
@@ -105,28 +90,6 @@ function brightnessGrid(rgba: Uint8Array | Buffer, w: number, h: number): { grid
 
 function gcd(a: number, b: number): number {
   return b ? gcd(b, a % b) : a;
-}
-
-/** True when ffprobe's "n/d" is the same rational rate as [n, d]. */
-function sameRate(probed: string | null, rate: Rate): boolean {
-  const m = /^(\d+)\/(\d+)$/.exec(probed ?? "");
-  if (!m) return false;
-  return Number(m[1]) * rate[1] === Number(m[2]) * rate[0];
-}
-
-function ranges(frames: number[]): [number, number][] {
-  const out: [number, number][] = [];
-  for (const f of frames) {
-    const last = out[out.length - 1];
-    if (last && f === last[1] + 1) last[1] = f;
-    else out.push([f, f]);
-  }
-  return out;
-}
-
-function fmtRanges(r: [number, number][], max = 6): string {
-  const s = r.slice(0, max).map(([a, b]) => (a === b ? `${a}` : `${a}-${b}`)).join(", ");
-  return r.length > max ? `${s} and ${r.length - max} more` : s;
 }
 
 /** Write a frame to ffmpeg. If ffmpeg stops, the wait ends with an error, not never. */
@@ -166,57 +129,48 @@ async function loadAssets(project: Project, resolveAsset: (p: string) => string 
   return { images, missing };
 }
 
-/** Render `target` of `project` into the directory `out`. */
-export async function renderPackage(project: Project, target: RenderTarget, out: string, opts: RenderOptions): Promise<RenderResult> {
-  registerSystemFonts();
-  const t0 = Date.now();
-  mkdirSync(join(out, "frames"), { recursive: true });
-  const log: string[] = [];
-  const pf = project.project;
-  const scale = opts.scale ?? 1;
+/** The size of the video and of the proxy frames. Each one is even, for H.264. */
+interface PackageSize { W: number; H: number; pw: number; ph: number }
+
+function packageSize(pf: Project["project"], scale: number): PackageSize {
   const W = Math.round((pf.width * scale) / 2) * 2, H = Math.round((pf.height * scale) / 2) * 2;
   const pw = Math.min(PROXY_MAX_W, W), ph = Math.round((H * pw) / W / 2) * 2;
-  const { timeline, audio } = buildTarget(project, target);
-  const total = timeline.duration;
+  return { W, H, pw, ph };
+}
 
-  const { images, missing } = await loadAssets(project, opts.resolveAsset);
-  const usedImages = new Set<string>();
-  for (const c of timeline.clips) for (const l of Object.values(c.shot.layerMap)) if (l.type === "image") usedImages.add(l.props.asset);
-  const missingUsed = [...usedImages].filter((a) => !images.has(a));
-
-  const env: RenderEnv = {
-    createCanvas: (w, h) => createCanvas(w, h) as any,
-    image: (a) => images.get(a) ?? null,
-  };
-
-  // Mix the sound.
-  let mix: Stereo | null = null;
+/** Decode the sound files of the cues and mix the target. A missing sound file goes into `missing`. */
+async function mixSound(project: Project, audio: AudioPlacement[], total: number, resolveAsset: (p: string) => string | null, missing: string[]): Promise<Stereo | null> {
   const decoded = new Map<string, Stereo>();
   for (const p of audio) {
     const cue = project.sound[p.cue];
     if (cue?.type === "asset" && !decoded.has(cue.asset)) {
-      const file = opts.resolveAsset(cue.asset);
+      const file = resolveAsset(cue.asset);
       if (file && existsSync(file)) decoded.set(cue.asset, await decodeAudio(file));
       else missing.push(cue.asset);
     }
   }
-  mix = mixTimeline(audio, project.sound, total, pf.rate, (cue) => decoded.get(cue.asset));
-  const wav = join(out, "audio.wav");
-  if (mix) writeFileSync(wav, encodeWav(mix));
-  writeFileSync(join(out, "peaks.json"), JSON.stringify(mix ? peaksPerFrame(mix, total, pf.rate) : []));
+  return mixTimeline(audio, project.sound, total, project.project.rate, (cue) => decoded.get(cue.asset));
+}
 
-  const rate = `${pf.rate[0]}/${pf.rate[1]}`;
-  const args = [
+/** The ffmpeg arguments: raw frames on stdin go to video.mp4 and to the proxy JPEGs. */
+function encoderArgs(out: string, size: PackageSize, rate: Rate, draft: boolean, wav: string | null): string[] {
+  return [
     "-y", "-hide_banner", "-loglevel", "error",
-    "-f", "rawvideo", "-pix_fmt", "rgba", "-s", `${W}x${H}`, "-r", rate, "-i", "pipe:0",
-    ...(mix ? ["-i", wav] : []),
-    "-map", "0:v", ...(mix ? ["-map", "1:a"] : []),
-    "-c:v", "libx264", "-preset", "veryfast", "-crf", scale < 1 ? "26" : "18", "-pix_fmt", "yuv420p", "-movflags", "+faststart",
-    ...(mix ? ["-c:a", "aac", "-b:a", "192k"] : []),
+    "-f", "rawvideo", "-pix_fmt", "rgba", "-s", `${size.W}x${size.H}`, "-r", `${rate[0]}/${rate[1]}`, "-i", "pipe:0",
+    ...(wav ? ["-i", wav] : []),
+    "-map", "0:v", ...(wav ? ["-map", "1:a"] : []),
+    "-c:v", "libx264", "-preset", "veryfast", "-crf", draft ? "26" : "18", "-pix_fmt", "yuv420p", "-movflags", "+faststart",
+    ...(wav ? ["-c:a", "aac", "-b:a", "192k"] : []),
     join(out, "video.mp4"),
-    "-map", "0:v", "-vf", `scale=${pw}:${ph}`, "-q:v", "3", "-start_number", "0", join(out, "frames", "%05d.jpg"),
+    "-map", "0:v", "-vf", `scale=${size.pw}:${size.ph}`, "-q:v", "3", "-start_number", "0", join(out, "frames", "%05d.jpg"),
   ];
-  log.push(`${FFMPEG} ${args.join(" ")}`);
+}
+
+/**
+ * Draw each frame, measure it, and give it to ffmpeg. The function returns
+ * when ffmpeg has written all files, and throws when ffmpeg fails.
+ */
+async function encodeFrames(args: string[], size: PackageSize, total: number, draw: (ctx: Ctx, frame: number) => void, opts: RenderOptions): Promise<{ stats: FrameStats; means: number[] }> {
   const ff = spawn(FFMPEG, args, { stdio: ["pipe", "ignore", "pipe"] });
   let ffErr = "";
   ff.stderr.on("data", (d) => { ffErr += d; });
@@ -226,7 +180,7 @@ export async function renderPackage(project: Project, target: RenderTarget, out:
   });
   ff.stdin.on("error", () => {});
 
-  const canvas = createCanvas(W, H);
+  const canvas = createCanvas(size.W, size.H);
   const ctx = canvas.getContext("2d");
   const stats: FrameStats = { grid: [GRID_W, GRID_H], frames: [] };
   const means: number[] = [];
@@ -237,9 +191,9 @@ export async function renderPackage(project: Project, target: RenderTarget, out:
       ctx.globalAlpha = 1;
       ctx.globalCompositeOperation = "source-over";
       ctx.filter = "none";
-      renderTimelineFrame(ctx, pf, timeline, f, env, W / pf.width);
+      draw(ctx, f);
       const data = canvas.data();
-      const g = brightnessGrid(data, W, H);
+      const g = brightnessGrid(data, size.W, size.H);
       stats.frames.push(g.grid);
       means.push(g.mean);
       await writeFrame(ff.stdin, data, done);
@@ -253,98 +207,61 @@ export async function renderPackage(project: Project, target: RenderTarget, out:
   }
   const code = await done;
   if (code !== 0) throw new Error(`ffmpeg failed (exit ${code}): ${ffErr.trim().slice(-2000)}`);
+  return { stats, means };
+}
+
+/** The values that `pick` gives for the layers of all clips of a timeline. Null is no value. */
+function usedByLayers(timeline: Timeline, pick: (l: Layer) => string | null): Set<string> {
+  const used = new Set<string>();
+  for (const c of timeline.clips) for (const l of Object.values(c.shot.layerMap)) { const v = pick(l); if (v !== null) used.add(v); }
+  return used;
+}
+
+/** Render `target` of `project` into the directory `out`. */
+export async function renderPackage(project: Project, target: RenderTarget, out: string, opts: RenderOptions): Promise<RenderResult> {
+  registerSystemFonts();
+  const t0 = Date.now();
+  mkdirSync(join(out, "frames"), { recursive: true });
+  const pf = project.project;
+  const scale = opts.scale ?? 1;
+  const size = packageSize(pf, scale);
+  const { W, H, pw, ph } = size;
+  const { timeline, audio } = buildTarget(project, target);
+  const total = timeline.duration;
+
+  const { images, missing } = await loadAssets(project, opts.resolveAsset);
+  const usedImages = usedByLayers(timeline, (l) => (l.type === "image" ? l.props.asset : null));
+  const missingUsed = [...usedImages].filter((a) => !images.has(a));
+  const env: RenderEnv = {
+    createCanvas: (w, h) => createCanvas(w, h),
+    image: (a) => images.get(a) ?? null,
+  };
+
+  const mix = await mixSound(project, audio, total, opts.resolveAsset, missing);
+  const wav = join(out, "audio.wav");
+  if (mix) writeFileSync(wav, encodeWav(mix));
+  writeFileSync(join(out, "peaks.json"), JSON.stringify(mix ? peaksPerFrame(mix, total, pf.rate) : []));
+
+  const args = encoderArgs(out, size, pf.rate, scale < 1, mix ? wav : null);
+  const log = [`${FFMPEG} ${args.join(" ")}`];
+  const { stats, means } = await encodeFrames(args, size, total, (ctx, f) => renderTimelineFrame(ctx, pf, timeline, f, env, W / pf.width), opts);
   writeFileSync(join(out, "stats.json"), JSON.stringify(stats));
 
   // The contact sheet: twelve frames, four in each row, with the frame number.
   await contactSheet(out, total, pf.rate, pw, ph);
 
-  // The checks.
-  const checks: Check[] = [];
   const written = readdirSync(join(out, "frames")).filter((f) => f.endsWith(".jpg")).length;
-  const pr = await probe(join(out, "video.mp4"));
-  checks.push({
-    id: "frame-count", title: "Frame count",
-    status: written === total && pr.frames === total ? "pass" : "fail",
-    detail: `expected ${total}, the video has ${pr.frames ?? "?"}, the proxy has ${written}`,
-  });
-  checks.push({
-    id: "frame-rate", title: "Frame rate",
-    status: sameRate(pr.rate, pf.rate) ? "pass" : "fail",
-    detail: `expected ${rate} (${fps(pf.rate).toFixed(3)} fps), the video has ${pr.rate}`,
-  });
-  const black = means.map((m, i) => (m < 3 ? i : -1)).filter((i) => i >= 0);
-  const blackR = ranges(black);
-  checks.push({
-    id: "black-frames", title: "Black frames",
-    status: black.length === 0 ? "pass" : black.length > total / 2 ? "fail" : "warn",
-    detail: black.length === 0 ? "no black frames" : `${black.length} black frames: ${fmtRanges(blackR)}`,
-    ranges: blackR,
-  });
-  const frozen: number[] = [];
-  for (let f = 1; f < total; f++) {
-    const a = stats.frames[f - 1], b = stats.frames[f];
-    let d = 0;
-    for (let i = 0; i < a.length; i++) d = Math.max(d, Math.abs(a[i] - b[i]));
-    if (d === 0) frozen.push(f);
-  }
-  const holdLimit = Math.round(fps(pf.rate));
-  // A run of k equal pairs is k + 1 equal frames.
-  const longHolds = ranges(frozen).filter(([a, b]) => b - a + 2 >= holdLimit).map(([a, b]) => [a - 1, b] as [number, number]);
-  checks.push({
-    id: "frozen-frames", title: "Frozen frames",
-    status: longHolds.length === 0 ? "pass" : "warn",
-    detail: longHolds.length === 0 ? `no hold of ${holdLimit} frames or more` : `the picture holds still at frames ${fmtRanges(longHolds)}`,
-    ranges: longHolds,
-  });
+  const checks: Check[] = [...videoChecks(total, pf.rate, await probe(join(out, "video.mp4")), written), blackFramesCheck(means), frozenFramesCheck(stats.frames, pf.rate)];
   if (mix) {
-    const ld = await loudness(wav).catch((e) => ({ integrated: null, truePeak: null, error: String(e.message) }));
-    const targetLufs = pf.loudness ?? -16;
-    const peakBad = ld.truePeak !== null && ld.truePeak > -1;
-    const lufsOff = ld.integrated !== null && Math.abs(ld.integrated - targetLufs) > 3;
-    checks.push("error" in ld ? { id: "loudness", title: "Loudness", status: "warn", detail: `not measured: ${ld.error}` } : {
-      id: "loudness", title: "Loudness",
-      status: peakBad ? "fail" : lufsOff ? "warn" : "pass",
-      detail: `integrated ${ld.integrated ?? "-inf"} LUFS (target ${targetLufs}), peak ${ld.truePeak ?? "-inf"} dBFS (limit -1)`,
-    });
+    const ld = await loudness(wav).catch((e: unknown) => ({ error: errorMessage(e) }));
+    checks.push(loudnessCheck(ld, pf.loudness ?? -16));
   } else {
     checks.push({ id: "loudness", title: "Loudness", status: "info", detail: "the target has no sound" });
   }
-  // A text layer that names a font the renderer does not have draws with a fallback face.
-  const usedFonts = new Set<string>();
-  for (const c of timeline.clips) for (const l of Object.values(c.shot.layerMap)) if (l.type === "text") usedFonts.add(l.props.font ?? "DejaVu Sans");
-  const noFont = [...usedFonts].filter((f) => !GlobalFonts.has(f));
-  checks.push(noFont.length
-    ? { id: "fonts", title: "Fonts", status: "warn", detail: `no font ${noFont.map((f) => `"${f}"`).join(", ")}: the text draws with a fallback face. Bring the font file in with cograph import (its family is the file name without the extension)` }
-    : { id: "fonts", title: "Fonts", status: "pass", detail: `${usedFonts.size} font${usedFonts.size === 1 ? "" : "s"}: ${[...usedFonts].join(", ")}` });
-  if (missing.length || missingUsed.length) {
-    checks.push({ id: "assets", title: "Assets", status: missingUsed.length ? "fail" : "warn", detail: `missing files: ${[...new Set([...missingUsed, ...missing])].join(", ")}` });
-  } else {
-    checks.push({ id: "assets", title: "Assets", status: "pass", detail: `${Object.keys(project.assets.assets).length} assets in the manifest, none missing` });
-  }
-  if (opts.compareTo) {
-    const prev = opts.compareTo.stats.frames;
-    const changed: number[] = [];
-    for (let f = 0; f < total; f++) {
-      const a = prev[f], b = stats.frames[f];
-      if (!a) { changed.push(f); continue; }
-      // A frame changed when one cell of the grid changed its mean brightness by 2 or more.
-      let d = 0;
-      for (let i = 0; i < b.length; i++) d = Math.max(d, Math.abs(a[i] - b[i]));
-      if (d >= 2) changed.push(f);
-    }
-    const cr = ranges(changed);
-    checks.push({
-      id: "compare", title: "Compare with the approved render",
-      status: "info",
-      detail: prev.length !== total
-        ? `the length changed from ${prev.length} to ${total} frames; ${changed.length} frames differ`
-        : changed.length === 0 ? "no visible change" : `${changed.length} of ${total} frames changed: ${fmtRanges(cr)}`,
-      ranges: cr,
-    });
-  }
-  const order: CheckStatus[] = ["fail", "warn", "pass", "info"];
-  const status = order.find((s) => s !== "info" && checks.some((c) => c.status === s)) ?? "pass";
-  const result: Checks = { status, checks };
+  checks.push(fontsCheck(usedByLayers(timeline, (l) => (l.type === "text" ? l.props.font ?? "DejaVu Sans" : null)), (f) => GlobalFonts.has(f)));
+  checks.push(assetsCheck(missingUsed, missing, Object.keys(project.assets.assets).length));
+  if (opts.compareTo) checks.push(compareCheck(opts.compareTo.stats.frames, stats.frames));
+  const result: Checks = { status: overallStatus(checks), checks };
   writeFileSync(join(out, "checks.json"), JSON.stringify(result, null, 2));
   const seconds = (Date.now() - t0) / 1000;
   writeFileSync(join(out, "manifest.json"), JSON.stringify({
@@ -398,10 +315,50 @@ export async function renderStill(project: Project, target: RenderTarget, frame:
   const { timeline } = buildTarget(project, target);
   const c = createCanvas(W, H);
   renderTimelineFrame(c.getContext("2d"), pf, timeline, Math.max(0, Math.min(timeline.duration - 1, frame)), {
-    createCanvas: (w, h) => createCanvas(w, h) as any,
+    createCanvas: (w, h) => createCanvas(w, h),
     image: (a) => images.get(a) ?? null,
   }, scale);
   writeFileSync(file, c.toBuffer("image/png"));
+}
+
+/**
+ * The frame rate of a video stream from ffprobe, in lowest terms. The average
+ * rate comes first. A rate that ffprobe does not know is 30 fps.
+ */
+export function probedRate(v: { avg_frame_rate?: string; r_frame_rate?: string } | undefined): Rate {
+  const rm = /^(\d+)\/(\d+)$/.exec(v?.avg_frame_rate && v.avg_frame_rate !== "0/0" ? v.avg_frame_rate : v?.r_frame_rate ?? "");
+  if (!rm || !(Number(rm[2]) > 0 && Number(rm[1]) > 0)) return [30, 1];
+  const g = gcd(Number(rm[1]), Number(rm[2]));
+  return [Number(rm[1]) / g, Number(rm[2]) / g];
+}
+
+/** The proxies of a video: one JPEG for each frame, and an H.264 MP4. */
+async function videoProxies(file: string, name: string, out: string, rate: Rate, pw: number, ph: number, onProgress?: (p: number) => void) {
+  // One JPEG for each frame, at a constant rate, so frame N is always the same picture.
+  const a = await run(FFMPEG, ["-v", "error", "-y", "-i", file, "-vf", `fps=${rate[0]}/${rate[1]},scale=${pw}:${ph}`, "-q:v", "3", "-start_number", "0", join(out, "frames", "%05d.jpg")]);
+  if (a.code !== 0) throw new Error(`ffmpeg cannot read the frames of ${name}: ${a.stderr.trim().slice(-500)}`);
+  onProgress?.(0.6);
+  const b = await run(FFMPEG, ["-v", "error", "-y", "-i", file, "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", join(out, "video.mp4")]);
+  if (b.code !== 0) throw new Error(`ffmpeg cannot make an MP4 of ${name}: ${b.stderr.trim().slice(-500)}`);
+}
+
+const WAVE_W = PROXY_MAX_W, WAVE_H = 540;
+
+/** For a sound file: a frame for each frame of time, with the waveform, so notes have frames too. */
+function waveformFrames(name: string, out: string, frames: number, rate: Rate, peaks: [number, number][]) {
+  const c = createCanvas(WAVE_W, WAVE_H);
+  const x = c.getContext("2d");
+  for (let f = 0; f < frames; f++) {
+    x.fillStyle = "#121212"; x.fillRect(0, 0, c.width, c.height);
+    x.fillStyle = "#4a5a8a";
+    for (let i = 0; i < c.width; i++) {
+      const pk = peaks[Math.floor((i / c.width) * frames)] ?? [0, 0];
+      x.fillRect(i, 270 - pk[1] * 240, 1, Math.max(1, (pk[1] - pk[0]) * 240));
+    }
+    x.fillStyle = "#f5f5f5"; x.fillRect(Math.round((f / frames) * c.width), 0, 2, 540);
+    x.font = '20px "DejaVu Sans Mono"'; x.fillText(`${name}  ${timecode(f, rate)}`, 16, 30);
+    writeFileSync(join(out, "frames", `${String(f).padStart(5, "0")}.jpg`), c.toBuffer("image/jpeg", 80));
+  }
 }
 
 /**
@@ -415,26 +372,14 @@ export async function ingestPackage(file: string, name: string, out: string, onP
   mkdirSync(join(out, "frames"), { recursive: true });
   const r = await run(FFPROBE, ["-v", "error", "-show_entries", "stream=codec_type,r_frame_rate,avg_frame_rate,width,height,nb_frames:format=duration", "-of", "json", file]);
   if (r.code !== 0) throw new Error(`ffprobe cannot read ${name}: ${r.stderr.trim()}`);
-  const j = JSON.parse(r.stdout.toString());
-  const v = (j.streams ?? []).find((s: any) => s.codec_type === "video");
-  const hasAudio = (j.streams ?? []).some((s: any) => s.codec_type === "audio");
+  const j = parseProbe(r.stdout);
+  const v = (j.streams ?? []).find((s) => s.codec_type === "video");
+  const hasAudio = (j.streams ?? []).some((s) => s.codec_type === "audio");
   const duration = Number(j.format?.duration ?? 0);
-  let rate: Rate = [30, 1];
-  const rm = /^(\d+)\/(\d+)$/.exec(v?.avg_frame_rate && v.avg_frame_rate !== "0/0" ? v.avg_frame_rate : v?.r_frame_rate ?? "");
-  if (rm && Number(rm[2]) > 0 && Number(rm[1]) > 0) {
-    const g = gcd(Number(rm[1]), Number(rm[2]));
-    rate = [Number(rm[1]) / g, Number(rm[2]) / g];
-  }
+  const rate = probedRate(v);
   let W = v?.width ?? 0, H = v?.height ?? 0;
   const pw = v ? Math.min(PROXY_MAX_W, W - (W % 2)) : 0, ph = v ? Math.round((H * pw) / W / 2) * 2 : 0;
-  if (v) {
-    // One JPEG for each frame, at a constant rate, so frame N is always the same picture.
-    const a = await run(FFMPEG, ["-v", "error", "-y", "-i", file, "-vf", `fps=${rate[0]}/${rate[1]},scale=${pw}:${ph}`, "-q:v", "3", "-start_number", "0", join(out, "frames", "%05d.jpg")]);
-    if (a.code !== 0) throw new Error(`ffmpeg cannot read the frames of ${name}: ${a.stderr.trim().slice(-500)}`);
-    onProgress?.(0.6);
-    const b = await run(FFMPEG, ["-v", "error", "-y", "-i", file, "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", join(out, "video.mp4")]);
-    if (b.code !== 0) throw new Error(`ffmpeg cannot make an MP4 of ${name}: ${b.stderr.trim().slice(-500)}`);
-  }
+  if (v) await videoProxies(file, name, out, rate, pw, ph, onProgress);
   const frames = v ? readdirSync(join(out, "frames")).filter((f) => f.endsWith(".jpg")).length : Math.max(1, Math.round((duration * rate[0]) / rate[1]));
   let peaks: [number, number][] = [];
   if (hasAudio) {
@@ -444,27 +389,14 @@ export async function ingestPackage(file: string, name: string, out: string, onP
   }
   writeFileSync(join(out, "peaks.json"), JSON.stringify(peaks));
   if (!v) {
-    // A sound file: a frame for each frame of time, with the waveform, so notes have frames too.
-    const c = createCanvas(PROXY_MAX_W, 540);
-    const x = c.getContext("2d");
-    for (let f = 0; f < frames; f++) {
-      x.fillStyle = "#121212"; x.fillRect(0, 0, c.width, c.height);
-      x.fillStyle = "#4a5a8a";
-      for (let i = 0; i < c.width; i++) {
-        const pk = peaks[Math.floor((i / c.width) * frames)] ?? [0, 0];
-        x.fillRect(i, 270 - pk[1] * 240, 1, Math.max(1, (pk[1] - pk[0]) * 240));
-      }
-      x.fillStyle = "#f5f5f5"; x.fillRect(Math.round((f / frames) * c.width), 0, 2, 540);
-      x.font = '20px "DejaVu Sans Mono"'; x.fillText(`${name}  ${timecode(f, rate)}`, 16, 30);
-      writeFileSync(join(out, "frames", `${String(f).padStart(5, "0")}.jpg`), c.toBuffer("image/jpeg", 80));
-    }
-    W = PROXY_MAX_W; H = 540;
+    waveformFrames(name, out, frames, rate, peaks);
+    W = WAVE_W; H = WAVE_H;
   }
-  await contactSheet(out, frames, rate, pw || PROXY_MAX_W, ph || 540);
+  await contactSheet(out, frames, rate, pw || WAVE_W, ph || WAVE_H);
   const checks: Checks = { status: "info", checks: [{ id: "source", title: "Source", status: "info", detail: `${name}: ${v ? `${W}x${H}, ` : ""}${frames} frames at ${rate[0]}/${rate[1]}${hasAudio ? ", with sound" : ""}` }] };
   writeFileSync(join(out, "checks.json"), JSON.stringify(checks, null, 2));
   const seconds = (Date.now() - t0) / 1000;
-  const result = { frames, width: W, height: H, proxyWidth: pw || PROXY_MAX_W, proxyHeight: ph || 540, rate, hasAudio, checks, seconds };
+  const result = { frames, width: W, height: H, proxyWidth: pw || WAVE_W, proxyHeight: ph || WAVE_H, rate, hasAudio, checks, seconds };
   writeFileSync(join(out, "manifest.json"), JSON.stringify({ tool: RENDERER_VERSION, source: name, ...result }, null, 2));
   return result;
 }
