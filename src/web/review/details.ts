@@ -1,7 +1,7 @@
 /** The details under the player: the checks, the changes since the last approved version, and the history. */
 import { h, clear, md } from "../dom.js";
 import { get } from "../api.js";
-import type { Render, RenderChanges } from "../../api/types.js";
+import { type Render, RenderChanges } from "../../api/types.js";
 import { open } from "./data.js";
 import type { ReviewView } from "./view.js";
 
@@ -14,7 +14,7 @@ export async function paintBottom(v: ReviewView) {
   let body: HTMLElement;
   if (v.bottomTab === "checks") body = checksBody(v.render);
   else {
-    if (!v.changesData && !v.render.draft) v.changesData = await get<RenderChanges>(`/api/renders/${v.render.id}/changes`).catch(() => null);
+    if (!v.changesData && !v.render.draft) v.changesData = await get(`/api/renders/${v.render.id}/changes`, RenderChanges).catch(() => null);
     const d = v.changesData;
     if (v.render.draft) body = h("div.dim", null, "A draft renders the worktree as it is; it has no commit.");
     else if (!d) body = h("div.dim", null, "loading…");

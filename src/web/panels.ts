@@ -2,6 +2,7 @@
  * The smaller tabs: the changes of a thread, the asset store, the merge queue,
  * and artifacts.
  */
+import * as z from "zod/mini";
 import { h, clear, act, toast, box, ago } from "./dom.js";
 import { api, get, post, mediaUrl } from "./api.js";
 import { state, onEvent, currentThread } from "./state.js";
@@ -10,7 +11,7 @@ import { colorDiff } from "./review.js";
 import { listTargets } from "../format/timeline.js";
 import { targetLabel } from "../format/types.js";
 import { errorMessage } from "../node/errors.js";
-import type { ApiErrorBody, Approved, Artifact, Change, Merge, Ok, ProjectSource, StoreAsset, Thread, ThreadDiff, Uploaded } from "../api/types.js";
+import { type ApiErrorBody, Approved, Artifact, Change, Merge, Ok, ProjectSource, StoreAsset, type Thread, ThreadDiff, type Uploaded } from "../api/types.js";
 
 function size(n: number): string {
   if (n < 1024) return `${n} B`;
@@ -25,8 +26,8 @@ export function mountChanges(el: HTMLElement): () => void {
   let disposed = false;
   const load = async () => {
     const t = currentThread();
-    const changes = await get<Change[]>(`/api/projects/${state.projectId}/changes${t ? `?thread=${t.id}` : ""}`);
-    const diff = t ? await get<ThreadDiff>(`/api/threads/${t.id}/diff`).catch(() => null) : null;
+    const changes = await get(`/api/projects/${state.projectId}/changes${t ? `?thread=${t.id}` : ""}`, z.array(Change));
+    const diff = t ? await get(`/api/threads/${t.id}/diff`, ThreadDiff).catch(() => null) : null;
     if (disposed) return;
     const patch = h("pre.diff", { hidden: true }, diff ? colorDiff(diff.patch) : []);
     clear(el, h("div.scroll", null,
@@ -54,7 +55,7 @@ export function mountAssets(el: HTMLElement): () => void {
   let disposed = false;
   const chosen = new Set<string>();
   const load = async () => {
-    const assets = await get<StoreAsset[]>(`/api/projects/${state.projectId}/assets`);
+    const assets = await get(`/api/projects/${state.projectId}/assets`, z.array(StoreAsset));
     if (disposed) return;
     const unused = assets.filter((a) => a.branches.length === 0);
     const total = assets.reduce((n, a) => n + a.size, 0);
@@ -70,7 +71,7 @@ export function mountAssets(el: HTMLElement): () => void {
         });
         if (r && t) {
           const text = prompt(`What should the agent of "${t.title}" do with ${f.name}? (optional)`, "") ?? "";
-          await act(() => post<{ path: string }>(`/api/threads/${t.id}/give-asset`, { hash: r.hash, name: f.name, text }));
+          await act(() => post(`/api/threads/${t.id}/give-asset`, z.object({ path: z.string() }), { hash: r.hash, name: f.name, text }));
         }
       }
       toast(t ? "uploaded, and the thread agent was told" : "uploaded to the store");
@@ -83,7 +84,7 @@ export function mountAssets(el: HTMLElement): () => void {
           h("button", { onclick: () => fileInput.click() }, t ? `+ upload and give to "${t.title}"` : "+ upload to the store"), fileInput,
           h("button.danger", { disabled: chosen.size === 0, onclick: () => {
             if (!confirm(`Remove ${chosen.size} unused files from the store? This cannot be undone.`)) return;
-            act(async () => { const r = await post<{ removed: string[] }>(`/api/projects/${state.projectId}/cleanup`, { hashes: [...chosen] }); toast(`removed ${r.removed.length} files`); chosen.clear(); load(); });
+            act(async () => { const r = await post(`/api/projects/${state.projectId}/cleanup`, z.object({ removed: z.array(z.string()) }), { hashes: [...chosen] }); toast(`removed ${r.removed.length} files`); chosen.clear(); load(); });
           } }, `cleanup: remove ${chosen.size} selected`),
           unused.length ? h("span.dim", null, ` ${unused.length} files (${size(unused.reduce((n, a) => n + a.size, 0))}) are not used on main or on a live branch`) : null),
         assets.length ? h("table.log", null,
@@ -107,7 +108,7 @@ export function mountAssets(el: HTMLElement): () => void {
 export function mountMerge(el: HTMLElement): () => void {
   let disposed = false;
   const load = async () => {
-    const merges = await get<Merge[]>(`/api/projects/${state.projectId}/merges`);
+    const merges = await get(`/api/projects/${state.projectId}/merges`, z.array(Merge));
     if (disposed) return;
     const title = (id: string) => state.threads.find((t) => t.id === id)?.title ?? id.slice(0, 8);
     clear(el, h("div.scroll", null, box("merge queue", [
@@ -121,7 +122,7 @@ export function mountMerge(el: HTMLElement): () => void {
           h("td", null, m.approved_by),
           h("td", null,
             m.merge_thread_id ? h("button.small", { onclick: () => selectThread(m.merge_thread_id) }, "open merge thread") : null,
-            ["failed", "conflict"].includes(m.status) ? h("button.small", { onclick: () => act(() => post<Ok>(`/api/merges/${m.id}/retry`), "queued again") }, "retry") : null)))) : h("div.dim", null, "The queue is empty."),
+            ["failed", "conflict"].includes(m.status) ? h("button.small", { onclick: () => act(() => post(`/api/merges/${m.id}/retry`, Ok), "queued again") }, "retry") : null)))) : h("div.dim", null, "The queue is empty."),
     ])));
   };
   const off = onEvent((e) => { if ((e.type === "merge" || e.type === "thread") && e.projectId === state.projectId) load(); });
@@ -162,9 +163,9 @@ async function loadArtifacts(v: ArtifactsView) {
   const t = currentThread();
   const q = t ? `?thread=${t.id}` : "";
   const [artifacts, approved, src] = await Promise.all([
-    get<Artifact[]>(`/api/projects/${state.projectId}/artifacts${q}`),
-    get<Approved[]>(`/api/projects/${state.projectId}/approved${q}`),
-    get<ProjectSource>(`/api/projects/${state.projectId}/source${q}`),
+    get(`/api/projects/${state.projectId}/artifacts${q}`, z.array(Artifact)),
+    get(`/api/projects/${state.projectId}/approved${q}`, z.array(Approved)),
+    get(`/api/projects/${state.projectId}/source${q}`, ProjectSource),
   ]);
   if (v.disposed) return;
   const d: ArtifactsData = { t, artifacts, approved };
@@ -202,7 +203,7 @@ function askBox(v: ArtifactsView, t: Thread, approved: Approved[]): HTMLElement 
       label ? `It delivers ${label}, which a person approved.` : "",
       `Make it in the format that this asks for, with any tool you have. Then deliver it with \`cograph artifact <file>${of.value ? ` --of ${of.value}` : ""} --request "<this request in a few words>"\`. Put a directory into one file first, for example a zip.`,
     ].filter(Boolean).join("\n");
-    act(async () => { await post<Ok>(`/api/threads/${t.id}/messages`, { text }); v.draft = ""; ta.value = ""; }, `asked the agent of "${t.title}"`);
+    act(async () => { await post(`/api/threads/${t.id}/messages`, Ok, { text }); v.draft = ""; ta.value = ""; }, `asked the agent of "${t.title}"`);
   };
   return box(`ask "${t.title}" for an artifact`, [
     ta, h("div.btns", null, of, h("button", { onclick: send }, "ask the agent")),
@@ -221,7 +222,7 @@ function artifactTable({ t, artifacts }: ArtifactsData): HTMLElement {
       t ? null : h("td", null, a.thread_id ? openThread(a.thread_id) : null),
       h("td.dim", null, `${a.author} · ${ago(a.created)}`),
       h("td", null, h("button.small", { title: "remove the artifact from this list; the file stays in the asset store", onclick: () => {
-        if (confirm(`Remove the artifact ${a.name}?`)) act(() => api<Ok>("DELETE", `/api/artifacts/${a.id}`), "removed");
+        if (confirm(`Remove the artifact ${a.name}?`)) act(() => api("DELETE", `/api/artifacts/${a.id}`, Ok), "removed");
       } }, "remove")))));
 }
 

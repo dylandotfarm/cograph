@@ -10,7 +10,7 @@ import { state, currentThread } from "./state.js";
 import { drawShapes } from "../format/annotate.js";
 import { Drawing } from "./draw.js";
 import { addToChat } from "./thread.js";
-import type { Note, SpaceItem } from "../api/types.js";
+import { Note, type SpaceItem } from "../api/types.js";
 
 export interface ImageSource {
   url: string;
@@ -176,7 +176,7 @@ function paintChat(v: ImageView) {
   const n = v.draw.draft.length;
   clear(v.chat,
     t ? h("button.primary", { title: "put the picture with the drawing into the chat; write your words there", onclick: async () => {
-      const d = await act(() => post<Note>(`/api/projects/${state.projectId}/drawovers`, { ...v.src.base, threadId: t.id, shapes: v.draw.draft }));
+      const d = await act(() => post(`/api/projects/${state.projectId}/drawovers`, Note, { ...v.src.base, threadId: t.id, shapes: v.draw.draft }));
       if (!d) return;
       addToChat(t.id, { kind: "drawover", id: d.id, label: `${v.src.label}${n ? ` · ${n} shape${n > 1 ? "s" : ""}` : ""}`, thumb: mediaUrl(`/api/drawovers/${d.id}/image`) });
       v.draw.clear();

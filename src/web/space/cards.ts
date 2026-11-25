@@ -2,7 +2,7 @@
  * The cards on the canvas of a space: their head, and the drag to move or
  * resize them.
  */
-import type { Ok, SpaceCard, SpaceItem } from "../../api/types.js";
+import { Ok, type SpaceCard, SpaceItem } from "../../api/types.js";
 import { api } from "../api.js";
 import { act, h } from "../dom.js";
 import { toChat } from "./data.js";
@@ -40,7 +40,7 @@ function card(sv: SpaceView, it: SpaceCard): HTMLElement {
       h("button.x", { title: "open (double-click)", onclick: (e: Event) => { e.stopPropagation(); openFocus(sv, it); } }, "⤢"),
       changes ? h("button.x", { title: "remove from the space", onclick: (e: Event) => {
         e.stopPropagation();
-        if (confirm(`Remove "${it.title}" from the space?`)) act(() => api<Ok>("DELETE", `/api/space/${it.id}`));
+        if (confirm(`Remove "${it.title}" from the space?`)) act(() => api("DELETE", `/api/space/${it.id}`, Ok));
       } }, "×") : null),
     poster(sv, it),
     it.meta?.note ? h("div.card-note", null, it.meta.note) : null,
@@ -70,6 +70,6 @@ function bindDrag(sv: SpaceView, it: SpaceCard, el: HTMLElement, handle: HTMLEle
     if (!start) return;
     const moved = it.x !== start.ix || it.y !== start.iy || it.w !== start.iw;
     start = null;
-    if (moved) act(() => api<SpaceItem>("PATCH", `/api/space/${it.id}`, { x: Math.round(it.x), y: Math.round(it.y), w: Math.round(it.w) }));
+    if (moved) act(() => api("PATCH", `/api/space/${it.id}`, SpaceItem, { x: Math.round(it.x), y: Math.round(it.y), w: Math.round(it.w) }));
   });
 }

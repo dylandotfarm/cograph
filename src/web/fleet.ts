@@ -3,13 +3,14 @@
  * network settings, and a chat with the fleet agent, which changes the
  * settings when a person asks in words.
  */
+import * as z from "zod/mini";
 import qrcode from "qrcode-generator";
 import { h, clear, act, toast, box, ago, md } from "./dom.js";
 import { get, post } from "./api.js";
 import { state, onEvent } from "./state.js";
 import { rename } from "./main.js";
 import { errorMessage } from "../node/errors.js";
-import type { Client, FleetChatLog, FleetInfo, FleetMessage, Ok, Worker } from "../api/types.js";
+import { Client, FleetChatLog, FleetInfo, type FleetMessage, Ok, Worker } from "../api/types.js";
 
 const MODES: { id: string; label: string; help: string }[] = [
   { id: "localhost", label: "localhost", help: "Only this machine can connect." },
@@ -97,17 +98,17 @@ function paintComposer(v: FleetView) {
   const send = async () => {
     const text = ta.value.trim();
     if (!text) return;
-    if (await act(() => post<Ok>("/api/fleet/chat", { text }))) { v.draft = ""; ta.value = ""; }
+    if (await act(() => post("/api/fleet/chat", Ok, { text }))) { v.draft = ""; ta.value = ""; }
   };
   ta.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } });
   clear(v.chatEl, ta, h("div.btns", null,
-    v.busy ? h("button", { onclick: () => act(() => post<Ok>("/api/fleet/chat/interrupt")) }, "■ stop") : null,
+    v.busy ? h("button", { onclick: () => act(() => post("/api/fleet/chat/interrupt", Ok)) }, "■ stop") : null,
     h("button.primary", { onclick: send }, "send")));
 }
 
 async function load(v: FleetView) {
   const [f, clients, workers] = await Promise.all([
-    get<FleetInfo>("/api/fleet"), get<Client[]>("/api/users"), get<Worker[]>("/api/workers").catch((): Worker[] => []),
+    get("/api/fleet", FleetInfo), get("/api/users", z.array(Client)), get("/api/workers", z.array(Worker)).catch((): Worker[] => []),
   ]);
   if (v.disposed) return;
   clear(v.el, h("div.scroll.fleet", null,
@@ -161,7 +162,7 @@ function network(v: FleetView, f: FleetInfo): HTMLElement[] {
   const setMode = (mode: string) => {
     if (mode === f.mode) return;
     if (mode === "localhost" && !onLoopback && !confirm("In localhost mode only the server machine can connect. This browser is on another address, so it loses the connection. Change the mode?")) return;
-    act(() => post<FleetInfo>("/api/fleet/mode", { mode }), `the fleet is served on ${mode} now`).then(() => load(v));
+    act(() => post("/api/fleet/mode", FleetInfo, { mode }), `the fleet is served on ${mode} now`).then(() => load(v));
   };
   const mode = MODES.find((m) => m.id === f.mode);
   return [
@@ -179,14 +180,14 @@ function network(v: FleetView, f: FleetInfo): HTMLElement[] {
         h("tr", null, h("td.dim", null, "lan"), h("td", null, f.lan ?? h("span.dim", null, "no local network address"))),
         h("tr", null, h("td.dim", null, "tailscale"), h("td", null, f.tailscale.running ? `${f.tailscale.dnsName ?? ""} ${f.tailscale.ip ?? ""}` : h("span.dim", null, f.tailscale.error ?? "not running")))),
       h("div.form.inline", null, tokenInput,
-        h("button.small", { onclick: () => act(() => post<FleetInfo>("/api/fleet/token", { token: tokenInput.value.trim() }), "the join token is changed").then(() => load(v)) }, "save"),
-        h("button.small", { onclick: () => { if (confirm("Make a new random join token? The old token stops working for new machines.")) act(() => post<FleetInfo>("/api/fleet/token", {}), "the fleet has a new join token").then(() => load(v)); } }, "random")),
+        h("button.small", { onclick: () => act(() => post("/api/fleet/token", FleetInfo, { token: tokenInput.value.trim() }), "the join token is changed").then(() => load(v)) }, "save"),
+        h("button.small", { onclick: () => { if (confirm("Make a new random join token? The old token stops working for new machines.")) act(() => post("/api/fleet/token", FleetInfo, {}), "the fleet has a new join token").then(() => load(v)); } }, "random")),
       h("p.dim", null, "A new token stops new machines that use the old one. The machines that joined before stay in.")),
   ];
 }
 
 async function loadChat(v: FleetView) {
-  const r = await get<FleetChatLog>("/api/fleet/chat");
+  const r = await get("/api/fleet/chat", FleetChatLog);
   if (v.disposed) return;
   v.messages = r.messages;
   v.busy = r.busy;

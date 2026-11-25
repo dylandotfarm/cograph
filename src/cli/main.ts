@@ -6,6 +6,7 @@
  * its server in COGRAPH_URL and COGRAPH_TOKEN; a person on the server machine
  * finds it in ~/.cograph/client.json.
  */
+import * as z from "zod/mini";
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync, rmSync, lstatSync, unlinkSync } from "node:fs";
 import { basename, dirname, extname, join, resolve } from "node:path";
 import { spawnSync, spawn } from "node:child_process";
@@ -24,10 +25,8 @@ import { fontInfo } from "../format/fontname.js";
 import { fileKind } from "../format/filekind.js";
 import type { ExportResult } from "../format/export.js";
 import { errorMessage } from "../node/errors.js";
-import {
-  api, clientConfig, die, download, joinFleet,
-  type Artifact, type ChangeRecord, type Fleet, type Note, type Render, type SpaceItem, type StoredAsset, type Thread, type WorkerJob,
-} from "./api.js";
+import { api, clientConfig, die, download, joinFleet } from "./api.js";
+import { Artifact, Change, Drawover, FleetInfo, Materialized, Note, Ok, Render, RenderWait, SpaceCard, SpaceItem, Thread, Uploaded, WorkerJob } from "../api/types.js";
 
 const HELP = `cograph — motion-graphics work with many agents and many people
 
@@ -230,9 +229,9 @@ function cmdExport(a: Args): number {
 
 async function cmdStatus(): Promise<number> {
   const tid = threadId(), pid = projectId();
-  const t = await api<Thread>("GET", `/api/threads/${tid}`);
-  const renders = await api<Render[]>("GET", `/api/projects/${pid}/renders?thread=${tid}`);
-  const notes = (await api<Note[]>("GET", `/api/projects/${pid}/notes?thread=${tid}&open=1`)).filter((n) => !n.parent_id);
+  const t = await api("GET", `/api/threads/${tid}`, Thread);
+  const renders = await api("GET", `/api/projects/${pid}/renders?thread=${tid}`, z.array(Render));
+  const notes = (await api("GET", `/api/projects/${pid}/notes?thread=${tid}&open=1`, z.array(Note))).filter((n) => !n.parent_id);
   console.log(`thread ${t.id.slice(0, 8)} "${t.title}" (${t.kind}, ${t.state}) on ${t.branch}`);
   if (t.target) console.log(`target: ${t.target}`);
   console.log(`renders: ${renders.length === 0 ? "none" : ""}`);
@@ -252,7 +251,7 @@ async function storeWorkingAssets(root: string, pid: string): Promise<string[]> 
     if (!existsSync(f) || lstatSync(f).isSymbolicLink()) continue;
     const hex = await hashFile(f);
     if (`sha256:${hex}` === e.hash) continue;
-    const r = await api<StoredAsset>("POST", `/api/projects/${pid}/assets?name=${encodeURIComponent(basename(path))}`, undefined, { data: readFileSync(f), type: "application/octet-stream" });
+    const r = await api("POST", `/api/projects/${pid}/assets?name=${encodeURIComponent(basename(path))}`, Uploaded, undefined, { data: readFileSync(f), type: "application/octet-stream" });
     m.assets[path] = { ...e, hash: r.hash, size: r.size };
     changed.push(path);
   }
@@ -288,7 +287,7 @@ async function commitChange(root: string, reason: string, opts: { notes?: string
   const email = `${who.replace(/[^A-Za-z0-9]+/g, ".")}@cograph.local`;
   git(["commit", "-q", "-m", msg], root, { GIT_AUTHOR_NAME: who, GIT_AUTHOR_EMAIL: email, GIT_COMMITTER_NAME: who, GIT_COMMITTER_EMAIL: email });
   const after = git(["rev-parse", "HEAD"], root);
-  await api("POST", `/api/projects/${pid}/changes`, { id, kind: opts.kind ?? "edit", reason, notes: opts.notes ?? [], script: opts.script ?? null, files, commitBefore: before, commitAfter: after });
+  await api("POST", `/api/projects/${pid}/changes`, Change, { id, kind: opts.kind ?? "edit", reason, notes: opts.notes ?? [], script: opts.script ?? null, files, commitBefore: before, commitAfter: after });
   console.log(`committed ${after.slice(0, 8)} with change ${id.slice(0, 8)}: ${files.length} file${files.length === 1 ? "" : "s"}`);
   return after;
 }
@@ -315,13 +314,13 @@ async function cmdRender(a: Args): Promise<number> {
   const t = a._[1];
   if (!t) die("name a target: shot:<id>, sequence:<id> or edit");
   const draft = !!a.flags.draft;
-  let r = await api<Render>("POST", `/api/projects/${pid}/renders`, { target: t, draft });
+  let r = await api("POST", `/api/projects/${pid}/renders`, Render, { target: t, draft });
   console.log(`${draft ? "draft" : `v${r.version}`} of ${r.target} is queued (render ${r.id.slice(0, 8)})`);
   if (a.flags["no-wait"]) return 0;
   let key: string | null = null;
   let lastPct = -1;
   for (;;) {
-    const w: { render: Render; key: string } = await api("GET", `/api/renders/${r.id}/wait${key ? `?since=${encodeURIComponent(key)}` : ""}`);
+    const w: RenderWait = await api("GET", `/api/renders/${r.id}/wait${key ? `?since=${encodeURIComponent(key)}` : ""}`, RenderWait);
     r = w.render;
     key = w.key;
     const pct = Math.round(r.progress * 100);
@@ -344,7 +343,7 @@ async function cmdFrame(a: Args): Promise<number> {
   const id = a._[1], n = Number(a._[2] ?? 0);
   if (!id) die("usage: cograph frame <render-id> <frame>");
   const pid = projectId();
-  const renders = await api<Render[]>("GET", `/api/projects/${pid}/renders?drafts=1`);
+  const renders = await api("GET", `/api/projects/${pid}/renders?drafts=1`, z.array(Render));
   const r = renders.find((x) => x.id.startsWith(id));
   if (!r) die(`no render "${id}"`);
   const file = join(projectRoot(), ".cograph", "renders", r.id.slice(0, 8), `frame-${n}.jpg`);
@@ -363,7 +362,7 @@ async function cmdImport(a: Args): Promise<number> {
   let as = str(a.flags.as) ?? `assets/${basename(file)}`;
   as = as.replace(/^\.?\//, "");
   if (!as.startsWith("assets/") || as.includes("..")) die("--as must be a path under assets/");
-  const r = await api<StoredAsset>("POST", `/api/projects/${pid}/assets?name=${encodeURIComponent(basename(file))}`, undefined, { data: readFileSync(file), type: "application/octet-stream" });
+  const r = await api("POST", `/api/projects/${pid}/assets?name=${encodeURIComponent(basename(file))}`, Uploaded, undefined, { data: readFileSync(file), type: "application/octet-stream" });
   const m = readManifest(root);
   const old = m.assets[as];
   m.assets[as] = { hash: r.hash, kind, size: r.size };
@@ -371,7 +370,7 @@ async function cmdImport(a: Args): Promise<number> {
   // Put the file in place: the server links or copies it from the store.
   const dest = join(root, as);
   if (existsSync(dest) || (() => { try { return lstatSync(dest).isSymbolicLink(); } catch { return false; } })()) unlinkSync(dest);
-  await api("POST", `/api/threads/${threadId()}/materialize`);
+  await api("POST", `/api/threads/${threadId()}/materialize`, Materialized);
   console.log(`${old ? (old.hash === r.hash ? "unchanged" : "replaced") : "added"} ${as} (${kind}, ${r.hash.slice(0, 15)}…, ${r.size} bytes)`);
   if (old?.hash === r.hash) return 0;
   await commitChange(root, str(a.flags.m) ?? `Import ${basename(file)} as ${as}`, { kind: "import", script: `cograph import ${file} --as ${as} --kind ${kind}` });
@@ -387,34 +386,34 @@ async function cmdShow(a: Args): Promise<number> {
   const text = str(a.flags.text);
   let item: SpaceItem;
   if (text) {
-    item = await api<SpaceItem>("POST", `/api/threads/${tid}/space`, { kind: "text", title: title ?? "note", meta: { text } });
+    item = await api("POST", `/api/threads/${tid}/space`, SpaceItem, { kind: "text", title: title ?? "note", meta: { text } });
   } else if (!what) {
     die('usage: cograph show <file | render:<id> | board:<id> | preview:<target>> [--title T], or cograph show --text "<words>"');
   } else if (/^render:/.test(what)) {
     const id = what.slice(7);
-    const renders = await api<Render[]>("GET", `/api/projects/${projectId()}/renders?drafts=1`);
+    const renders = await api("GET", `/api/projects/${projectId()}/renders?drafts=1`, z.array(Render));
     const r = renders.find((x) => x.id.startsWith(id));
     if (!r) die(`no render "${id}"`);
-    item = await api<SpaceItem>("POST", `/api/threads/${tid}/space`, { kind: "render", ref: r.id, title: title ?? `${r.draft ? "draft" : `v${r.version}`} ${r.target}` });
+    item = await api("POST", `/api/threads/${tid}/space`, SpaceItem, { kind: "render", ref: r.id, title: title ?? `${r.draft ? "draft" : `v${r.version}`} ${r.target}` });
   } else if (/^board:/.test(what)) {
-    item = await api<SpaceItem>("POST", `/api/threads/${tid}/space`, { kind: "board", ref: what.slice(6), title: title ?? `board ${what.slice(6)}` });
+    item = await api("POST", `/api/threads/${tid}/space`, SpaceItem, { kind: "board", ref: what.slice(6), title: title ?? `board ${what.slice(6)}` });
   } else if (/^preview:/.test(what)) {
     const t = parseTarget(what.slice(8));
     if (!t) die(`"${what.slice(8)}" is not a target`);
-    item = await api<SpaceItem>("POST", `/api/threads/${tid}/space`, { kind: "preview", ref: what.slice(8), title: title ?? `preview ${what.slice(8)}` });
+    item = await api("POST", `/api/threads/${tid}/space`, SpaceItem, { kind: "preview", ref: what.slice(8), title: title ?? `preview ${what.slice(8)}` });
   } else {
     if (!existsSync(what) || statSync(what).isDirectory()) die(`no file "${what}"`);
     const q = new URLSearchParams({ name: basename(what) });
     if (title) q.set("title", title);
     if (note) q.set("note", note);
-    item = await api<SpaceItem>("POST", `/api/threads/${tid}/space/file?${q}`, undefined, { data: readFileSync(what), type: "application/octet-stream" });
+    item = await api("POST", `/api/threads/${tid}/space/file?${q}`, SpaceItem, undefined, { data: readFileSync(what), type: "application/octet-stream" });
   }
   console.log(`put "${item.title}" in the space (${item.kind}, item ${item.id.slice(0, 8)}). A person reviews it there; feedback comes back as a message.`);
   return 0;
 }
 
 async function cmdSpace(): Promise<number> {
-  const items = await api<SpaceItem[]>("GET", `/api/threads/${threadId()}/space`);
+  const items = await api("GET", `/api/threads/${threadId()}/space`, z.array(SpaceCard));
   if (items.length === 0) console.log("the space is empty");
   for (const it of items) {
     const what = it.kind === "media" ? `${it.meta.class} ${it.meta.name}` : it.kind === "text" ? `text: ${it.meta.text}` : `${it.kind} ${it.ref}`;
@@ -482,7 +481,7 @@ async function cmdFiles(): Promise<number> {
   printAssets(root);
   if (process.env.COGRAPH_PROJECT_ID) {
     console.log("\nartifacts — the files that threads delivered. They are not in git; `cograph artifacts` lists this thread's.");
-    const rows = await api<Artifact[]>("GET", `/api/projects/${projectId()}/artifacts`);
+    const rows = await api("GET", `/api/projects/${projectId()}/artifacts`, z.array(Artifact));
     for (const r of rows.slice(0, 40)) console.log(`  ${r.name}${r.ofLabel ? ` for ${r.ofLabel}` : ""}${r.request ? ` (asked: ${r.request})` : ""}`);
     if (rows.length === 0) console.log("  (none)");
   }
@@ -509,13 +508,13 @@ async function cmdArtifact(a: Args): Promise<number> {
   if (of) q.set("of", of);
   if (request) q.set("request", request);
   if (note) q.set("note", note);
-  const r = await api<Artifact>("POST", `/api/threads/${threadId()}/artifacts?${q}`, undefined, { data: readFileSync(file), type: "application/octet-stream" });
+  const r = await api("POST", `/api/threads/${threadId()}/artifacts?${q}`, Artifact, undefined, { data: readFileSync(file), type: "application/octet-stream" });
   console.log(`delivered the artifact ${r.name}${r.ofLabel ? ` for ${r.ofLabel}` : ""} (${r.id.slice(0, 8)}). It is in the artifacts tab.`);
   return 0;
 }
 
 async function cmdArtifacts(): Promise<number> {
-  const rows = await api<Artifact[]>("GET", `/api/projects/${projectId()}/artifacts?thread=${threadId()}`);
+  const rows = await api("GET", `/api/projects/${projectId()}/artifacts?thread=${threadId()}`, z.array(Artifact));
   if (rows.length === 0) console.log("this thread has no artifacts");
   for (const r of rows) console.log(`${r.id.slice(0, 8)} ${r.name}${r.ofLabel ? ` for ${r.ofLabel}` : ""}${r.request ? ` (asked: ${r.request})` : ""} by ${r.author}`);
   return 0;
@@ -524,7 +523,7 @@ async function cmdArtifacts(): Promise<number> {
 async function cmdDrawover(a: Args): Promise<number> {
   const id = a._[1];
   if (!id) die("usage: cograph drawover <id>");
-  console.log(JSON.stringify(await api("GET", `/api/drawovers/${encodeURIComponent(id)}`), null, 2));
+  console.log(JSON.stringify(await api("GET", `/api/drawovers/${encodeURIComponent(id)}`, Drawover), null, 2));
   return 0;
 }
 
@@ -548,7 +547,7 @@ async function cmdCrop(a: Args): Promise<number> {
 
 async function cmdNotes(a: Args): Promise<number> {
   const pid = projectId(), tid = threadId();
-  const all = await api<Note[]>("GET", `/api/projects/${pid}/notes?thread=${tid}${a.flags.all ? "" : "&open=1"}`);
+  const all = await api("GET", `/api/projects/${pid}/notes?thread=${tid}${a.flags.all ? "" : "&open=1"}`, z.array(Note));
   const top = all.filter((n) => !n.parent_id);
   if (top.length === 0) { console.log("no open notes"); return 0; }
   for (const n of top) {
@@ -564,11 +563,11 @@ async function cmdNote(a: Args): Promise<number> {
   const [, sub, id, ...text] = a._;
   if (sub === "reply") {
     if (!id || !text.length) die('usage: cograph note reply <id> "<text>"');
-    await api("POST", `/api/projects/${pid}/notes`, { parentId: id, text: text.join(" ") });
+    await api("POST", `/api/projects/${pid}/notes`, Note, { parentId: id, text: text.join(" ") });
     console.log("replied");
   } else if (sub === "resolve") {
     if (!id) die("usage: cograph note resolve <id>");
-    await api("POST", `/api/notes/${id}/status`, { status: "resolved" });
+    await api("POST", `/api/notes/${id}/status`, Note, { status: "resolved" });
     console.log("resolved");
   } else die("usage: cograph note reply|resolve <id>");
   return 0;
@@ -577,7 +576,7 @@ async function cmdNote(a: Args): Promise<number> {
 async function cmdChanges(a: Args): Promise<number> {
   const pid = projectId();
   const range = str(a.flags.range);
-  const list = await api<ChangeRecord[]>("GET", `/api/projects/${pid}/changes${range ? `?range=${encodeURIComponent(range)}&thread=${threadId()}` : ""}`);
+  const list = await api("GET", `/api/projects/${pid}/changes${range ? `?range=${encodeURIComponent(range)}&thread=${threadId()}` : ""}`, z.array(Change));
   if (list.length === 0) console.log("no change records");
   for (const c of list) {
     console.log(`${c.id.slice(0, 8)} ${c.kind} ${c.created.slice(0, 16)} ${c.author}: ${c.reason}`);
@@ -589,7 +588,7 @@ async function cmdChanges(a: Args): Promise<number> {
 }
 
 async function cmdSync(): Promise<number> {
-  const r = await api<{ ok: boolean; output: string }>("POST", `/api/threads/${threadId()}/sync`);
+  const r = await api("POST", `/api/threads/${threadId()}/sync`, z.object({ ok: z.boolean(), output: z.string() }));
   console.log(r.output || (r.ok ? "up to date" : "the merge stopped"));
   if (!r.ok) console.log("Resolve the conflicts, then commit with `cograph change --kind merge -m \"...\"`.");
   return r.ok ? 0 : 1;
@@ -609,7 +608,7 @@ async function cmdJoin(a: Args): Promise<number> {
 }
 
 async function cmdFleet(): Promise<number> {
-  const f = await api<Fleet>("GET", "/api/fleet");
+  const f = await api("GET", "/api/fleet", FleetInfo);
   console.log(`mode:     ${f.mode}`);
   console.log(`address:  ${f.url}`);
   console.log(`token:    ${f.token}`);
@@ -670,7 +669,7 @@ async function renderJob(render: typeof renderPackage, job: WorkerJob, project: 
     onProgress: (d, n) => {
       if (Date.now() - last < 1000 && d !== n) return;
       last = Date.now();
-      api<{ cancel?: boolean }>("POST", `/api/worker/progress/${job.id}`, { progress: d / n }).then((r) => { if (r.cancel && !cancelled) { cancelled = true; ac.abort(); } }).catch(() => {});
+      api("POST", `/api/worker/progress/${job.id}`, z.object({ cancel: z.optional(z.boolean()) }), { progress: d / n }).then((r) => { if (r.cancel && !cancelled) { cancelled = true; ac.abort(); } }).catch(() => {});
     },
     info: { renderId: job.id, commit: job.commit_sha, version: job.version, worker },
   });
@@ -688,7 +687,7 @@ async function cmdWorker(a: Args): Promise<number> {
   const { renderPackage } = await import("../node/renderer.js");
   console.log(`worker ${name}: waiting for render jobs from ${server}`);
   for (;;) {
-    const { job } = await api<{ job: WorkerJob | null }>("POST", "/api/worker/claim", { name, info: { cpus: cpus().length, platform: process.platform, tools: ["cograph-render", "ffmpeg"] } });
+    const { job } = await api("POST", "/api/worker/claim", z.object({ job: z.nullable(WorkerJob) }), { name, info: { cpus: cpus().length, platform: process.platform, tools: ["cograph-render", "ffmpeg"] } });
     if (!job) { await new Promise((r) => setTimeout(r, 3000)); continue; }
     console.log(`render ${job.id.slice(0, 8)}: ${job.target}${job.draft ? " (draft)" : ` v${job.version}`}`);
     const work = join(tmpdir(), `cograph-job-${job.id}`);
@@ -697,11 +696,11 @@ async function cmdWorker(a: Args): Promise<number> {
       const project = await jobSource(job, work, cache, joined.token);
       await renderJob(renderPackage, job, project, out, cache, name);
       const tar = spawn("tar", ["-c", "-C", out, "."]);
-      await api("PUT", `/api/worker/result/${job.id}`, undefined, { data: tar.stdout, type: "application/x-tar" });
+      await api("PUT", `/api/worker/result/${job.id}`, Ok, undefined, { data: tar.stdout, type: "application/x-tar" });
       console.log(`render ${job.id.slice(0, 8)}: done`);
     } catch (e) {
       console.error(`render ${job.id.slice(0, 8)} failed: ${errorMessage(e)}`);
-      await api("POST", `/api/worker/fail/${job.id}`, { error: errorMessage(e) }).catch(() => {});
+      await api("POST", `/api/worker/fail/${job.id}`, Ok, { error: errorMessage(e) }).catch(() => {});
     } finally {
       rmSync(work, { recursive: true, force: true });
     }

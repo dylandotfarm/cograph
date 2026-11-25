@@ -1,8 +1,10 @@
 /**
  * The client state, and the events from the server that change it.
  */
+import * as z from "zod/mini";
 import { get, getToken } from "./api.js";
-import type { Item, Me as ApiMe, ProjectInfo, Scope, ServerEvent, Thread } from "../api/types.js";
+import { type Item, type Me as ApiMe, ProjectInfo, type Scope, ServerEvent, Thread } from "../api/types.js";
+import { checkAnswer } from "../api/check.js";
 
 /** The client of this browser: GET /api/me for a person. */
 export type Me = ApiMe & { kind: "person"; userId: string };
@@ -57,6 +59,16 @@ export function emitLocal(e: ClientEvent) {
 
 let ws: WebSocket | null = null;
 
+/** The event of a message of the WebSocket, or null when the message is not an event that this client knows. */
+function readEvent(text: unknown): ServerEvent | null {
+  let data: unknown;
+  try { data = JSON.parse(String(text)); } catch { return null; }
+  const r = checkAnswer(ServerEvent, data);
+  if (r.ok) return r.data;
+  console.warn(`cograph: the WebSocket sent an event that is not correct: ${r.problem}`);
+  return null;
+}
+
 export function connect() {
   const proto = location.protocol === "https:" ? "wss" : "ws";
   ws = new WebSocket(`${proto}://${location.host}/ws?token=${encodeURIComponent(getToken() ?? "")}`);
@@ -67,8 +79,8 @@ export function connect() {
     setTimeout(connect, 1500);
   };
   ws.onmessage = (m) => {
-    let e: ServerEvent;
-    try { e = JSON.parse(m.data); } catch { return; }
+    const e = readEvent(m.data);
+    if (!e) return;
     if (e.type === "item" && e.threadId === state.threadId) {
       const i = state.items.findIndex((x) => x.id === e.item.id);
       if (i >= 0) state.items[i] = e.item;
@@ -81,7 +93,7 @@ export function connect() {
 }
 
 export async function refreshProjects() {
-  state.projects = await get<ProjectInfo[]>("/api/projects");
+  state.projects = await get("/api/projects", z.array(ProjectInfo));
   emitLocal({ type: "projects" });
 }
 
@@ -93,7 +105,7 @@ export function refreshThreads(projectId: string | null = state.projectId) {
   if (!projectId || threadsTimers.has(projectId)) return;
   threadsTimers.set(projectId, window.setTimeout(async () => {
     threadsTimers.delete(projectId);
-    const threads = await get<Thread[]>(`/api/projects/${projectId}/threads`).catch(() => null);
+    const threads = await get(`/api/projects/${projectId}/threads`, z.array(Thread)).catch(() => null);
     if (!threads) return;
     threadsByProject.set(projectId, threads);
     if (projectId === state.projectId) state.threads = threads;
