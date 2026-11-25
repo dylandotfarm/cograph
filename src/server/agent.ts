@@ -40,6 +40,7 @@ function preamble(app: App, t: ThreadRow): string {
     kindHint[t.kind] ?? "",
     "",
     "Read the `cograph` skill before you start, and the `cograph-format` skill before you write a project file.",
+    "When a request names an app or needs one (Premiere, After Effects, Blender, Nuke and others), run `cograph skills find \"<the request>\"` first, then `cograph skills read <name>` for each skill that you need, and follow it. The tool skills are in a library on the server, not in your skill list.",
     "Run `cograph files` first: it lists the notes in docs/, the assets that people supplied (with the family inside each font file), the artifacts and the source. Read docs/, brief.md and script.md. When a person names a file loosely (\"use Some Font\"), match it to these files yourself, and ask if two could match. When a person tells you something a later agent must know (the brand colour, a type rule), write it in docs/ and commit it.",
     "The loop:",
     "1. Change the project files. Run `cograph validate` after each change.",

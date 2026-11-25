@@ -2,3 +2,4 @@ node_modules/
 dist/
 *.log
 .cograph-data/
+library/catalog.json
