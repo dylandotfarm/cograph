@@ -237,6 +237,7 @@ function describe(layer, path, out) {
   node.top = layer.top ?? 0;
   node.width = (layer.right ?? 0) - node.left;
   node.height = (layer.bottom ?? 0) - node.top;
+  checkLayerSize(layer, node.width, node.height);
   if (layer.text) {
     node.text = layer.text.text;
     node.font = layer.text.style?.font?.name;
@@ -260,7 +261,8 @@ function treeOf(children, prefix, out) {
 
 /**
  * Read a PSD buffer into a tree: { width, height, depth, colorMode, layers }.
- * It does not decode pixels. With `collect`, it also returns the raw layers
+ * It does not decode pixels. It refuses a document or a layer larger than
+ * MAX_SIDE px on a side. With `collect`, it also returns the raw layers
  * so that the caller can decode them one at a time.
  */
 export function readTree(buffer, { collect = false } = {}) {
@@ -277,10 +279,16 @@ export function readTree(buffer, { collect = false } = {}) {
   return collect ? { tree, raw: out.layers } : { tree };
 }
 
+// Refuse a layer larger than MAX_SIDE. ag-psd refuses it in a PSD, but a
+// PSB can hold a layer of up to 300000 px on a side.
+function checkLayerSize(layer, w, h) {
+  if (w > MAX_SIDE || h > MAX_SIDE) throw new Error(`the layer "${layer.name}" is larger than ${MAX_SIDE} px`);
+}
+
 /** Decode the pixels of one raw layer, after a check of its size. */
 export function layerPixels(layer) {
   const w = (layer.right ?? 0) - (layer.left ?? 0), h = (layer.bottom ?? 0) - (layer.top ?? 0);
   if (w <= 0 || h <= 0) return undefined;
-  if (w > MAX_SIDE || h > MAX_SIDE) throw new Error(`the layer "${layer.name}" is larger than ${MAX_SIDE} px`);
+  checkLayerSize(layer, w, h);
   return getLayerImageData(layer);
 }

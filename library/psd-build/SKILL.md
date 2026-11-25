@@ -80,5 +80,5 @@ Do one of these:
 ## Safety
 
 - Do not overwrite a file from a person. `psd-build` refuses to write over a file unless you give `--force`. Write to a new name.
-- Check a PSD from outside before you decode its pixels. `psd-read` refuses a document or a layer larger than 30000 px on a side, and decodes pixels only with `--png-dir`.
+- Check a PSD from outside before you decode its pixels. `psd-read` refuses a document or a layer larger than 30000 px on a side, also without `--png-dir`. A PSB can hold a layer of up to 300000 px, so this check applies to a PSB too. `psd-read` decodes pixels only with `--png-dir`.
 - Commit a PSD only when the person asks for it in the repository. A PSD is a large binary file.

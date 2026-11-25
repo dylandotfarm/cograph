@@ -7,7 +7,7 @@ import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { readPsd } from "ag-psd";
+import { readPsd, writePsdBuffer } from "ag-psd";
 import {
   buildFromSpecFile, specToPsd, readTree, layerPixels, readPng, SpecError,
 } from "../scripts/psdlib.mjs";
@@ -140,6 +140,23 @@ test("the CLIs build, refuse to overwrite, and export PNGs", () => {
   r = cli("psd-build.mjs", [bad, join(dir, "bad.psd")]);
   assert.equal(r.status, 1);
   assert.match(r.stderr, /cannot read the spec/);
+});
+
+test("psd-read refuses a layer larger than 30000 px, also without --png-dir", () => {
+  const dir = mkdtempSync(join(tmpdir(), "psd-build-"));
+  const file = join(dir, "huge.psb");
+  const w = 30001;
+  const imageData = { width: w, height: 1, data: new Uint8ClampedArray(w * 4) };
+  const psd = { width: 100, height: 100, children: [{ name: "Huge", left: -15000, top: 0, imageData }] };
+  writeFileSync(file, writePsdBuffer(psd, { noBackground: true, psb: true }));
+  assert.throws(() => readTree(readFileSync(file)), /the layer "Huge" is larger than 30000 px/);
+  const r = cli("psd-read.mjs", [file]);
+  assert.equal(r.status, 1);
+  assert.equal(r.stdout, "");
+  assert.match(r.stderr, /^psd-read: error: .*larger than 30000 px/);
+  const missing = cli("psd-read.mjs", [join(dir, "none.psd")]);
+  assert.equal(missing.status, 1);
+  assert.match(missing.stderr, /^psd-read: error: /);
 });
 
 const HAS_PSD_TOOLS = spawnSync("python3", ["-c", "import psd_tools"]).status === 0;

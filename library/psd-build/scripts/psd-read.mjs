@@ -4,7 +4,8 @@
 // Usage: node psd-read.mjs <file.psd> [--png-dir DIR]
 //
 // The tree lists layers from top to bottom, as the Layers panel shows
-// them. The script does not decode pixels unless you give --png-dir. Then
+// them. It refuses a document or a layer larger than 30000 px on a side.
+// The script does not decode pixels unless you give --png-dir. Then
 // it writes one PNG for each pixel or text layer (8-bit documents only),
 // and adds the file name to the layer as "png".
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -42,10 +43,15 @@ function main() {
   if (values.help) { console.log(HELP); return 0; }
   if (positionals.length !== 1) { console.error(HELP); return 2; }
   const dir = values["png-dir"];
-  const { tree, raw } = readTree(readFileSync(positionals[0]), { collect: Boolean(dir) });
-  if (dir) exportPngs(raw, tree.depth, dir);
-  console.log(JSON.stringify(tree, null, 2));
-  return 0;
+  try {
+    const { tree, raw } = readTree(readFileSync(positionals[0]), { collect: Boolean(dir) });
+    if (dir) exportPngs(raw, tree.depth, dir);
+    console.log(JSON.stringify(tree, null, 2));
+    return 0;
+  } catch (err) {
+    console.error(`psd-read: error: ${positionals[0]}: ${err.message}`);
+    return 1;
+  }
 }
 
 process.exitCode = main();
