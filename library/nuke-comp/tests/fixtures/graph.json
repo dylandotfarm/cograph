@@ -1,0 +1,32 @@
+{
+  "version": "15.1 v1",
+  "root": {
+    "name": "/jobs/arcade/sh020/comp/sh020_comp_v001.nk",
+    "format": {"width": 1920, "height": 1080, "pixelAspect": 1, "name": "HD_1080"},
+    "fps": 24,
+    "first": 1001,
+    "last": 1024
+  },
+  "nodes": [
+    {"class": "Read", "name": "Read_BG", "inputs": [], "pos": [0, -300],
+     "knobs": {"file": "/jobs/arcade/sh020/plates/sh020_bg.####.exr", "file_type": "exr",
+               "format": {"width": 1920, "height": 1080, "name": "HD_1080"}, "first": 1001, "last": 1024}},
+    {"class": "Grade", "name": "Grade_BG", "inputs": ["Read_BG"], "pos": [0, -200],
+     "knobs": {"white": [1.05, 1, 0.95, 1], "gamma": 0.95}},
+    {"class": "Constant", "name": "Constant_Card", "inputs": [], "pos": [200, -300],
+     "knobs": {"channels": "rgba", "color": [0.8, 0.1, 0.1, 1], "format": {"width": 1920, "height": 1080, "name": "HD_1080"}}},
+    {"class": "Transform", "name": "Transform_Card", "inputs": ["Constant_Card"], "pos": [200, -200],
+     "knobs": {"translate": [{"raw": "{curve x1001 -200 x1024 0}"}, 0], "scale": 0.25, "center": [960, 540]}},
+    {"class": "Blur", "name": "Blur_Card", "inputs": ["Transform_Card"], "pos": [200, -150],
+     "knobs": {"channels": "rgba", "size": 4}},
+    {"class": "Merge2", "name": "Merge_Card", "inputs": ["Grade_BG", "Blur_Card"], "pos": [0, -100],
+     "knobs": {"operation": "over"}},
+    {"class": "Text2", "name": "Text_Slate", "inputs": ["Merge_Card"], "pos": [0, -40],
+     "knobs": {"message": "SH020 \"COMP\" V001", "box": [40, 40, 900, 120], "xjustify": "left", "yjustify": "bottom", "font_size": 40}},
+    {"class": "Write", "name": "Write_Comp", "inputs": ["Text_Slate"], "pos": [0, 40],
+     "knobs": {"file": "/jobs/arcade/sh020/renders/sh020_comp_v001.####.exr", "file_type": "exr", "channels": "rgba",
+               "first": 1001, "last": 1024, "create_directories": true}},
+    {"class": "Write", "name": "Write_BGPrecomp", "inputs": ["Grade_BG"], "pos": [-200, -200],
+     "knobs": {"file": "/jobs/arcade/sh020/precomp/sh020_bg_grade.####.exr", "file_type": "exr", "channels": "rgb"}}
+  ]
+}

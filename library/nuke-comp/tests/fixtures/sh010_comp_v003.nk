@@ -1,0 +1,178 @@
+#! /usr/local/Nuke15.1v1/libnuke-15.1.1.so -nx
+version 15.1 v1
+define_window_layout_xml {<?xml version="1.0" encoding="UTF-8"?>
+<layout version="1.0">
+    <window x="0" y="0" w="1920" h="1080" screen="0">
+        <splitter orientation="1">
+            <split size="1214"/>
+            <dock id="" activePageId="Viewer.1">
+                <page id="Viewer.1"/>
+            </dock>
+        </splitter>
+    </window>
+</layout>
+}
+Root {
+ inputs 0
+ name /jobs/arcade/sh010/comp/sh010_comp_v003.nk
+ frame 1001
+ first_frame 1001
+ last_frame 1048
+ lock_range true
+ format "1920 1080 0 0 1920 1080 1 HD_1080"
+ proxy_type scale
+ proxy_format "1024 778 0 0 1024 778 1 1K_Super_35(full-ap)"
+ colorManagement OCIO
+ OCIO_config aces_1.2
+ defaultViewerLUT "OCIO LUTs"
+ workingSpaceLUT scene_linear
+ monitorLut "sRGB (ACES)"
+ fps 24
+}
+Read {
+ inputs 0
+ file_type exr
+ file /jobs/arcade/sh010/elements/sh010_fg_v002/sh010_fg_v002.####.exr
+ format "1920 1080 0 0 1920 1080 1 HD_1080"
+ first 1001
+ last 1048
+ origfirst 1001
+ origlast 1048
+ origset true
+ name Read_FG
+ xpos 200
+ ypos -320
+}
+Transform {
+ translate {{curve x1001 -40 x1048 25} 12}
+ rotate 2.5
+ scale 1.1
+ center {960 540}
+ name Transform_FG
+ xpos 200
+ ypos -200
+}
+Blur {
+ channels rgba
+ size 3
+ name Blur_FG
+ xpos 200
+ ypos -150
+}
+Read {
+ inputs 0
+ file_type exr
+ file /jobs/arcade/sh010/plates/sh010_bg_v001/sh010_bg_v001.####.exr
+ format "1920 1080 0 0 1920 1080 1 HD_1080"
+ first 1001
+ last 1048
+ origfirst 1001
+ origlast 1048
+ origset true
+ colorspace "ACES - ACEScg"
+ name Read_BG
+ xpos 0
+ ypos -320
+}
+Grade {
+ white {1.05 1 0.95 1}
+ gamma 0.95
+ name Grade_BG
+ xpos 0
+ ypos -200
+}
+set N4a7c2e00 [stack 0]
+Merge2 {
+ inputs 2
+ operation over
+ name Merge_FG
+ xpos 0
+ ypos -150
+}
+Group {
+ name Lift_Group
+ tile_color 0xcc804eff
+ xpos 0
+ ypos -100
+ addUserKnob {20 User}
+ addUserKnob {7 lift l "Lift" R 0 1}
+ lift 0.02
+}
+ Input {
+  inputs 0
+  name Input1
+  xpos 0
+  ypos 0
+ }
+ Grade {
+  black {{parent.lift}}
+  name Grade_Lift
+  xpos 0
+  ypos 60
+ }
+ Output {
+  name Output1
+  xpos 0
+  ypos 120
+ }
+end_group
+Text2 {
+ font_size_toolbar 40
+ font_width_toolbar 100
+ font_height_toolbar 100
+ message "SH010 COMP V003 {temp}"
+ box {40 40 900 120}
+ xjustify left
+ yjustify bottom
+ font_size 40
+ name Text_Slate
+ xpos 0
+ ypos -40
+}
+Write {
+ channels rgba
+ file /jobs/arcade/sh010/renders/sh010_comp_v003/sh010_comp_v003.####.exr
+ file_type exr
+ compression "Zip (1 scanline)"
+ create_directories true
+ first 1001
+ last 1048
+ use_limit true
+ version 3
+ colorspace "ACES - ACEScg"
+ name Write_Comp
+ xpos 0
+ ypos 40
+}
+Viewer {
+ frame_range 1001-1048
+ name Viewer1
+ xpos 0
+ ypos 120
+}
+push $N4a7c2e00
+Write {
+ channels rgb
+ file /jobs/arcade/sh010/precomp/sh010_bg_grade_v001/sh010_bg_grade_v001.####.exr
+ file_type exr
+ name Write_BGPrecomp
+ xpos -200
+ ypos -200
+}
+Constant {
+ inputs 0
+ channels rgb
+ color {0.18 0.18 0.18 1}
+ format "1920 1080 0 0 1920 1080 1 HD_1080"
+ name Constant_Slate
+ xpos 400
+ ypos -320
+}
+push 0
+Merge2 {
+ inputs 2
+ operation over
+ name Merge_NoB
+ xpos 400
+ ypos -200
+}
