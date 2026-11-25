@@ -8,6 +8,7 @@ import { hostname } from "node:os";
 import type { Readable } from "node:stream";
 import * as z from "zod/mini";
 import { checkAnswer } from "../api/check.js";
+import { Joined } from "../api/types.js";
 import { errorMessage } from "../node/errors.js";
 
 export function die(msg: string, code = 1): never {
@@ -93,7 +94,12 @@ export async function joinFleet(server: string, token: string): Promise<{ url: s
   } catch (e) {
     die(`cannot reach the server at ${url}: ${fetchError(e)}`);
   }
-  const data = (await res.json().catch(() => ({}))) as { token: string; name: string; error?: string };
-  if (!res.ok) die(data?.error ?? `HTTP ${res.status}`);
-  return { url, token: data.token, name: data.name };
+  const data: unknown = await res.json().catch(() => null);
+  if (!res.ok) {
+    const error = errorField(data);
+    die(error ? String(error) : `HTTP ${res.status}`);
+  }
+  const r = checkAnswer(Joined, data);
+  if (!r.ok) die(`the answer to POST /api/join is not correct: ${r.problem}. Use a server and a command of the same version.`);
+  return { url, token: r.data.token, name: r.data.name };
 }

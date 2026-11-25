@@ -4,14 +4,14 @@
  */
 import * as z from "zod/mini";
 import { h, clear, act, toast, box, ago } from "./dom.js";
-import { api, get, post, mediaUrl } from "./api.js";
+import { api, get, post, upload, mediaUrl } from "./api.js";
 import { state, onEvent, currentThread } from "./state.js";
 import { selectThread } from "./main.js";
 import { colorDiff } from "./review.js";
 import { listTargets } from "../format/timeline.js";
 import { targetLabel } from "../format/types.js";
 import { errorMessage } from "../node/errors.js";
-import { type ApiErrorBody, Approved, Artifact, Change, Merge, Ok, ProjectSource, StoreAsset, type Thread, ThreadDiff, type Uploaded } from "../api/types.js";
+import { Approved, Artifact, Change, Merge, Ok, ProjectSource, StoreAsset, type Thread, ThreadDiff, Uploaded } from "../api/types.js";
 
 function size(n: number): string {
   if (n < 1024) return `${n} B`;
@@ -63,12 +63,7 @@ export function mountAssets(el: HTMLElement): () => void {
     const fileInput = h("input", { type: "file", multiple: true, style: { display: "none" } }) as HTMLInputElement;
     fileInput.addEventListener("change", async () => {
       for (const f of Array.from(fileInput.files ?? [])) {
-        const r = await act(async () => {
-          const res = await fetch(`/api/projects/${state.projectId}/assets?name=${encodeURIComponent(f.name)}`, { method: "POST", body: f, headers: { "content-type": "application/octet-stream" } });
-          const j = (await res.json()) as Uploaded & Partial<ApiErrorBody>;
-          if (!res.ok) throw new Error(j.error);
-          return j;
-        });
+        const r = await act(() => upload(`/api/projects/${state.projectId}/assets?name=${encodeURIComponent(f.name)}`, f, Uploaded));
         if (r && t) {
           const text = prompt(`What should the agent of "${t.title}" do with ${f.name}? (optional)`, "") ?? "";
           await act(() => post(`/api/threads/${t.id}/give-asset`, z.object({ path: z.string() }), { hash: r.hash, name: f.name, text }));

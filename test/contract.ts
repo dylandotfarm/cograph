@@ -73,6 +73,11 @@ const ROUTES: [string, string, z.ZodMiniType][] = [
   ["DELETE", "/api/space/:id", T.Ok],
   ["DELETE", "/api/artifacts/:id", T.Ok],
   ["POST", "/api/merges/:id/retry", T.Ok],
+  ["POST", "/api/threads/:id/sync", z.object({ ok: z.boolean(), output: z.string() })],
+  ["POST", "/api/worker/claim", z.object({ job: z.nullable(T.WorkerJob) })],
+  ["POST", "/api/worker/progress/:id", z.object({ cancel: z.boolean() })],
+  ["PUT", "/api/worker/result/:id", T.Ok],
+  ["POST", "/api/worker/fail/:id", T.Ok],
 ];
 
 const patterns = ROUTES.map(([method, path, schema]) => ({

@@ -669,7 +669,7 @@ async function renderJob(render: typeof renderPackage, job: WorkerJob, project: 
     onProgress: (d, n) => {
       if (Date.now() - last < 1000 && d !== n) return;
       last = Date.now();
-      api("POST", `/api/worker/progress/${job.id}`, z.object({ cancel: z.optional(z.boolean()) }), { progress: d / n }).then((r) => { if (r.cancel && !cancelled) { cancelled = true; ac.abort(); } }).catch(() => {});
+      api("POST", `/api/worker/progress/${job.id}`, z.object({ cancel: z.boolean() }), { progress: d / n }).then((r) => { if (r.cancel && !cancelled) { cancelled = true; ac.abort(); } }).catch(() => {});
     },
     info: { renderId: job.id, commit: job.commit_sha, version: job.version, worker },
   });
