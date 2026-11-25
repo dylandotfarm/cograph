@@ -61,7 +61,7 @@ The data goes to `~/.cograph` (or `COGRAPH_HOME`): the database, the project rep
 ```
 npm run build        compile the server and bundle the client
 npm run typecheck
-npm run check:length every function in src/ is 80 lines or less, or under its ceiling
+npm run check:code   every function in src/ is 80 lines or less, and no code uses any
 npm test             the format, the renderer, the exporters, and the server loop with agents off
 ```
 
