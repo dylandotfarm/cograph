@@ -1,0 +1,10 @@
+{
+  "apps": ["com.adobe.illustrator", "com.figma.Desktop", "org.inkscape.Inkscape"],
+  "routes": ["file", "headless"],
+  "runsOn": "server",
+  "os": [],
+  "source": {
+    "kind": "cograph",
+    "notes": "Python standard library only. The export script needs Inkscape 1.0 or later on PATH."
+  }
+}
