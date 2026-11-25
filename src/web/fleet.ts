@@ -74,7 +74,7 @@ export function mountFleet(el: HTMLElement): () => void {
 
   const paintComposer = () => {
     if (!state.me?.server.agents) { clear(chatEl, h("div.dim", null, "Agents are off on this server, so the fleet agent cannot run.")); return; }
-    const ta = h("textarea.input", { rows: 2, placeholder: "For example: serve this on tailscale. Enter sends, shift+enter is a new line.", value: draft }) as HTMLTextAreaElement;
+    const ta = h("textarea.input", { rows: 2, placeholder: "Message the agent…", value: draft }) as HTMLTextAreaElement;
     ta.addEventListener("input", () => { draft = ta.value; });
     const send = async () => {
       const text = ta.value.trim();

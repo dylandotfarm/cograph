@@ -108,10 +108,7 @@ function header(t: any): HTMLElement {
 }
 
 function composer(t: any): HTMLElement {
-  const closed = t.state === "merged" || t.state === "archived";
-  const ta = h("textarea.input", { rows: 3, placeholder: closed
-    ? `The thread is ${stateLabel(t.state)}. A message revives it: the agent goes on from where it stopped.`
-    : `Write to the agent as ${state.me?.name}. Enter sends, shift+enter is a new line. Drop or paste files here. Drawings from the space wait here until you send.` }) as HTMLTextAreaElement;
+  const ta = h("textarea.input", { rows: 3, placeholder: "Message the agent…" }) as HTMLTextAreaElement;
   ta.value = drafts.get(t.id) ?? "";
   ta.addEventListener("input", () => drafts.set(t.id, ta.value));
   const files = h("div.files");
