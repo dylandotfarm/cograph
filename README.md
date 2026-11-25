@@ -41,7 +41,7 @@ The screen has three columns: the projects and threads, the conversation of the 
 5. Drop or paste files on the space (references, screenshots, videos, sound). They go into the composer too, so they reach the agent with your next message. The `→` button of a card puts any card into the composer.
 6. When the thread is done, press **settle**. Its branch goes into the merge queue, which merges it into main. A branch that conflicts gets a merge thread.
 7. The project views are on the left: **main** (a live preview of main), changes, the merge queue, the asset store, the artifacts and the fleet. An artifact is a file in any format that a person asks an agent for: a PSD, an SVG, a zip of an After Effects collect, p5.js code, a script as text. It can deliver an approved item in another format. The artifacts tab also holds the built-in converters (Lottie, OTIO, EDL).
-8. Open **fleet** to bring in other machines. It shows a QR code and the commands to join as a web client, a render worker or a terminal client. Set how the server is served there (localhost, lan or tailscale), and set the join token. Or ask the fleet agent in words, for example "serve this on tailscale".
+8. Open **fleet** to bring in other machines. The invite box shows a QR code and one command at a time: for a browser, a terminal or a render worker. The network box sets how the server is served (localhost, lan or tailscale), and the join token is under "addresses and join token". Or ask the fleet agent in words, for example "serve this on tailscale".
 
 ## Commands
 
