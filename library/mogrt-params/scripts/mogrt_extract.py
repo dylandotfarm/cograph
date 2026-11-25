@@ -23,8 +23,8 @@ def main(argv=None) -> int:
     args = ap.parse_args(argv)
     try:
         result = extract_project(args.mogrt, args.dest)
-    except MogrtError as e:
-        print(f"mogrt_extract: {e}", file=sys.stderr)
+    except (MogrtError, OSError) as e:
+        print(f"mogrt_extract: error: {e}", file=sys.stderr)
         return 1
     json.dump(result, sys.stdout, indent=2, ensure_ascii=False)
     print()

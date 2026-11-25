@@ -127,6 +127,18 @@ class TestParams(Base):
         self.assertEqual(code, 1)
         self.assertIn("not a ZIP", err)
 
+    def test_missing_file(self):
+        code, out, err = run_cli(mogrt_params.main, [str(self.tmp / "nope.mogrt")])
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("mogrt_params: error:", err)
+
+    def test_bad_json(self):
+        bad = self.tmp / "bad.mogrt"
+        bad.write_bytes(_zip_bytes({"definition.json": "{bad"}))
+        code, _, err = run_cli(mogrt_params.main, [str(bad)])
+        self.assertEqual(code, 1)
+        self.assertIn("not valid JSON", err)
+
 
 class TestExtract(Base):
     def test_extract_aep(self):
@@ -148,6 +160,34 @@ class TestExtract(Base):
         with self.assertRaisesRegex(MogrtError, "outside"):
             mogrt.extract_project(p, self.tmp / "w")
         self.assertFalse((self.tmp / "evil.aep").exists())
+
+    def test_zip_slip_writes_nothing(self):
+        inner = {"LowerThird.aep": AEP_BYTES, "(Footage)/logo.png": b"png", "../evil.txt": b"x"}
+        p = make_ae_mogrt(self.tmp / "evil.mogrt", inner)
+        with self.assertRaisesRegex(MogrtError, "outside"):
+            mogrt.extract_project(p, self.tmp / "w")
+        self.assertFalse((self.tmp / "w").exists())
+        self.assertFalse((self.tmp / "evil.txt").exists())
+
+    def test_cli_missing_file(self):
+        code, out, err = run_cli(mogrt_extract.main, [str(self.tmp / "nope.mogrt"), str(self.tmp / "w")])
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("mogrt_extract: error:", err)
+
+    def test_cli_bad_json(self):
+        bad = self.tmp / "bad.mogrt"
+        bad.write_bytes(_zip_bytes({"definition.json": "{bad", "project.aegraphic": b""}))
+        code, _, err = run_cli(mogrt_extract.main, [str(bad), str(self.tmp / "w")])
+        self.assertEqual(code, 1)
+        self.assertIn("not valid JSON", err)
+
+    def test_inner_not_a_zip(self):
+        bad = self.tmp / "bad.mogrt"
+        definition = (FIXTURES / "lower-third.definition.json").read_text()
+        bad.write_bytes(_zip_bytes({"definition.json": definition, "project.aegraphic": b"junk"}))
+        code, _, err = run_cli(mogrt_extract.main, [str(bad), str(self.tmp / "w")])
+        self.assertEqual(code, 1)
+        self.assertIn("project.aegraphic is not a ZIP", err)
 
     def test_no_aep(self):
         p = make_ae_mogrt(self.tmp / "empty.mogrt", {"readme.txt": b"x"})

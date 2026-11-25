@@ -77,7 +77,15 @@ def read_definition(path: str | Path) -> dict:
                 raise MogrtError(f"{path}: the file has no definition.json") from None
     except zipfile.BadZipFile:
         raise MogrtError(f"{path}: the file is not a ZIP file, so it is not a .mogrt") from None
-    return json.loads(raw.decode("utf-8-sig"))
+    except OSError as e:
+        raise MogrtError(f"{path}: cannot read the file: {e.strerror or e}") from None
+    try:
+        definition = json.loads(raw.decode("utf-8-sig"))
+    except ValueError as e:
+        raise MogrtError(f"{path}: definition.json is not valid JSON: {e}") from None
+    if not isinstance(definition, dict):
+        raise MogrtError(f"{path}: definition.json is not a JSON object")
+    return definition
 
 
 def source_info(definition: dict, locale: str = "en_US") -> dict:
@@ -188,10 +196,16 @@ def extract_project(mogrt: str | Path, dest: str | Path) -> dict:
         except KeyError:
             raise MogrtError(f"{mogrt}: the file has no project.aegraphic") from None
     dest = Path(dest)
+    try:
+        inner = zipfile.ZipFile(io.BytesIO(inner_bytes))
+    except zipfile.BadZipFile:
+        raise MogrtError(f"{mogrt}: project.aegraphic is not a ZIP file") from None
     files = []
-    with zipfile.ZipFile(io.BytesIO(inner_bytes)) as inner:
-        for member in inner.infolist():
-            rel = _safe_member(member.filename)
+    with inner:
+        # Check each entry before the first write. Thus a bad entry stops
+        # the extraction before the script writes a file.
+        members = [(m, _safe_member(m.filename)) for m in inner.infolist()]
+        for member, rel in members:
             if member.is_dir():
                 continue
             target = dest.joinpath(*rel.parts)

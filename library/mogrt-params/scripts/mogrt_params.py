@@ -24,8 +24,8 @@ def main(argv=None) -> int:
     args = ap.parse_args(argv)
     try:
         info = describe(read_definition(args.mogrt), args.locale)
-    except MogrtError as e:
-        print(f"mogrt_params: {e}", file=sys.stderr)
+    except (MogrtError, OSError) as e:
+        print(f"mogrt_params: error: {e}", file=sys.stderr)
         return 1
     if not info["aeProject"]:
         print(f"mogrt_params: warning: authorApp is {info['authorApp']!r}. nexrender cannot render this MOGRT",
