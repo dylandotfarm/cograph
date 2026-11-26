@@ -85,7 +85,12 @@ input[type=checkbox] { min-height: 0; }
 .sidebar .row .meta { color: var(--subtle); font-size: 11px; }
 /* A project row has a border like a thread chip: a click opens the project, not only the fold. */
 .sidebar .row.project { font-weight: bold; }
-.sidebar .row.project:not(.sub) { border: 1px solid var(--line); margin: 4px 0; }
+/* A folded project keeps a clear border, so that its row lines up with the row of an open project. */
+.sidebar .project-group { margin: 4px 0; border: 1px solid transparent; padding: 4px; }
+.sidebar .project-group.open { border-color: var(--line); }
+.sidebar .project-group.open > :last-child { margin-bottom: 0; }
+/* The row of a project is as tall as a thread chip: two rows, the padding and the border. */
+.sidebar .row.project:not(.sub) { border: 1px solid var(--line); height: calc(2 * var(--row) + 6px); align-items: center; }
 .sidebar .row.project:not(.sub):hover { border-color: var(--border); }
 .sidebar .row.project.on { border-color: var(--accent); }
 .sidebar .row.project .meta { font-weight: normal; }

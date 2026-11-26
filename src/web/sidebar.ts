@@ -38,7 +38,7 @@ export function renderSidebar(el: HTMLElement) {
     const active = threads.filter((t) => t.state === "active" || t.state === "approved");
     const settled = threads.filter((t) => t.state === "merged" || t.state === "archived");
     const skey = `settled:${p.id}`;
-    return [
+    return h(`div.project-group${unfolded ? ".open" : ""}`, null,
       h(`div.row.project${p.id === state.projectId && !state.threadId ? ".on" : ""}`, { onclick: () => { toggle(p.id, true); selectProject(p.id); rerender(); } },
         caret(p.id), h("span.name", null, p.name),
         unfolded ? null : h("span.meta", null, projectSummary(threads)),
@@ -48,8 +48,7 @@ export function renderSidebar(el: HTMLElement) {
         active.length === 0 && settled.length === 0 ? h("div.row.sub.dim", null, "no threads") : null,
         settled.length ? h("div.row.sub.group", { onclick: () => { toggle(skey); rerender(); } }, caret(skey), h("span.name", null, "settled"), h("span.meta", null, String(settled.length))) : null,
         settled.length && open.has(skey) ? settled.map((t) => threadChip(p.id, t, true)) : null,
-      ] : null,
-    ];
+      ] : null);
   });
 
   const archivedGroup = archived.length ? [
