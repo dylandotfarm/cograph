@@ -25,7 +25,6 @@ const ROUTES: [string, string, z.ZodMiniType][] = [
   ["GET", "/api/projects/:id", T.ProjectDetail],
   ["DELETE", "/api/projects/:id", T.Ok],
   ["POST", "/api/projects/:id/archive", T.Ok],
-  ["POST", "/api/projects/:id/goals", T.ProjectInfo],
   ["GET", "/api/projects/:id/agent", T.ProjectChatLog],
   ["POST", "/api/projects/:id/agent", T.Ok],
   ["POST", "/api/projects/:id/agent/interrupt", T.Ok],

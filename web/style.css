@@ -83,7 +83,11 @@ input[type=checkbox] { min-height: 0; }
 .sidebar .row .glyph { width: 1ch; color: var(--muted); }
 .sidebar .row .name { flex: 1; overflow: hidden; text-overflow: ellipsis; }
 .sidebar .row .meta { color: var(--subtle); font-size: 11px; }
+/* A project row has a border like a thread chip: a click opens the project, not only the fold. */
 .sidebar .row.project { font-weight: bold; }
+.sidebar .row.project:not(.sub) { border: 1px solid var(--line); margin: 4px 0; }
+.sidebar .row.project:not(.sub):hover { border-color: var(--border); }
+.sidebar .row.project.on { border-color: var(--accent); }
 .sidebar .row.project .meta { font-weight: normal; }
 
 /* A thread chip: the title and the status corner, then the target or the kind and the age. */
@@ -405,10 +409,6 @@ details summary { cursor: pointer; color: var(--muted); }
 /* The overview tab of a project. */
 .overview { padding: 8px 16px; }
 .ov-title { color: var(--subtle); text-transform: uppercase; letter-spacing: 0.08em; font-size: 11px; margin: 14px 0 6px; }
-.goals { border: 1px solid var(--line); background: var(--surface); padding: 6px 10px; }
-.goals-text { white-space: pre-wrap; word-break: break-word; }
-.goals-edit textarea { width: 100%; resize: vertical; }
-.goals-edit .btns { display: flex; gap: 8px; margin-top: 4px; }
 .ov-thumbs { display: flex; flex-wrap: wrap; gap: 10px; }
 .ov-thumb { display: flex; flex-direction: column; gap: 2px; padding: 0; background: none; border: none; cursor: pointer; text-align: left; }
 .ov-thumb img { width: 200px; aspect-ratio: 16 / 9; object-fit: cover; border: 1px solid var(--line); background: var(--surface); }

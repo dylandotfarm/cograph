@@ -3,8 +3,8 @@
  * so that a test can call it with no agent session.
  *
  * The project agent acts for the person who wrote the message. It writes to
- * a thread as "project agent". It settles, archives and edits the goals in
- * the name of the person, because a person asked for each of these.
+ * a thread as "project agent". It settles and archives in the name of the
+ * person, because a person asked for each of these.
  */
 import { mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, join, relative, resolve, sep } from "node:path";
@@ -16,6 +16,7 @@ import { UNTITLED, nameThread } from "./title.js";
 import type { Approved, Artifact, Item, Merging, ThreadKind } from "../api/types.js";
 import type { CoreServices } from "./routes/common.js";
 import { settleThread } from "./routes/threads.js";
+import { listChanges } from "./changes.js";
 import { assetExplorer, exportFile, removeUnusedAssets } from "./routes/projects.js";
 import { approvedItems, ofLabel, recordArtifact, resolveOf } from "./routes/changes.js";
 
@@ -134,6 +135,16 @@ export function mergeQueue(app: App, projectId: string) {
   }));
 }
 
+/** The change log of the project, or of one thread: who changed the source, why, and which files. The newest is first. */
+export function changeLog(app: App, projectId: string, ref?: string, limit = 50) {
+  const threadId = ref ? threadIn(app, projectId, ref).id : undefined;
+  return listChanges(app, projectId, { threadId, limit: Math.min(Math.max(limit, 1), 200) }).map((ch) => ({
+    id: ch.id.slice(0, 8), thread: ch.thread_id?.slice(0, 8) ?? null, kind: ch.kind, author: ch.author, reason: ch.reason,
+    notes: ch.note_id ? ch.note_id.split(",").map((x) => x.slice(0, 8)) : [], script: ch.script,
+    files: ch.files.map((f) => f.path), commit: ch.commit_after?.slice(0, 8) ?? null, created: ch.created,
+  }));
+}
+
 /** Queue a merge that failed or conflicted again. */
 export async function retryMerge(c: OpsCtx, ref: string) {
   if (!/^[0-9a-f-]{4,36}$/.test(ref.trim())) throw new HttpError(400, `"${ref}" is not a merge id`);
@@ -141,12 +152,6 @@ export async function retryMerge(c: OpsCtx, ref: string) {
   if (rows.length !== 1) throw new HttpError(rows.length ? 400 : 404, rows.length ? `more than one merge starts with "${ref}"` : `no merge "${ref}" in the project`);
   await c.s.merges.retry(rows[0].id);
   return { queued: rows[0].id.slice(0, 8) };
-}
-
-/** Write the goals of the project. Each new thread reads them in its preamble. */
-export function setGoals(c: OpsCtx, goals: string) {
-  const p = c.s.app.setGoals(c.projectId, goals.trim().slice(0, 4000), c.asker);
-  return { goals: p.goals, by: p.goals_by };
 }
 
 /** The files of the asset store, and the files that nothing uses. */

@@ -13,7 +13,7 @@ const render = (id: string, status: Render["status"]): Render => ({ id, status }
 
 test("a thread view has the space and the assets, and a project view has the overview and the project tabs", () => {
   assert.deepEqual(panesOf("t1").map((x) => x.id), ["space", "assets"]);
-  assert.deepEqual(panesOf(null).map((x) => x.id), ["overview", "main", "changes", "merge", "assets", "artifacts", "fleet"]);
+  assert.deepEqual(panesOf(null).map((x) => x.id), ["overview", "main", "assets", "artifacts", "fleet"]);
   assert.equal(hasPane("t1", "main"), false);
   assert.equal(hasPane(null, "space"), false);
   assert.equal(isPane("overview"), true);
@@ -21,9 +21,9 @@ test("a thread view has the space and the assets, and a project view has the ove
 });
 
 test("a tab that the view does not have gives the last tab of that view", () => {
-  const last = { thread: "assets", project: "merge" } as const;
+  const last = { thread: "assets", project: "main" } as const;
   assert.equal(fitPaneOf("t1", "main", last), "assets");
-  assert.equal(fitPaneOf(null, "space", last), "merge");
+  assert.equal(fitPaneOf(null, "space", last), "main");
   assert.equal(fitPaneOf(null, "fleet", last), "fleet");
   assert.equal(fitPaneOf("t1", "assets", last), "assets");
 });

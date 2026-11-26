@@ -1,6 +1,6 @@
 /**
  * The chat of the project agent: the middle column of the project view. The
- * project agent works on the threads, the merge queue, the goals, the
+ * project agent works on the threads, the merge queue, the
  * assets, the artifacts and the fleet, when a person asks it in words.
  */
 import { h, clear, act, toast, ago, md } from "./dom.js";
@@ -73,7 +73,7 @@ function message(m: ProjectMessage): HTMLElement {
 function paintLog(v: ProjectChatView) {
   const atBottom = v.log.scrollHeight - v.log.scrollTop - v.log.clientHeight < 40;
   clear(v.log,
-    v.messages.length ? v.messages.map(message) : h("div.dim", null, "Ask about the threads, the merge queue, the goals, the assets or the fleet."),
+    v.messages.map(message),
     v.busy ? h("div.fmsg.dim", null, h("span.spin", null, "◐"), " working…") : null);
   if (atBottom) v.log.scrollTop = v.log.scrollHeight;
 }

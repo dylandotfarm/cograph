@@ -251,13 +251,6 @@ export class App {
     this.hub.emit({ type: "project", projectId: id });
   }
 
-  /** Write the goals of a project. */
-  setGoals(id: string, goals: string, actor: Actor): ProjectRow {
-    this.project(id);
-    this.db.run("UPDATE projects SET goals = ?, goals_by = ?, goals_updated = ? WHERE id = ?", goals, actor.name, now(), id);
-    this.hub.emit({ type: "project", projectId: id });
-    return this.project(id);
-  }
 
   async deleteProject(id: string): Promise<void> {
     await this.onProjectStop?.(id);

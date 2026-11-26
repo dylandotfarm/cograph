@@ -83,7 +83,6 @@ function threadChip(projectId: string, t: Thread, deep = false): HTMLElement {
 }
 
 function settle(t: Thread) {
-  if (!confirm(`Settle "${t.title}"? Its branch goes into the merge queue.`)) return;
   act(() => post(`/api/threads/${t.id}/settle`, Merging, {}), "settling: the branch is in the merge queue");
 }
 
