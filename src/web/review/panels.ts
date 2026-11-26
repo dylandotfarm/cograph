@@ -54,7 +54,6 @@ export function paintHead(v: ReviewView) {
     return;
   }
   clear(v.head,
-    h("span.rtitle", null, render.draft ? "draft" : `v${render.version}`, " ", h("b", null, render.target)),
     h("span", null, sel),
     render.commit_sha ? h("span.dim", null, ` ${render.commit_sha.slice(0, 8)}`) : null,
     h(`span.review-state.${render.review}`, null, render.review === "none" ? "" : render.review),
