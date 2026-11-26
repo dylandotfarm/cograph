@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { rowsOf, turnsOf, outputsOf, replyOf, outputTitle, groupTurns, runningTurn, importsLabel, type Turn, type Group, type Imports } from "../src/api/turns.ts";
-import { Agents } from "../src/server/agent.ts";
+import { Agents, preamble } from "../src/server/agent.ts";
 import { turnDigest, parseAnswer, importsDigest } from "../src/server/summary.ts";
 import { importReason, parseImportReason } from "../src/api/imports.ts";
 import type { Item } from "../src/api/types.ts";
@@ -176,4 +176,11 @@ test("a file name with spaces keeps its folder in the line of the imports", () =
   // A line of the model that does not start with "added" is not used.
   Object.assign(r.items[1].data, { runSummary: "storyboard screenshots", runSize: 2 });
   assert.equal(importsLabel(r), "dylan added 2 files to assets/images");
+});
+
+test("the preamble tells the agent that a person reads only its last message", () => {
+  const thread = { id: "abcdef0123", title: "Logo sting", kind: "shot", branch: "shot/logo" } as Parameters<typeof preamble>[1];
+  const text = preamble({} as Parameters<typeof preamble>[0], thread);
+  assert.match(text, /shows only your last message/);
+  assert.match(text, /Make the last message complete/);
 });
