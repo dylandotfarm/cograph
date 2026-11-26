@@ -3,23 +3,26 @@
  * an image, a contact sheet and a board frame.
  *
  * Keys: s pen, h highlight, a arrow, r rectangle, d oval, t text, e eraser
- * (it removes one shape), z undo.
+ * (it removes one shape), z undo. Tap a tool key to turn the tool on or off.
+ * Hold a tool key to use the tool until the key comes up (see spring.ts).
  */
 import { h, clear } from "./dom.js";
 import { hitShape, type Shape } from "../format/annotate.js";
+import { press, release, type Spring } from "./spring.js";
+import { toolIcon } from "./toolicons.js";
 
 export type Tool = "none" | "pen" | "highlight" | "arrow" | "box" | "ellipse" | "text" | "eraser";
 
 export const TOOL_KEYS: Record<string, Tool> = { s: "pen", h: "highlight", a: "arrow", r: "box", d: "ellipse", t: "text", e: "eraser" };
 
-const TOOLS: { id: Tool; label: string; key: string }[] = [
-  { id: "pen", label: "✎ pen", key: "s" },
-  { id: "highlight", label: "▬ highlight", key: "h" },
-  { id: "arrow", label: "↗ arrow", key: "a" },
-  { id: "box", label: "▭ rect", key: "r" },
-  { id: "ellipse", label: "◯ oval", key: "d" },
-  { id: "text", label: "T text", key: "t" },
-  { id: "eraser", label: "⌫ eraser", key: "e" },
+const TOOLS: { id: Exclude<Tool, "none">; label: string; key: string }[] = [
+  { id: "pen", label: "pen", key: "s" },
+  { id: "highlight", label: "highlight", key: "h" },
+  { id: "arrow", label: "arrow", key: "a" },
+  { id: "box", label: "rect", key: "r" },
+  { id: "ellipse", label: "oval", key: "d" },
+  { id: "text", label: "text", key: "t" },
+  { id: "eraser", label: "eraser", key: "e" },
 ];
 
 export const COLORS = ["#f15060", "#ffe800", "#82d8d5", "#ff48b0", "#ece6da"];
@@ -30,6 +33,8 @@ export class Drawing {
   draft: Shape[] = [];
   current: Shape | null = null;
   readonly bar = h("span.draw-tools");
+  /** The tool key that is down, when there is one. */
+  private spring: Spring | null = null;
 
   /** `onChange` redraws; `onTool` tells the view that the tool changed. */
   constructor(private onChange: () => void, initial: Tool = "none", private onTool: (t: Tool) => void = () => {}) {
@@ -45,9 +50,15 @@ export class Drawing {
     return this.tool !== "none";
   }
 
+  /** Turns the tool on, or off when it is on already. */
   setTool(t: Tool) {
-    this.tool = this.tool === t ? "none" : t;
-    this.onTool(this.tool);
+    this.use(this.tool === t ? "none" : t);
+  }
+
+  private use(t: Tool) {
+    if (t === this.tool) return;
+    this.tool = t;
+    this.onTool(t);
     this.paint();
   }
 
@@ -70,6 +81,7 @@ export class Drawing {
   /** A pointer goes down at p (0 to 1 of the picture). Returns false when no tool is on. */
   down(p: [number, number]): boolean {
     const w = 0.004;
+    if (this.spring && this.tool !== "none") this.spring.used = true;
     switch (this.tool) {
       case "none": return false;
       case "eraser": this.erase(p); return true;
@@ -118,15 +130,31 @@ export class Drawing {
   key(e: KeyboardEvent): boolean {
     if (e.altKey || e.ctrlKey || e.metaKey) return false;
     const t = TOOL_KEYS[e.key];
-    if (t) { this.setTool(t); return true; }
+    if (t) { if (!e.repeat && !this.spring) this.hold(t, e.key); return true; }
     if (e.key === "z" && this.draft.length) { this.undo(); return true; }
     if (e.key === "Escape" && this.tool !== "none") { this.setTool(this.tool); return true; }
     return false;
   }
 
+  /** A tool key goes down: the tool is on until the key comes up, and then a tap keeps it and a hold does not. */
+  private hold(t: Tool, key: string) {
+    const s = press(this.tool, t, key, performance.now());
+    this.spring = s;
+    this.use(t);
+    const up = (e: KeyboardEvent) => { if (e.key.toLowerCase() === s.key) done(); };
+    const done = () => {
+      document.removeEventListener("keyup", up);
+      window.removeEventListener("blur", done);
+      this.spring = null;
+      this.use(release(s, performance.now()));
+    };
+    document.addEventListener("keyup", up);
+    window.addEventListener("blur", done);
+  }
+
   paint() {
     clear(this.bar,
-      TOOLS.map((t) => h(`button.small${this.tool === t.id ? ".on" : ""}`, { title: `${t.id} (${t.key})`, onclick: () => this.setTool(t.id) }, t.label)),
+      TOOLS.map((t) => h(`button.small.tool${this.tool === t.id ? ".on" : ""}`, { title: `${t.label} (${t.key}, hold to use once)`, "aria-label": t.label, onclick: () => this.setTool(t.id) }, toolIcon(t.id))),
       h("span.swatches", null, COLORS.map((c) => h(`button.swatch${this.color === c ? ".on" : ""}`, { style: { background: c }, onclick: () => { this.color = c; this.paint(); } }))),
       h("button.small", { title: "undo (z)", onclick: () => this.undo(), disabled: !this.draft.length }, "undo"),
       h("button.small", { onclick: () => this.clear(), disabled: !this.draft.length }, "clear"));
