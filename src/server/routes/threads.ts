@@ -112,6 +112,19 @@ async function rename(c: Ctx): Promise<Thread> {
   return publicThread(app.thread(t.id));
 }
 
+/** The agent of a thread asks a person a question. The thread shows "question" until a person answers. */
+async function ask(c: Ctx): Promise<Ok> {
+  const { app } = c.s;
+  const t = app.thread(c.params[0]);
+  if (c.actor.kind !== "agent" || c.actor.threadId !== t.id) throw new HttpError(403, "only the agent of this thread can ask its question");
+  const question = optText((await json(c)).question);
+  if (!question) throw new HttpError(400, "a question is needed");
+  app.addItem(t.id, "event", "agent", { text: `the agent asks: ${question}`, event: "question" });
+  if (t.status === "running") app.asked.add(t.id);
+  else app.updateThread(t.id, { status: "question" });
+  return { ok: true };
+}
+
 export const threadRoutes: Route[] = [
   ["GET", "/api/projects/:p/threads", (c): Thread[] => { inProject(c.s.app, c.actor, c.params[0]); return c.s.app.threads(c.params[0]).map(publicThread); }],
   ["POST", "/api/projects/:p/threads", createThread],
@@ -148,4 +161,5 @@ export const threadRoutes: Route[] = [
     return { ok: true, output: r.stdout.trim() };
   }],
   ["POST", "/api/threads/:t/rename", rename],
+  ["POST", "/api/threads/:t/ask", ask],
 ];

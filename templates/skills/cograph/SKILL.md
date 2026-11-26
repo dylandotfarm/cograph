@@ -269,5 +269,6 @@ A reference file is read-only (a link into the store). A working file is a copy 
 
 - Work only in your worktree. The one exception is the folder of a skill for all projects that `cograph skills new --scope all` prints.
 - Never push and never merge into main. A person approves; the merge queue merges.
+- When you need an answer from a person before you can continue, run `cograph ask "<question>"` and stop the turn. The thread shows "question" in the sidebar until a person answers. A turn that only reports what it did ends with no `cograph ask`.
 - `cograph sync` merges main into your branch when you need work that merged after your thread started.
 - If a task is not possible in the format, say so. Do not fake it with an image of text.

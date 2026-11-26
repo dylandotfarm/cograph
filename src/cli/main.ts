@@ -89,6 +89,8 @@ In a thread (agents):
   cograph note resolve <id>
   cograph changes [--range A..B]   the change log
   cograph sync                     merge main into this thread branch
+  cograph ask "<question>"         ask a person a question that you need answered before you continue,
+                                   then stop the turn. The thread shows "question" until a person answers
 
 Skills (agents): the skill library is on the server. When a request names an app, find its skills first.
   cograph skills find "<request>" [--app <id>]
@@ -627,6 +629,14 @@ async function cmdSync(): Promise<number> {
   return r.ok ? 0 : 1;
 }
 
+async function cmdAsk(a: Args): Promise<number> {
+  const question = a._.slice(1).join(" ").trim();
+  if (!question) die('usage: cograph ask "<question>"');
+  await api("POST", `/api/threads/${threadId()}/ask`, Ok, { question });
+  console.log("asked. Stop the turn now; the answer comes as the next message.");
+  return 0;
+}
+
 // ------------------------------------------------------------ people
 
 async function cmdJoin(a: Args): Promise<number> {
@@ -783,6 +793,7 @@ export async function main(argv: string[]): Promise<number> {
     case "note": return cmdNote(a);
     case "changes": return cmdChanges(a);
     case "sync": return cmdSync();
+    case "ask": return cmdAsk(a);
     case "skills": return cmdSkills({ words: a._.slice(1), app: str(a.flags.app), scope: str(a.flags.scope), description: str(a.flags.description), message: str(a.flags.m), project: str(a.flags.project) });
     case "transcribe": return cmdTranscribe(a._[1], str(a.flags.o), str(a.flags.model));
     default: die(`unknown command "${cmd}". Run \`cograph help\`.`);

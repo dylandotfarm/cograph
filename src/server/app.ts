@@ -102,6 +102,8 @@ export class App {
   /** Hooks that other modules set, so this module does not import them. */
   onThreadMessage: ((thread: ThreadRow, text: string, actor: Actor, images?: { path: string; mime: string }[], display?: Display) => void) | null = null;
   onThreadStop: ((threadId: string) => Promise<void>) | null = null;
+  /** The threads whose agent asked a person a question in the turn that runs now. The turn ends with the status "question". */
+  readonly asked = new Set<string>();
 
   constructor(readonly config: Config) {
     mkdirSync(config.home, { recursive: true });
