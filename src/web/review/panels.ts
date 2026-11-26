@@ -8,10 +8,10 @@ import { timecode } from "../../format/animate.js";
 import { Note, type Render, RenderApproved } from "../../api/types.js";
 import { open, setCompare } from "./data.js";
 import { stop, seek, toggle } from "./player.js";
-import { clearLoop } from "./input.js";
+import { resetWork, toggleLoop } from "./input.js";
 import { paintBottom } from "./details.js";
 import { versionLabel } from "./label.js";
-import { isDone, onItem, renderName, total, type Compare, type ReviewView } from "./view.js";
+import { isDone, onItem, renderName, total, workIsAll, type Compare, type ReviewView } from "./view.js";
 
 export function paintAll(v: ReviewView) {
   paintHead(v); paintTransport(v); paintTools(v); paintNoteForm(v); paintNotes(v); paintActions(v); paintBottom(v); paintAlerts(v);
@@ -67,18 +67,15 @@ export function paintTransport(v: ReviewView) {
   if (!isDone(v)) { clear(v.transport); return; }
   const render = v.render;
   const frameLabel = v.frameLabel = h("span.frame-label");
-  const loop = () => { v.dirty = true; paintTransport(v); };
   clear(v.transport,
-    h("button.small", { onclick: () => seek(v, v.loopIn ?? 0), title: "start (home)" }, "|◀"),
+    h("button.small", { onclick: () => seek(v, v.workIn), title: "in handle (home)" }, "|◀"),
     h("button.small", { onclick: () => seek(v, v.frame - 1), title: "back one frame (←)" }, "◀"),
     h("button.small.play", { onclick: () => toggle(v), title: "play (space)" }, v.playing ? "❚❚" : "▶"),
     h("button.small", { onclick: () => seek(v, v.frame + 1), title: "next frame (→)" }, "▶"),
-    h("button.small", { onclick: () => seek(v, v.loopOut ?? total(v) - 1), title: "end (end)" }, "▶|"),
+    h("button.small", { onclick: () => seek(v, v.workOut), title: "out handle (end)" }, "▶|"),
     frameLabel,
-    h("span.loop", null, "loop ",
-      h("button.small", { onclick: () => { v.loopIn = v.frame; loop(); }, title: "loop in (i)" }, `in ${v.loopIn ?? "–"}`),
-      h("button.small", { onclick: () => { v.loopOut = v.frame; loop(); }, title: "loop out (o)" }, `out ${v.loopOut ?? "–"}`),
-      v.loopIn !== null || v.loopOut !== null ? h("button.small", { onclick: () => clearLoop(v), title: "clear (x)" }, "×") : null),
+    h(`button.small${v.loop ? ".on" : ""}`, { onclick: () => toggleLoop(v), title: "play the work area again and again (l)" }, "⟲ loop"),
+    workIsAll(v) ? null : h("button.small", { onclick: () => resetWork(v), title: "work area: drag the handles on the timeline, or press i and o. Click to use all the frames (x)" }, `${v.workIn}–${v.workOut} ×`),
     render.info?.hasAudio ? h("button.small", { onclick: () => { v.muted = !v.muted; if (v.audio) v.audio.gain.gain.value = v.muted ? 0 : 1; paintTransport(v); } }, v.muted ? "♪ muted" : "♪ sound") : h("span.dim", null, "no sound"),
     h("span.spacer"),
     h("a.small", { href: mediaUrl(`/api/renders/${render.id}/file/video.mp4?download=1`) }, "⇩ mp4"),
@@ -138,10 +135,9 @@ async function addDrawover(v: ReviewView, threadId: string) {
   ink.clear();
 }
 
-/** The frames of a new note: the loop range if one is set, or the frame on screen. */
+/** The frames of a new note: the work area when it is not all the frames, or the frame on screen. */
 function noteRange(v: ReviewView): [number, number] {
-  const fin = v.loopIn ?? v.frame;
-  return [fin, v.loopIn !== null || v.loopOut !== null ? (v.loopOut ?? total(v) - 1) : v.frame];
+  return workIsAll(v) ? [v.frame, v.frame] : [v.workIn, v.workOut];
 }
 
 /** The drawovers live in the chat; the player shows them only as marks on the timeline. */

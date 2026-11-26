@@ -9,6 +9,7 @@ import { state, currentThread } from "./state.js";
 import { type Item, Ok, Thread } from "../api/types.js";
 import { makeList, paintList, type ChatList } from "./chat.js";
 import { renderProjectChat } from "./projectchat.js";
+import { attachMentions } from "./mentions.js";
 
 /** A drawover or a card of the space that waits in the composer, to go with the next message. */
 export interface Chip {
@@ -94,9 +95,10 @@ function syncButton(t: Thread): HTMLElement {
 }
 
 function composer(t: Thread): HTMLElement {
-  const ta = h("textarea.input", { rows: 3, placeholder: "Message the agent…" }) as HTMLTextAreaElement;
+  const ta = h("textarea.input", { rows: 3, placeholder: "Message the agent, @ for a frame or a file" }) as HTMLTextAreaElement;
   ta.value = drafts.get(t.id) ?? "";
   ta.addEventListener("input", () => drafts.set(t.id, ta.value));
+  const mentions = attachMentions(ta, t.id);
   const files = h("div.files");
   chipsHost = files;
   composerInput = ta;
@@ -117,14 +119,16 @@ function composer(t: Thread): HTMLElement {
     const list = chips.get(t.id) ?? [];
     if (!text && pending.length === 0 && list.length === 0) return;
     const payload = await Promise.all(pending.map(async (f) => ({ name: f.name, data: await fileToBase64(f) })));
-    const ok = await act(() => post(`/api/threads/${t.id}/messages`, Ok, {
+    const ok = await act(async () => post(`/api/threads/${t.id}/messages`, Ok, {
       text, files: payload,
       drawovers: list.filter((c) => c.kind === "drawover").map((c) => c.id),
       items: list.filter((c) => c.kind === "item").map((c) => c.id),
+      refs: await mentions.refs(text),
     }));
     if (ok) {
       ta.value = "";
       drafts.delete(t.id);
+      mentions.sent();
       pending = [];
       chips.delete(t.id);
       showFiles();
@@ -141,7 +145,7 @@ function composer(t: Thread): HTMLElement {
     pending.push(...namePasted(files));
     showFiles();
   });
-  const wrap = h("div.composer", null, files, h("div.composer-row", null, ta, h("div.btns", null,
+  const wrap = h("div.composer", null, files, mentions.el, h("div.composer-row", null, ta, h("div.btns", null,
     h("button", { onclick: () => fileInput.click() }, "+ file"), fileInput,
     h("button.primary", { onclick: send, title: "send" }, "⏎"))));
   wrap.addEventListener("dragover", (e) => { e.preventDefault(); wrap.classList.add("drop"); });

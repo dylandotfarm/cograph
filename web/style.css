@@ -195,7 +195,10 @@ input[type=checkbox] { min-height: 0; }
 .item.output .time { flex: none; margin-left: auto; color: var(--faint); font-size: 11px; white-space: nowrap; }
 .md p { margin: 2px 0; }
 .md pre { background: var(--surface); padding: 4px 6px; border-left: 2px solid var(--border); }
-.composer { border-top: 1px solid var(--line); padding: 6px; }
+.composer { border-top: 1px solid var(--line); padding: 6px; position: relative; }
+.mention-menu { position: absolute; left: 6px; right: 6px; bottom: 100%; max-height: 260px; overflow-y: auto; background: var(--surface-alt); border: 1px solid var(--line); z-index: 20; }
+.mention-menu .mention { padding: 3px 8px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mention-menu .mention.on { background: var(--accent-dim); }
 .composer.drop { outline: 1px dashed var(--accent); }
 .composer.dim { color: var(--subtle); }
 .composer-row { display: flex; gap: 6px; align-items: flex-end; }

@@ -1,0 +1,152 @@
+/**
+ * The @ menu of the composer. A person types `@`, and the menu shows the
+ * built-in references, the approved renders of the project, the renders of
+ * the thread and the assets of the project. A pick puts the reference into
+ * the text. When the message goes, the composer asks for the references
+ * that the text uses.
+ */
+import * as z from "zod/mini";
+import { h, clear, toast } from "./dom.js";
+import { get } from "./api.js";
+import { state } from "./state.js";
+import { playerState } from "./playerstate.js";
+import { Render, StoreAsset } from "../api/types.js";
+import { BUILTIN_HELP, BUILTIN_REFS, builtinRef, builtinsIn, hasToken, mentionQuery, refToken, renderLabel, renderRefName, uniqueRefNames, matchRank, refsInText, unknownBracketTokens, type Ref } from "../api/refs.js";
+
+interface Candidate {
+  /** What the menu shows: `@start (asset)`. */
+  shown: string;
+  /** What goes into the text: `@[start (asset)]`. */
+  token: string;
+  detail: string;
+  /** The reference of a render or an asset. A built-in reference reads the player when the message goes. */
+  ref: Ref | null;
+}
+
+/** The state of the menu of one composer. Each handler of the menu gets this object. */
+interface Menu {
+  ta: HTMLTextAreaElement;
+  el: HTMLElement;
+  threadId: string;
+  /** The renders and the assets, and the time they came. */
+  loaded: { at: number; list: Candidate[] } | null;
+  shown: Candidate[];
+  index: number;
+  at: number;
+  /** The references that a person picked, by token. They stay while the draft stays. */
+  picked: Map<string, Ref>;
+}
+
+/** The picked references of each thread. A new composer of the thread finds them here, as it finds its draft. */
+const pickedByThread = new Map<string, Map<string, Ref>>();
+
+const builtins: Candidate[] = BUILTIN_REFS.map((n) => ({ shown: `@${n}`, token: `@${n}`, detail: BUILTIN_HELP[n], ref: null }));
+
+async function loadCandidates(m: Menu): Promise<Candidate[]> {
+  if (m.loaded && Date.now() - m.loaded.at < 30_000) return m.loaded.list;
+  const pid = state.projectId;
+  const [renders, assets] = await Promise.all([
+    get(`/api/projects/${pid}/renders?drafts=1`, z.array(Render)).catch(() => []),
+    get(`/api/projects/${pid}/assets`, z.array(StoreAsset)).catch(() => []),
+  ]);
+  const shown = renders.filter((r) => r.status === "done" && (r.review === "approved" || r.thread_id === m.threadId));
+  const entries = [
+    ...assets.filter((a) => a.present).map((a) => ({ name: a.name, kind: "asset" as const, detail: `asset${a.branches[0] ? ` ${a.branches[0].path}` : ""}`, ref: { kind: "asset" as const, hash: a.hash, name: a.name } })),
+    ...shown.map((r) => ({ name: renderRefName(r), kind: "render" as const, detail: renderLabel(r), ref: { kind: "render" as const, renderId: r.id } })),
+  ];
+  const names = uniqueRefNames(entries);
+  const list = entries.map((e, i): Candidate => {
+    const token = refToken(names[i]);
+    return { shown: `@${names[i]}`, token, detail: e.detail, ref: { ...e.ref, token } };
+  });
+  m.loaded = { at: Date.now(), list };
+  return list;
+}
+
+/** Show the menu for the text before the caret, or close it. */
+async function update(m: Menu) {
+  const q = mentionQuery(m.ta.value.slice(0, m.ta.selectionStart));
+  if (!q) { close(m); return; }
+  const words = q.query.toLowerCase();
+  const all = [...builtins, ...(await loadCandidates(m))];
+  // The text can lose the focus while the list loads. Then the menu stays closed.
+  if (document.activeElement !== m.ta) { close(m); return; }
+  m.at = q.at;
+  m.shown = all.map((c) => ({ c, rank: matchRank(c.shown.slice(1), words) })).filter((x) => x.rank < 2)
+    .sort((x, y) => x.rank - y.rank).map((x) => x.c).slice(0, 10);
+  m.index = Math.min(m.index, Math.max(0, m.shown.length - 1));
+  paint(m);
+}
+
+function paint(m: Menu) {
+  m.el.hidden = m.shown.length === 0;
+  clear(m.el, m.shown.map((c, i) => h(`div.mention${i === m.index ? ".on" : ""}`, {
+    // A press on the menu must not take the focus from the text.
+    onmousedown: (e: Event) => { e.preventDefault(); pick(m, c); },
+  }, h("b", null, c.shown), h("span.dim", null, ` ${c.detail}`))));
+}
+
+function close(m: Menu) {
+  m.shown = [];
+  m.index = 0;
+  paint(m);
+}
+
+/** Put the token of the candidate in place of the words after the `@`. */
+function pick(m: Menu, c: Candidate) {
+  const { ta } = m;
+  const end = ta.selectionStart;
+  ta.value = `${ta.value.slice(0, m.at)}${c.token} ${ta.value.slice(end)}`;
+  const caret = m.at + c.token.length + 1;
+  ta.setSelectionRange(caret, caret);
+  if (c.ref) m.picked.set(c.token, c.ref);
+  close(m);
+  ta.dispatchEvent(new Event("input"));
+}
+
+/** The keys of the open menu. They go before the keys of the composer, so Enter picks and does not send. */
+function onKey(m: Menu, e: KeyboardEvent) {
+  if (!m.shown.length) return;
+  const k = e.key;
+  if (k === "ArrowDown" || k === "ArrowUp") m.index = (m.index + (k === "ArrowDown" ? 1 : m.shown.length - 1)) % m.shown.length;
+  else if (k === "Enter" || k === "Tab") pick(m, m.shown[m.index]);
+  else if (k === "Escape") close(m);
+  else return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  paint(m);
+}
+
+/**
+ * The references that the text uses: the picks, then each token of the list
+ * of the menu, so a token that a person typed or pasted also counts. A
+ * toast names a built-in reference with no render open, and a bracket token
+ * that names nothing.
+ */
+async function refsOf(m: Menu, text: string): Promise<Ref[]> {
+  const listed = text.includes("@") ? await loadCandidates(m).catch((): Candidate[] => []) : [];
+  const refs = refsInText(text, [...m.picked.values(), ...listed.flatMap((c) => (c.ref ? [c.ref] : []))]);
+  const unknown = unknownBracketTokens(text, refs);
+  if (unknown.length) toast(`${unknown.join(", ")}: no render or asset has this name`, "error");
+  const used = builtinsIn(text);
+  if (!used.length) return refs;
+  const p = playerState();
+  if (!p) { toast(`${used.map((n) => `@${n}`).join(", ")}: open a render in the review tab to send the frames`, "error"); return refs; }
+  return [...refs, ...used.map((n) => builtinRef(n, p))];
+}
+
+/**
+ * Give the textarea an @ menu. Call this before the composer adds its own
+ * key handler. The element goes into the composer; `refs` gives the
+ * references of the text when the message goes, and `sent` forgets the picks.
+ */
+export function attachMentions(ta: HTMLTextAreaElement, threadId: string): { el: HTMLElement; refs: (text: string) => Promise<Ref[]>; sent: () => void } {
+  const picked = pickedByThread.get(threadId) ?? new Map<string, Ref>();
+  pickedByThread.set(threadId, picked);
+  const m: Menu = { ta, el: h("div.mention-menu"), threadId, loaded: null, shown: [], index: 0, at: 0, picked };
+  m.el.hidden = true;
+  ta.addEventListener("keydown", (e) => onKey(m, e));
+  ta.addEventListener("input", () => { update(m).catch(() => close(m)); });
+  ta.addEventListener("blur", () => close(m));
+  return { el: m.el, refs: (text) => refsOf(m, text), sent: () => { picked.clear(); } };
+}

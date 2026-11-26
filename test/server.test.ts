@@ -554,6 +554,37 @@ test("a chat message carries its files to the agent, into the asset store and in
   assert.ok(!Object.keys(JSON.parse(readFileSync(join(t.worktree, "assets.json"), "utf8")).assets).some((k) => k.endsWith("out.png")));
 });
 
+test("the @ references of a chat message tell the agent the frames, the work area, the loop and the assets", async () => {
+  const [p] = await call("GET", "/api/projects");
+  const t = await call("POST", `/api/projects/${p.id}/threads`, { title: "chat refs" });
+  const r = (await call("GET", `/api/projects/${p.id}/renders`)).find((x: any) => x.status === "done");
+  const [asset] = await call("GET", `/api/projects/${p.id}/assets`);
+  const got: string[] = [];
+  s.app.onThreadMessage = (_t, text) => { got.push(text); };
+  try {
+    await call("POST", `/api/threads/${t.id}/messages`, {
+      text: "the bounce in @workarea is late; see @playhead and @logo",
+      refs: [
+        { token: "@workarea", kind: "range", renderId: r.id, frameIn: 2, frameOut: 5, loop: true },
+        { token: "@playhead", kind: "frame", renderId: r.id, frame: 3 },
+        { token: "@logo", kind: "asset", hash: asset.hash, name: asset.name },
+        // A reference that the text does not use does not go to the agent.
+        { token: "@end", kind: "frame", renderId: r.id, frame: 9 },
+      ],
+    });
+    await assert.rejects(call("POST", `/api/threads/${t.id}/messages`, { text: "@x", refs: [{ token: "@x", kind: "render", renderId: "nope" }] }), (e: any) => e.status === 404);
+    await assert.rejects(call("POST", `/api/threads/${t.id}/messages`, { text: "@x", refs: [{ token: "@x", kind: "frame" }] }), (e: any) => e.status === 400);
+  } finally {
+    s.app.onThreadMessage = null;
+  }
+  assert.equal(got.length, 1);
+  assert.match(got[0], /^the bounce in @workarea is late/);
+  assert.match(got[0], new RegExp(`- @workarea: frames 2 to 5 of .*render ${r.id.slice(0, 8)}.*, 4 frames .*The loop is on`));
+  assert.match(got[0], new RegExp(`- @playhead: frame 3 \\(\\d\\d:\\d\\d:\\d\\d:03\\) of .*\`cograph frame ${r.id.slice(0, 8)} 3\``));
+  assert.match(got[0], new RegExp(`- @logo: the asset ${asset.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`));
+  assert.doesNotMatch(got[0], /@end:/);
+});
+
 test("cograph files lists the notes of the agents, the assets with the family of each font, and the source", async () => {
   const [p] = await call("GET", "/api/projects");
   const t = await call("POST", `/api/projects/${p.id}/threads`, { title: "find the font" });

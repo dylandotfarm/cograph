@@ -1,6 +1,6 @@
 /**
  * A message from a person to the agent of a thread, with what goes with it:
- * files, drawovers and cards of the space.
+ * files, drawovers, cards of the space, and @ references.
  *
  * The agent reads the words and a line for each attachment. The chat shows
  * the words and a chip for each attachment.
@@ -12,6 +12,9 @@ import { HttpError } from "../app.js";
 import type { NoteRow, SpaceItemRow, ThreadRow } from "../db.js";
 import { importIntoThread, importedLine } from "../intake.js";
 import { describe as describeDrawover } from "../drawover.js";
+import { publicRender, renderRow } from "../renders.js";
+import { readManifest } from "../store.js";
+import { Ref, hasToken, renderRefLine } from "../../api/refs.js";
 import { UNTITLED, nameThread } from "../title.js";
 import type { Ok } from "../../api/types.js";
 import { inProject, isRecord, json, list, MIME, person, recordAsset, type Ctx } from "./common.js";
@@ -95,6 +98,35 @@ function addCards(c: Ctx, t: ThreadRow, ids: unknown[], m: Draft): SpaceItemRow[
   return cards;
 }
 
+/**
+ * The @ references of the message: a line for each one that the text uses.
+ * A reference to a render or an asset of another project is an error.
+ */
+function addRefs(c: Ctx, t: ThreadRow, refs: unknown[], m: Draft) {
+  const lines: string[] = [];
+  for (const raw of refs.slice(0, 20)) {
+    const parsed = Ref.safeParse(raw);
+    if (!parsed.success) throw new HttpError(400, "a reference of the message is not valid");
+    const ref = parsed.data;
+    if (!hasToken(m.display.text, ref.token) || lines.some((l) => l.startsWith(`${ref.token}:`))) continue;
+    lines.push(ref.kind === "asset" ? assetRefLine(c, t, ref) : renderRefLine(ref, projectRender(c, t, ref.renderId)));
+  }
+  if (lines.length) m.text += `\n\nReferences:\n${lines.map((l) => `- ${l}`).join("\n")}`;
+}
+
+function projectRender(c: Ctx, t: ThreadRow, id: string) {
+  const r = publicRender(renderRow(c.s.app, id));
+  if (r.project_id !== t.project_id) throw new HttpError(400, "the render is not in this project");
+  return r;
+}
+
+function assetRefLine(c: Ctx, t: ThreadRow, ref: Extract<Ref, { kind: "asset" }>): string {
+  const known = c.s.app.db.get("SELECT hash FROM project_assets WHERE project_id = ? AND hash = ?", t.project_id, ref.hash);
+  if (!known) throw new HttpError(400, "the asset is not in this project");
+  const path = Object.entries(readManifest(t.worktree).assets).find(([, e]) => e.hash === ref.hash)?.[0];
+  return `${ref.token}: the asset ${ref.name}${path ? ` at ${path}` : ` (hash ${ref.hash}), not in this branch: \`cograph files\` lists every asset of the project`}.`;
+}
+
 export async function sendMessage(c: Ctx): Promise<Ok> {
   const { app, space } = c.s;
   person(c.actor);
@@ -112,6 +144,7 @@ export async function sendMessage(c: Ctx): Promise<Ok> {
   const savedFiles = await saveFiles(c, t, list(b.files), m);
   const drawovers = await addDrawovers(c, t, list(b.drawovers), m);
   const cards = addCards(c, t, list(b.items), m);
+  addRefs(c, t, list(b.refs), m);
   m.text = m.text.trim();
   if (!m.text) throw new HttpError(400, "the message is empty");
   app.sendToThread(t.id, m.text, c.actor, m.images, m.display);
