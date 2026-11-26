@@ -198,7 +198,9 @@ input[type=checkbox] { min-height: 0; }
 .composer { border-top: 1px solid var(--line); padding: 6px; }
 .composer.drop { outline: 1px dashed var(--accent); }
 .composer.dim { color: var(--subtle); }
-.composer .btns { justify-content: flex-end; }
+.composer-row { display: flex; gap: 6px; align-items: flex-end; }
+.composer-row .btns { flex-wrap: nowrap; margin: 0; }
+.composer-row .input { flex: 1; min-width: 0; }
 .chip { display: inline-flex; gap: 4px; border: 1px solid var(--border); padding: 0 4px; margin: 0 4px 4px 0; }
 .chip .x { border: none; background: none; padding: 0; min-height: 0; }
 .empty { padding: 24px; color: var(--muted); }
