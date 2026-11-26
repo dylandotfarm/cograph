@@ -247,8 +247,10 @@ test("the serve mode changes the addresses that the server listens on, while it 
   assert.deepEqual(back.listening, ["127.0.0.1"]);
   assert.equal(back.url, `http://127.0.0.1:${port}`);
   await assert.rejects(call("POST", "/api/fleet/mode", { mode: "everywhere" }), (e: any) => e.status === 400);
-  // The fleet chat needs agents.
-  await assert.rejects(call("POST", "/api/fleet/chat", { text: "serve on tailscale" }), (e: any) => e.status === 503);
+  // The fleet agent is gone: the project agent sets up the fleet now, and it needs agents.
+  await assert.rejects(call("POST", "/api/fleet/chat", { text: "serve on tailscale" }), (e: any) => e.status === 404);
+  const [p] = await call("GET", "/api/projects");
+  await assert.rejects(call("POST", `/api/projects/${p.id}/agent`, { text: "serve on tailscale" }), (e: any) => e.status === 503);
 });
 
 test("cograph join saves the login of a terminal client", async () => {

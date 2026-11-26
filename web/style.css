@@ -375,7 +375,6 @@ details summary { cursor: pointer; color: var(--muted); }
 .status button.link.me { color: var(--text); font-size: 12px; }
 .status button.link.me:hover { color: var(--accent); }
 .fleet { display: flex; flex-direction: column; }
-.fleet .fleet-agent { margin-top: auto; }
 .fleet-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(440px, 100%), 1fr)); align-items: start; }
 .fleet .join { display: flex; gap: 12px; align-items: flex-start; }
 .fleet .qr { flex: none; width: 120px; height: 120px; background: var(--text); }
@@ -393,7 +392,9 @@ details summary { cursor: pointer; color: var(--muted); }
 .fleet details { margin-top: 6px; }
 .fleet details table { margin: 4px 0 6px; }
 .fleet .form.inline .input { flex: 1; }
-.fleet-log { max-height: 320px; overflow-y: auto; margin-bottom: 6px; }
+/* ---- the chat of the project agent ---- */
+.project-chat { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.project-log .fmsg.tool code { white-space: pre-wrap; word-break: break-all; }
 .fmsg { padding: 4px 0; border-bottom: 1px solid var(--line); }
 .fmsg.user { background: var(--user-bg); padding: 4px 6px; }
 .fmsg .who { display: flex; gap: 8px; color: var(--muted); font-size: 12px; }

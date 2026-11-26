@@ -58,7 +58,14 @@ export function preamble(app: App, t: ThreadRow): string {
     "Messages start with the name of the person who wrote them. Several people can write to this thread.",
     "When you need an answer from a person before you can continue, run `cograph ask \"<question>\"`, then stop the turn. Do not use it for a turn that only reports what you did.",
     "Never merge a branch and never push. An approval by a person puts the branch into the merge queue.",
+    ...goalsPart(app, t),
   ].join("\n");
+}
+
+/** The goals of the project, which a person or the project agent wrote. A project with no goals adds nothing. */
+function goalsPart(app: App, t: ThreadRow): string[] {
+  const goals = app.project(t.project_id).goals.trim();
+  return goals ? ["", "## The goals of the project", "", "The work of each thread serves these goals. When a request goes against them, say so.", "", goals] : [];
 }
 
 function summarize(name: string, input: unknown, cwd: string): string {
