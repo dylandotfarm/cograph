@@ -40,7 +40,8 @@ export async function open(v: ReviewView, id: string) {
   v.render = render;
   state.renderId = id;
   v.frame = 0;
-  v.loopIn = v.loopOut = null;
+  v.workIn = 0;
+  v.workOut = Math.max(0, total(v) - 1);
   v.ink.clear();
   v.changesData = null;
   if (render.status === "done") {

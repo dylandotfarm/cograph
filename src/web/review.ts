@@ -13,7 +13,8 @@
 import { toast } from "./dom.js";
 import { onEvent } from "./state.js";
 import { errorMessage } from "../node/errors.js";
-import { createView, type ReviewOptions } from "./review/view.js";
+import { setPlayerSource } from "./playerstate.js";
+import { createView, isDone, total, type ReviewOptions, type ReviewView } from "./review/view.js";
 import { loadList, onReviewEvent } from "./review/data.js";
 import { loop, stop } from "./review/player.js";
 import { bindCanvas, bindTimeline, onKey } from "./review/input.js";
@@ -30,6 +31,7 @@ export function mountReview(el: HTMLElement, opts: ReviewOptions = {}): () => vo
   const ro = new ResizeObserver(() => { v.dirty = true; });
   ro.observe(v.stage);
   ro.observe(v.timeline);
+  const unsource = setPlayerSource(() => playerOf(v));
   loop(v);
   loadList(v).catch((e: unknown) => toast(errorMessage(e), "error"));
 
@@ -38,9 +40,16 @@ export function mountReview(el: HTMLElement, opts: ReviewOptions = {}): () => vo
     stop(v);
     cancelAnimationFrame(v.raf);
     off();
+    unsource();
     ro.disconnect();
     document.removeEventListener("keydown", keys);
     v.sheet?.unmount();
     v.audio?.ctx.close();
   };
+}
+
+/** What the @ references of the composer read: the render, the playhead, the work area and the loop. */
+function playerOf(v: ReviewView) {
+  if (!isDone(v)) return null;
+  return { renderId: v.render.id, frame: v.frame, workIn: v.workIn, workOut: v.workOut, frames: total(v), loop: v.loop };
 }

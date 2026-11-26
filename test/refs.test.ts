@@ -1,0 +1,55 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { builtinRef, builtinsIn, hasToken, mentionQuery, refToken, renderRefLine, renderRefName } from "../src/api/refs.ts";
+import { handleAt } from "../src/web/review/handles.ts";
+
+const player = { renderId: "r1234567890", frame: 12, workIn: 10, workOut: 40, frames: 100, loop: false };
+
+test("each built-in reference reads the player", () => {
+  assert.deepEqual(builtinRef("playhead", player), { token: "@playhead", kind: "frame", renderId: "r1234567890", frame: 12 });
+  assert.equal((builtinRef("workstart", player) as { frame: number }).frame, 10);
+  assert.equal((builtinRef("workend", player) as { frame: number }).frame, 40);
+  assert.equal((builtinRef("start", player) as { frame: number }).frame, 0);
+  assert.equal((builtinRef("end", player) as { frame: number }).frame, 99);
+  assert.deepEqual(builtinRef("workarea", { ...player, loop: true }), { token: "@workarea", kind: "range", renderId: "r1234567890", frameIn: 10, frameOut: 40, loop: true });
+});
+
+test("a token is a full word, and a full stop after it ends the sentence", () => {
+  assert.deepEqual(builtinsIn("loop @workarea, then go to @end."), ["workarea", "end"]);
+  assert.ok(!hasToken("@startle", "@start"));
+  assert.ok(!hasToken("@start.png", "@start"));
+  assert.ok(!hasToken("@workstart", "@start"));
+  assert.ok(hasToken("see @[v3 shot:intro] now", "@[v3 shot:intro]"));
+});
+
+test("a name with a space goes in brackets", () => {
+  assert.equal(refToken("logo.png"), "@logo.png");
+  assert.equal(refToken("v3 shot:intro"), "@[v3 shot:intro]");
+  assert.equal(renderRefName({ id: "abcdef12", target: "shot:intro", version: 3, draft: false }), "v3 shot:intro");
+  assert.equal(renderRefName({ id: "abcdef12", target: "shot:intro", version: null, draft: true }), "draft-abcd shot:intro");
+  assert.equal(renderRefName({ id: "abcdef12", target: "file:ref.mp4", version: 1, draft: false }), "ref.mp4");
+});
+
+test("the @ menu opens only for an @ at the start of a word", () => {
+  assert.deepEqual(mentionQuery("look at @work"), { at: 8, query: "work" });
+  assert.deepEqual(mentionQuery("@"), { at: 0, query: "" });
+  assert.deepEqual(mentionQuery("see @[v3 sh"), { at: 4, query: "v3 sh" });
+  assert.equal(mentionQuery("mail me@home"), null);
+  assert.equal(mentionQuery("@workarea "), null);
+});
+
+test("the line of the work area says the frames and the loop", () => {
+  const r = { id: "r1234567890", target: "shot:intro", version: 3, draft: false, review: "approved" as const, info: { rate: [30, 1] as [number, number], frames: 100, width: 1, height: 1, proxyWidth: 1, proxyHeight: 1, hasAudio: false, seconds: 3 } };
+  const line = renderRefLine({ token: "@workarea", kind: "range", renderId: r.id, frameIn: 10, frameOut: 40, loop: false }, r);
+  assert.equal(line, "@workarea: frames 10 to 40 of v3 shot:intro (render r1234567, approved), 31 frames from frame 10 (00:00:00:10) to frame 40 (00:00:01:10). The loop is off: the player plays these frames once.");
+});
+
+test("the pointer takes the nearest handle of the work area", () => {
+  // 100 frames on 1000 pixels: the in handle of frame 10 is at 100, the out handle of frame 40 at 410.
+  assert.equal(handleAt(103, 1000, 100, 10, 40), "in");
+  assert.equal(handleAt(405, 1000, 100, 10, 40), "out");
+  assert.equal(handleAt(250, 1000, 100, 10, 40), null);
+  // A work area of one frame: left of its middle is the in handle.
+  assert.equal(handleAt(104, 1000, 100, 10, 10), "in");
+  assert.equal(handleAt(106, 1000, 100, 10, 10), "out");
+});

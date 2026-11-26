@@ -100,7 +100,7 @@ function label(v: ReviewView, text: string, x: number, y: number) {
 }
 
 export function drawTimeline(v: ReviewView) {
-  const { timeline, tctx, render, loopIn, loopOut, peaks } = v;
+  const { timeline, tctx, render, peaks } = v;
   const dpr = window.devicePixelRatio || 1;
   const w = Math.round(timeline.clientWidth * dpr), hh = Math.round(timeline.clientHeight * dpr);
   if (w > 0 && (timeline.width !== w || timeline.height !== hh)) { timeline.width = w; timeline.height = hh; }
@@ -116,10 +116,6 @@ export function drawTimeline(v: ReviewView) {
     tctx.fillStyle = c.status === "fail" ? "rgba(241,80,96,0.35)" : c.id === "compare" ? "rgba(255,72,176,0.25)" : "rgba(255,232,0,0.3)";
     for (const [a, b] of c.ranges) tctx.fillRect(x(a), c.id === "compare" ? H - 6 * dpr : 0, Math.max(2, x(b + 1) - x(a)), c.id === "compare" ? 6 * dpr : H);
   }
-  if (loopIn !== null || loopOut !== null) {
-    tctx.fillStyle = "rgba(255,72,176,0.18)";
-    tctx.fillRect(x(loopIn ?? 0), 0, x((loopOut ?? n - 1) + 1) - x(loopIn ?? 0), H);
-  }
   // The waveform.
   if (peaks.length) {
     const mid = H * 0.55, amp = H * 0.38;
@@ -134,9 +130,27 @@ export function drawTimeline(v: ReviewView) {
   const step = Math.max(1, Math.round(fps(v)));
   for (let f = 0; f < n; f += step) tctx.fillRect(x(f), 0, 1, 5 * dpr);
   drawNoteMarks(v, x, dpr);
+  drawWorkArea(v, x, dpr);
   // The playhead.
   tctx.fillStyle = "#ece6da";
   tctx.fillRect(x(v.frame), 0, Math.max(2, x(v.frame + 1) - x(v.frame)), H);
+}
+
+/** The work area: the frames outside it are dark, and a handle stands at each end. */
+function drawWorkArea(v: ReviewView, x: (f: number) => number, dpr: number) {
+  const { tctx, timeline } = v;
+  const W = timeline.width, H = timeline.height;
+  const x0 = x(v.workIn), x1 = x(v.workOut + 1);
+  tctx.fillStyle = "rgba(0,0,0,0.55)";
+  tctx.fillRect(0, 0, x0, H);
+  tctx.fillRect(x1, 0, W - x1, H);
+  tctx.fillStyle = v.loop ? "#ff48b0" : "#ece6da";
+  const bar = 3 * dpr, tab = 7 * dpr;
+  // Each handle is a bar with a tab that points into the work area.
+  tctx.fillRect(x0, 0, bar, H);
+  tctx.fillRect(x0, H - tab, tab, tab);
+  tctx.fillRect(x1 - bar, 0, bar, H);
+  tctx.fillRect(x1 - tab, H - tab, tab, tab);
 }
 
 /** A mark on the timeline for each note, in the color of its status. */
