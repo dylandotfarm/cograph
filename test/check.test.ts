@@ -10,7 +10,7 @@ import { Item, Ok, ServerEvent, Thread } from "../src/api/types.ts";
 const thread = {
   id: "t1", project_id: "p1", title: "", kind: "general", branch: "cograph/t1", worktree: "/w", base: "main",
   status: "idle", state: "active", session_id: null, target: null, model: null, created_by: null,
-  created: "2026-01-01", updated: "2026-01-01", auto_rounds: 0, meta: { boardFrame: "b/f1", extra: 1 },
+  created: "2026-01-01", updated: "2026-01-01", auto_rounds: 0, behind: 0, meta: { boardFrame: "b/f1", extra: 1 },
 };
 
 test("an answer that matches the schema is its data, without the fields that the schema does not name", () => {

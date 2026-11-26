@@ -11,6 +11,7 @@ import { Agents } from "./agent.js";
 import { Renders } from "./renders.js";
 import { Review } from "./review.js";
 import { Merges } from "./merge.js";
+import { recountBehind } from "./behind.js";
 import { startHttp, type Services } from "./http.js";
 import { Space } from "./space.js";
 import { haveFfmpeg } from "../node/media.js";
@@ -49,6 +50,8 @@ function services(app: App, hostFlag: string | null): Services {
   const renders = new Renders(app);
   const review = new Review(app, renders);
   const merges = new Merges(app);
+  // Main can move while the server is off.
+  for (const p of app.projects()) recountBehind(app, p.id);
   review.merges = merges;
   const space = new Space(app, renders);
   review.space = space;

@@ -105,7 +105,9 @@ input[type=checkbox] { min-height: 0; }
 /* ---- the thread ---- */
 .thread { background: var(--bg); }
 .thread-head { padding: 6px 10px; border-bottom: 1px solid var(--line); }
-.thread-head .title { font-weight: bold; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.thread-head .title-row { display: flex; align-items: center; gap: 8px; }
+.thread-head .title-row .sync { flex: none; font-size: 12px; padding: 0 6px; }
+.thread-head .title { flex: 1; min-width: 0; font-weight: bold; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .thread-head .kind { color: var(--accent); }
 .thread-head .btns button { font-size: 12px; padding: 0 6px; }
 .st-running { color: var(--working); }

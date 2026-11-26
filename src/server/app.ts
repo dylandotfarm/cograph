@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { Db, now, type Fields, type ProjectRow, type ThreadRow, type UserRow, type ItemRow } from "./db.js";
 import { AssetStore, materialize } from "./store.js";
 import { git, gitOk, authorEnv, safeRef } from "./git.js";
+import { countBehind } from "./behind.js";
 import { canonicalJson } from "../format/canonical.js";
 import { formatProject, loadProject } from "../node/load.js";
 import type { Actor, Chip, Client, HubEvent, Item, ItemData, ItemKind, Joined, Thread, ThreadKind } from "../api/types.js";
@@ -304,11 +305,12 @@ export class App {
       id, project_id: projectId, title: opts.title.slice(0, 120) || "untitled", kind: opts.kind ?? "general",
       branch, worktree, base: baseSha, status: "idle", state: "active",
       session_id: null, token: `cgt_${randomBytes(24).toString("hex")}`, target: opts.target ?? null, model: null,
-      created_by: actor.name, created: now(), updated: now(), auto_rounds: 0, meta: JSON.stringify(opts.meta ?? {}),
+      created_by: actor.name, created: now(), updated: now(), auto_rounds: 0, behind: 0, meta: JSON.stringify(opts.meta ?? {}),
     };
     this.db.insert("threads", row);
     this.addItem(id, "event", actor.name, { text: `${actor.name} started the thread on branch ${branch}`, event: "thread-start" });
     this.hub.emit({ type: "thread", projectId, threadId: id });
+    await countBehind(this, projectId);
     return this.thread(id);
   }
 
@@ -367,6 +369,7 @@ export class App {
       materialize(t.worktree, this.store);
     }
     this.updateThread(id, { state: "active" });
+    await countBehind(this, t.project_id);
     this.addItem(id, "event", actor.name, { text: `${actor.name} revived the thread`, event: "revived" });
     return this.thread(id);
   }

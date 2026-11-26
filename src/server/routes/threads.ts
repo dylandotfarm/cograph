@@ -8,6 +8,7 @@ import { randomUUID } from "node:crypto";
 import { HttpError, THREAD_KINDS, publicThread } from "../app.js";
 import { now } from "../db.js";
 import { git } from "../git.js";
+import { countBehind } from "../behind.js";
 import { materialize } from "../store.js";
 import { importIntoThread, importedLine } from "../intake.js";
 import { UNTITLED, nameThread } from "../title.js";
@@ -142,6 +143,7 @@ export const threadRoutes: Route[] = [
     const t = c.s.app.thread(c.params[0]);
     inProject(c.s.app, c.actor, t.project_id);
     const r = await git(t.worktree, ["merge", "--no-edit", "main"]);
+    await countBehind(c.s.app, t.project_id);
     if (r.code !== 0) return { ok: false, output: (r.stdout + r.stderr).trim() };
     return { ok: true, output: r.stdout.trim() };
   }],

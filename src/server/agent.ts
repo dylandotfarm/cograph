@@ -14,6 +14,7 @@ import type { ThreadRow } from "./db.js";
 import { errorMessage } from "../node/errors.js";
 import { findClaude, imageBlock, inputField, type UserContent } from "./claude.js";
 import { summarizeTurn } from "./summary.js";
+import { recountBehind } from "./behind.js";
 
 interface Queued {
   text: string;
@@ -248,6 +249,8 @@ class Session {
         summarizeTurn(app, tid, end.id).catch((e) => console.error("turn summary:", e));
         this.busy = false;
         app.updateThread(tid, { status: "idle" });
+        // The agent can merge main or commit in its turn.
+        recountBehind(app, app.thread(tid).project_id);
         this.pump();
         if (!this.busy) this.armIdle();
         return;
