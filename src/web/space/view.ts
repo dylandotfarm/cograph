@@ -7,7 +7,7 @@ import { drawShapes } from "../../format/annotate.js";
 import type { Drawing } from "../draw.js";
 import { currentThread } from "../state.js";
 import { uploadFiles } from "./data.js";
-import { gridStep } from "./grid.js";
+import { paintGrid } from "./grid.js";
 
 /** Drawings on the canvas use units of 1000 canvas pixels. */
 export const UNIT = 1000;
@@ -40,6 +40,8 @@ export interface SpaceView {
   world: HTMLElement;
   /** An overlay in screen pixels, to draw on the canvas. */
   inkCanvas: HTMLCanvasElement;
+  /** The dot grid, under the cards, in screen pixels. */
+  gridCanvas: HTMLCanvasElement;
   stage: HTMLElement;
   focusEl: HTMLElement;
   fileInput: HTMLInputElement;
@@ -63,13 +65,11 @@ export function canChange(): boolean {
 }
 
 export function applyView(sv: SpaceView) {
-  const { view, stage } = sv;
+  const { view } = sv;
   if (sv.frame !== null) { cancelAnimationFrame(sv.frame); sv.frame = null; }
   sv.world.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.k})`;
   // The grid moves and scales with the cards.
-  const s = gridStep(view.k);
-  stage.style.backgroundSize = `${s}px ${s}px`;
-  stage.style.backgroundPosition = `${view.x % s}px ${view.y % s}px`;
+  paintGrid(sv.gridCanvas, view.x, view.y, view.k, window.devicePixelRatio || 1);
   // Far out, the cards have no shadow: the browser draws a shadow slowly.
   sv.world.classList.toggle("far", view.k < 0.5);
   markBig(sv);

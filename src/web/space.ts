@@ -25,7 +25,8 @@ function makeView(el: HTMLElement): SpaceView {
   // Drawing on the canvas itself: an overlay in screen pixels, with shapes in
   // units of 1000 canvas pixels, so the shared tools work here too.
   const inkCanvas = h("canvas.space-ink") as HTMLCanvasElement;
-  const stage = h("div.space-stage", null, world, inkCanvas);
+  const gridCanvas = h("canvas.space-grid") as HTMLCanvasElement;
+  const stage = h("div.space-stage", null, gridCanvas, world, inkCanvas);
   const focusEl = h("div.space-focus");
   const fileInput = h("input", { type: "file", multiple: true, style: { display: "none" } }) as HTMLInputElement;
   clear(el, h("div.space", null, bar, stage, focusEl, fileInput));
@@ -35,7 +36,7 @@ function makeView(el: HTMLElement): SpaceView {
     disposed: false, items: [], notes: [], source: null, images: new Map(),
     view: savedCamera(viewKey) ?? { x: 30, y: 30, k: 0.8 },
     focus: null, savedView: new Map(), cardEls: new Map(),
-    bar, world, inkCanvas, stage, focusEl, fileInput,
+    bar, world, inkCanvas, gridCanvas, stage, focusEl, fileInput,
     ink: new Drawing(() => { paintInk(sv); paintBar(sv); }, "none", (t) => { stage.classList.toggle("drawing", t !== "none"); paintBar(sv); }),
     inking: false, pan: null, viewKey, saveTimer: null, reloadTimer: null, frame: null, idleTimer: null,
   };
@@ -70,7 +71,7 @@ export function mountSpace(el: HTMLElement): () => void {
   bindInk(sv);
   bindStage(sv);
   const stopKeys = bindKeys(sv);
-  const ro = new ResizeObserver(() => paintInk(sv));
+  const ro = new ResizeObserver(() => applyView(sv));
   ro.observe(sv.stage);
   const off = onEvent((e) => onSpaceEvent(sv, e));
   applyView(sv);
