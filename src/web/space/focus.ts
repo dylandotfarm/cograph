@@ -33,10 +33,10 @@ export function paintBar(sv: SpaceView) {
     null);
 }
 
-/** Mount the view of the kind of the card in body. Returns the function that unmounts it. */
-function mountCard(sv: SpaceView, it: SpaceCard, body: HTMLElement): () => void {
+/** Mount the view of the kind of the card in body, on renderId when it is given. Returns the function that unmounts it. */
+function mountCard(sv: SpaceView, it: SpaceCard, body: HTMLElement, renderId?: string): () => void {
   if (it.kind === "render" || (it.kind === "media" && it.render)) {
-    return mountReview(body, { renderId: it.render?.id ?? it.ref ?? undefined, itemId: it.id, fileItem: it.kind === "media" });
+    return mountReview(body, { renderId: renderId ?? it.render?.id ?? it.ref ?? undefined, itemId: it.id, fileItem: it.kind === "media" });
   }
   if (it.kind === "media" && it.meta.class === "image") {
     return mountImage(body, itemSource(it, sv.items.filter((x) => x.kind === "media" && x.meta.class === "image" && x.id !== it.id)));
@@ -54,13 +54,13 @@ function mountCard(sv: SpaceView, it: SpaceCard, body: HTMLElement): () => void 
   return () => {};
 }
 
-export function openFocus(sv: SpaceView, it: SpaceCard) {
+export function openFocus(sv: SpaceView, it: SpaceCard, renderId?: string) {
   closeFocus(sv);
   sv.savedView.set("v", { ...sv.view });
   clear(sv.focusEl);
   const body = h("div.focus-body");
   sv.focusEl.append(body);
-  const unmount = mountCard(sv, it, body);
+  const unmount = mountCard(sv, it, body, renderId);
   sv.focus = { item: it, unmount };
   sv.stage.hidden = true;
   sv.focusEl.hidden = false;

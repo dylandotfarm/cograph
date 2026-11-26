@@ -3,7 +3,7 @@
  * text and files. A card that a person adds goes to the chat composer.
  */
 import * as z from "zod/mini";
-import { Note, ProjectSource, SpaceCard, SpaceItem } from "../../api/types.js";
+import { Note, ProjectSource, Render, SpaceCard, SpaceItem } from "../../api/types.js";
 import { get, mediaUrl, post, upload } from "../api.js";
 import { act, namePasted } from "../dom.js";
 import { loadProjectFonts } from "../fonts.js";
@@ -11,6 +11,7 @@ import { currentThread, state } from "../state.js";
 import { addToChat } from "../thread.js";
 import { paintCards } from "./cards.js";
 import { closeFocus, openFocus, paintBar } from "./focus.js";
+import { cardOfRender } from "./match.js";
 import { drawThumb } from "./posters.js";
 import { center, type SpaceView } from "./view.js";
 
@@ -55,10 +56,14 @@ export function reload(sv: SpaceView) {
   sv.reloadTimer = window.setTimeout(() => { sv.reloadTimer = null; if (!sv.disposed) load(sv); }, 150);
 }
 
-/** Open the card of a render. */
-export function focusRender(sv: SpaceView, renderId: string) {
-  const it = sv.items.find((x) => x.render?.id === renderId || (x.kind === "render" && x.ref === renderId));
-  if (it) { state.renderId = null; openFocus(sv, it); }
+/** Open the card of a render, on that render: an older version or a draft opens in the card of its target. */
+export async function focusRender(sv: SpaceView, renderId: string) {
+  const known = sv.items.find((x) => x.render?.id === renderId);
+  const render = known?.render ?? await get(`/api/renders/${renderId}`, Render).catch(() => null);
+  const it = render ? cardOfRender(sv.items, render) : null;
+  if (!it || sv.disposed) return;
+  state.renderId = null;
+  openFocus(sv, it, renderId);
 }
 
 /** Put a card into the chat composer, to go with the next message. */
