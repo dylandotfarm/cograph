@@ -238,6 +238,9 @@ input[type=checkbox] { min-height: 0; }
 .swatches { display: inline-flex; gap: 2px; margin: 0 6px; }
 .swatch { width: 16px; min-width: 16px; height: 16px; min-height: 16px; padding: 0; border: 1px solid var(--border); }
 .swatch.on { outline: 2px solid var(--text); }
+.draw-tools { display: inline-flex; align-items: center; flex-wrap: wrap; }
+.draw-tools button.tool { display: inline-flex; align-items: center; justify-content: center; padding: 1px 4px; }
+.tool-icon { display: block; }
 .note-form { display: flex; gap: 6px; padding: 4px 6px; border-top: 1px solid var(--line); align-items: flex-start; }
 .note-form:empty { display: none; }
 .notes-box { flex: 1; }
