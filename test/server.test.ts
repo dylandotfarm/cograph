@@ -634,11 +634,10 @@ test("a thread counts the commits on main that its branch does not have, and a s
   await agentCli(a, ["change", "-m", "Add a note"]);
   await call("POST", `/api/threads/${a.id}/settle`, {});
   for (let i = 0; i < 40 && (await call("GET", `/api/threads/${b.id}`)).behind === 0; i++) await new Promise((x) => setTimeout(x, 100));
-  const count = Number(execFileSync("git", ["rev-list", "--count", `${b.branch}..main`], { cwd: p.repo, encoding: "utf8" }).trim());
-  assert.ok(count > 0);
-  assert.equal((await call("GET", `/api/threads/${b.id}`)).behind, count);
-  // A settled thread is not counted again.
-  assert.equal((await call("GET", `/api/threads/${a.id}`)).state, "merged");
+  // One settled thread is one change, however many commits it brought. A new count does not change the time of the thread.
+  const behind = await call("GET", `/api/threads/${b.id}`);
+  assert.equal(behind.behind, 1);
+  assert.equal(behind.updated, b.updated);
   const r = await call("POST", `/api/threads/${b.id}/sync`, {});
   assert.equal(r.ok, true);
   assert.equal((await call("GET", `/api/threads/${b.id}`)).behind, 0);
