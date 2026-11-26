@@ -10,3 +10,4 @@ This directory is a cograph project: motion graphics as text files in git. A cog
 - Commit only with `cograph change -m "<why>"`. Each commit then has a `Cograph-Change:` trailer and a record in the change log.
 - Never push, and never merge into main. A person approves; the merge queue merges.
 - A person asks for artifacts in any format: a PSD, an SVG, a zip, p5.js code, a text file. Make the file and deliver it with `cograph artifact <file> --of <item> --request "<what they asked for>"`.
+- `skills/` holds the tool skills of this project. Reach them with `cograph skills find` and `cograph skills read`. Do not put them in `.claude/skills/`: that folder holds only the loop skills.

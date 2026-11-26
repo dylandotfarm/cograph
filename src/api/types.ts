@@ -33,7 +33,7 @@ export type Problem = z.infer<typeof Problem>;
 
 // ------------------------------------------------------------ the words of the rows
 
-export const ThreadKind = z.enum(["general", "script", "board", "shot", "sequence", "sound", "edit", "merge"]);
+export const ThreadKind = z.enum(["general", "script", "board", "shot", "sequence", "sound", "edit", "merge", "skill"]);
 export type ThreadKind = z.infer<typeof ThreadKind>;
 /** What the agent of a thread does now. */
 export const ThreadStatus = z.enum(["idle", "starting", "running", "error"]);
@@ -679,6 +679,8 @@ export type HubEventOf<K extends HubEventType> = Extract<HubEvent, { type: K }>;
 
 const skillRoute = z.enum(["file", "headless", "instance", "computer"]);
 const skillRunsOn = z.enum(["server", "worker", "instance"]);
+/** Where a skill is: in `skills/` of the project, or in the library for all projects. */
+const skillScope = z.enum(["project", "library"]);
 
 /** GET /api/skills: one skill of the library catalog. */
 export const CatalogSkill = z.object({
@@ -687,15 +689,18 @@ export const CatalogSkill = z.object({
   apps: z.array(str),
   routes: z.array(skillRoute),
   runsOn: skillRunsOn,
+  scope: skillScope,
 });
 export type CatalogSkill = z.infer<typeof CatalogSkill>;
 
-export const SkillList = z.object({ skills: z.array(CatalogSkill) });
+/** The skills, the project skills first. `problems` names each folder in `skills/` of the project that is not a correct skill. */
+export const SkillList = z.object({ skills: z.array(CatalogSkill), problems: z.array(str) });
 export type SkillList = z.infer<typeof SkillList>;
 
 /** GET /api/skills/:name: the instructions of one skill and its files. */
 export const SkillDoc = z.object({
   name: str,
+  scope: skillScope,
   /** The folder of the skill on the server machine. */
   dir: str,
   /** SKILL.md, the whole text. */
@@ -710,6 +715,7 @@ export const FoundSkill = z.object({
   name: str,
   /** One line on why the skill fits the request. */
   why: str,
+  scope: skillScope,
   routes: z.array(skillRoute),
   runsOn: skillRunsOn,
   /** Whether the apps of the fleet can run the skill now (see canRunOn in src/server/tools.ts). Null: no machine has sent an inventory yet. */
@@ -720,3 +726,51 @@ export type FoundSkill = z.infer<typeof FoundSkill>;
 /** POST /api/skills/find: at most five skills. `by` says whether the model or a word match chose them. */
 export const SkillsFound = z.object({ skills: z.array(FoundSkill), by: z.enum(["model", "words"]) });
 export type SkillsFound = z.infer<typeof SkillsFound>;
+
+/**
+ * A branch of the library repository that adds or changes one skill for all
+ * projects. An agent writes the skill in `dir` and submits it; a person
+ * approves it, and the server merges the branch.
+ */
+export const LibraryChange = z.object({
+  id: str,
+  skill: str,
+  branch: str,
+  /** The folder of the skill in the worktree of the branch. */
+  dir: str,
+  status: z.enum(["draft", "submitted", "merged", "dropped"]),
+  thread_id: z.nullable(str),
+  project_id: z.nullable(str),
+  created_by: str,
+  approved_by: z.nullable(str),
+  commit_sha: z.nullable(str),
+  /** Why the last merge did not happen, or null. */
+  message: z.nullable(str),
+  created: str,
+  updated: str,
+});
+export type LibraryChange = z.infer<typeof LibraryChange>;
+
+/** POST /api/skills/new: the folder of the new skill. A skill for all projects also has its library change. */
+export const NewSkill = z.object({
+  name: str,
+  scope: skillScope,
+  dir: str,
+  /** True when the skill was there already, so the folder holds it and not a new skeleton. */
+  existed: bool,
+  change: z.nullable(LibraryChange),
+});
+export type NewSkill = z.infer<typeof NewSkill>;
+
+/** One public source that the scout found. */
+export const ScoutSource = z.object({
+  url: str,
+  /** The license as the source states it, or "unknown". */
+  license: str,
+  note: str,
+});
+export type ScoutSource = z.infer<typeof ScoutSource>;
+
+/** POST /api/skills/scout: what the scout found, and the scratch folder that holds its notes. */
+export const ScoutFound = z.object({ sources: z.array(ScoutSource), scratch: str });
+export type ScoutFound = z.infer<typeof ScoutFound>;
