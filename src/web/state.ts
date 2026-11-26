@@ -16,6 +16,8 @@ export type LocalEvent =
   | (Scope & { type: "threads" })
   /** Open a card of the space. */
   | (Scope & { type: "focus-item"; itemId: string })
+  /** Move the view of the space to a card, and mark it. */
+  | (Scope & { type: "highlight-item"; itemId: string })
   /** Open a render in the space. */
   | (Scope & { type: "focus-render"; renderId: string });
 
@@ -37,12 +39,14 @@ export interface State {
   renderId: string | null;
   /** The board that a board view shows. */
   boardId: string | null;
+  /** A card to show in the space when the space has loaded. */
+  highlightId: string | null;
   connected: boolean;
 }
 
 export const state: State = {
   me: null, projects: [], projectId: null, threads: [], threadId: null, items: [],
-  pane: "space", renderId: null, boardId: null, connected: false,
+  pane: "space", renderId: null, boardId: null, highlightId: null, connected: false,
 };
 
 type Listener = (e: ClientEvent) => void;

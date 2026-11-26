@@ -143,6 +143,27 @@ input[type=checkbox] { min-height: 0; }
 .item.result { color: var(--faint); font-size: 11px; text-align: center; }
 .item.result.bad { color: var(--danger); }
 .item.error { color: #f8a8b0; border: 1px solid var(--danger); padding: 4px 8px; }
+/* A turn and a group of turns fold into one line. */
+.turn, .group { margin: 4px 0 10px; }
+.fold-head { display: flex; gap: 6px; align-items: baseline; cursor: pointer; padding: 3px 8px; margin: 2px 0; color: var(--text); border: 1px solid var(--line); background: var(--surface); }
+.fold-head:hover { border-color: var(--accent); }
+.fold-head .caret { color: var(--faint); }
+.fold-head .glyph { color: var(--code); }
+.fold-head .glyph.live { color: var(--working); }
+.fold-head .glyph.bad { color: var(--danger); }
+.fold-head .label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fold-head .stats { color: var(--faint); font-size: 11px; white-space: nowrap; }
+.group > .fold-head .glyph { color: var(--accent); }
+.fold-body { border-left: 1px solid var(--line); margin-left: 8px; padding-left: 6px; }
+.subagent .fold-head { border: none; background: none; font-size: 12px; color: var(--muted); padding: 0 0 0 20px; }
+/* A card that the agent put in the space: a click shows it there. */
+.item.output { display: flex; gap: 6px; align-items: baseline; cursor: pointer; padding: 2px 8px; font-size: 12px; color: var(--text); }
+.item.output:hover { background: var(--surface); }
+.item.output .glyph { color: var(--accent); }
+.item.output .label { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The title of the card gives up its room first, then the label. */
+.item.output .dim { flex: 1 1 0; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.item.output .time { flex: none; margin-left: auto; color: var(--faint); font-size: 11px; white-space: nowrap; }
 .md p { margin: 2px 0; }
 .md pre { background: var(--surface); padding: 4px 6px; border-left: 2px solid var(--border); }
 .composer { border-top: 1px solid var(--line); padding: 6px; }
@@ -277,6 +298,9 @@ details summary { cursor: pointer; color: var(--muted); }
 .focus-file { padding: 24px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
 .card { position: absolute; background: var(--surface); border: 1px solid var(--line); box-shadow: 0 4px 18px rgba(0,0,0,.4); }
 .card:hover { border-color: var(--accent); }
+.space-world.glide { transition: transform .35s ease; }
+.card.flash { animation: card-flash 1.8s ease-out; }
+@keyframes card-flash { 0%, 40% { outline: 3px solid var(--accent); outline-offset: 4px; } 100% { outline: 3px solid transparent; outline-offset: 12px; } }
 .card.by-person { border-color: #6b5f00; }
 .card-head { display: flex; gap: 6px; align-items: center; padding: 0 4px 0 6px; background: var(--surface-alt); cursor: grab; white-space: nowrap; user-select: none; }
 .card-head:active { cursor: grabbing; }

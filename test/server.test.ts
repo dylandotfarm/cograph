@@ -404,6 +404,10 @@ test("the space: an agent shows files, a person adds a reference and draws on it
   assert.equal(items[3].render.target, "shot:logo");
   assert.equal(items[0].meta.class, "image");
   assert.equal(items[0].meta.note, "the warm one");
+  // The chat row of each card names the card, so the chat can show it in the space.
+  const shown = (await call("GET", `/api/threads/${t.id}/items`)).filter((i: any) => i.kind === "event" && i.data.event === "space");
+  assert.equal(shown[0].data.itemId, items[0].id);
+  assert.equal(shown[0].data.title, "option A");
   // A render of the thread goes into the space by itself; a draft does not.
   await agentCli(t, ["render", "shot:logo", "--draft"]);
   items = await call("GET", `/api/threads/${t.id}/space`);

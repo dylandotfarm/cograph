@@ -3,11 +3,11 @@
  * calls, renders, reviews and changes, and the composer.
  */
 import * as z from "zod/mini";
-import { h, clear, act, md, toast, namePasted } from "./dom.js";
-import { post, fileToBase64, mediaUrl } from "./api.js";
-import { state, currentThread, emitLocal } from "./state.js";
-import { openRender, selectThread } from "./main.js";
-import { type Chip as SentChip, type Item, Merging, Ok, Thread } from "../api/types.js";
+import { h, clear, act, toast, namePasted } from "./dom.js";
+import { post, fileToBase64 } from "./api.js";
+import { state, currentThread } from "./state.js";
+import { type Item, Merging, Ok, Thread } from "../api/types.js";
+import { makeList, paintList, type ChatList } from "./chat.js";
 
 /** A drawover or a card of the space that waits in the composer, to go with the next message. */
 export interface Chip {
@@ -39,8 +39,7 @@ export function addToChat(threadId: string, chip: Chip) {
 }
 
 let shownThread: string | null = null;
-let listEl: HTMLElement | null = null;
-const itemEls = new Map<string, HTMLElement>();
+let list: ChatList | null = null;
 let pending: File[] = [];
 const drafts = new Map<string, string>();
 
@@ -59,31 +58,17 @@ export function renderThread(el: HTMLElement, item?: Item) {
       state.projectId ? h("p.dim", null, "Each thread has a space on the right. The agent puts its work there: renders, images, videos, a board. You draw on it, write notes, drop in files (each one becomes part of the project), and send the feedback back. On the right now: the renders of main.") : null));
     return;
   }
-  if (item && shownThread === t.id && listEl) {
-    const atBottom = listEl.scrollHeight - listEl.scrollTop - listEl.clientHeight < 40;
-    const node = itemView(item);
-    const old = itemEls.get(item.id);
-    if (old) old.replaceWith(node);
-    else listEl.append(node);
-    itemEls.set(item.id, node);
-    if (atBottom) listEl.scrollTop = listEl.scrollHeight;
-    return;
-  }
-  if (shownThread === t.id && listEl && !item) {
-    // Only the header and the composer change; keep the list and its scroll.
-    el.querySelector(".thread-head")?.replaceWith(header(t));
+  if (shownThread === t.id && list) {
+    // Keep the list and its scroll: paint the rows that changed, and the header when the thread changed.
+    if (!item) el.querySelector(".thread-head")?.replaceWith(header(t));
+    paintList(list, state.items, t.status === "running");
     return;
   }
   shownThread = t.id;
-  itemEls.clear();
-  listEl = h("div.items");
-  for (const it of state.items) {
-    const node = itemView(it);
-    itemEls.set(it.id, node);
-    listEl.append(node);
-  }
-  clear(el, header(t), listEl, composer(t));
-  requestAnimationFrame(() => { if (listEl) listEl.scrollTop = listEl.scrollHeight; });
+  list = makeList();
+  paintList(list, state.items, t.status === "running");
+  clear(el, header(t), list.el, composer(t));
+  requestAnimationFrame(() => { if (list) list.el.scrollTop = list.el.scrollHeight; });
 }
 
 /** What a person calls the state of a thread. */
@@ -169,75 +154,4 @@ function composer(t: Thread): HTMLElement {
     showFiles();
   });
   return wrap;
-}
-
-function time(iso: string) {
-  return new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-}
-
-/** A drawover, a card or a file that went with a message: a small chip, not the JSON that the agent read. */
-function chipView(c: SentChip): HTMLElement {
-  if (c.kind === "drawover") {
-    const url = mediaUrl(`/api/drawovers/${c.id}/image`);
-    return h("a.msg-chip.drawover", { href: url, target: "_blank", title: "open the drawing" }, h("img.chip-thumb", { src: url, loading: "lazy" }), `[ ${c.label} ]`);
-  }
-  if (c.kind === "item") return h("span.msg-chip.item", { title: "open it in the space", onclick: () => emitLocal({ type: "focus-item", itemId: c.id }) }, `[ ${c.label} ]`);
-  return h("span.msg-chip", null, `[ ${c.label} ]`);
-}
-
-function itemView(it: Item): HTMLElement {
-  switch (it.kind) {
-    case "user": {
-      const d = it.data;
-      return h(`div.item.user${d.queued ? ".queued" : ""}`, null,
-        h("div.who", null, h("span.name", null, it.author), d.authorKind === "agent" ? h("span.tag", null, "agent") : null, h("span.time", null, time(it.created)), d.queued ? h("span.tag", null, "queued") : null),
-        d.text ? md(d.text) : null,
-        (d.chips ?? []).length ? h("div.msg-chips", null, d.chips.map((c) => chipView(c)))
-          : (d.images ?? []).length ? h("div.dim", null, `${d.images.length} image${d.images.length > 1 ? "s" : ""} attached`) : null);
-    }
-    case "assistant":
-      return h("div.item.assistant", null, h("div.who", null, h("span.name", null, "agent"), h("span.time", null, time(it.created))), md(it.data.text ?? ""));
-    case "tool": {
-      const d = it.data;
-      const out = h("pre.tool-out", { hidden: true }, d.output ?? "");
-      return h(`div.item.tool.${d.status}`, { onclick: () => { out.hidden = !out.hidden; } },
-        h("span.glyph", null, d.status === "running" ? "◐" : d.status === "error" ? "✕" : "·"),
-        h("span.tname", null, d.name), " ", h("span.tsum", null, d.summary ?? ""), out);
-    }
-    case "render": {
-      const d = it.data;
-      const pct = Math.round((d.progress ?? 0) * 100);
-      const bar = d.status === "rendering" ? h("span.bar", null, "█".repeat(Math.round(pct / 10)) + "░".repeat(10 - Math.round(pct / 10)), ` ${pct}%`) : null;
-      return h(`div.item.render.${d.status}`, { onclick: () => openRender(d.renderId) },
-        h("span.glyph", null, "▶"),
-        h("b", null, d.draft ? "draft" : `v${d.version}`), ` ${d.target} · ${d.status}`, bar,
-        d.checks ? h(`span.check.${d.checks}`, null, ` checks ${d.checks}`) : null,
-        d.review && d.review !== "none" ? h("span.dim", null, ` · review ${d.review}`) : null,
-        d.status === "done" ? h("img.thumb", { src: mediaUrl(`/api/renders/${d.renderId}/file/frames/00000.jpg`), loading: "lazy" }) : null,
-        d.error ? h("div.err", null, d.error) : null);
-    }
-    case "review": {
-      const d = it.data;
-      return h(`div.item.review.${d.decision}`, { onclick: () => openRender(d.renderId) },
-        h("div.who", null, h("span.name", null, "reviewer"), h("span.tag", null, "agent"), h("span.time", null, time(it.created))),
-        h("div", null, h("b", null, d.decision === "approve" ? "✓ approves" : d.decision === "changes" ? "✎ asks for changes" : "? no clear verdict"), d.notes ? ` · ${d.notes} notes` : ""),
-        md(d.summary ?? ""));
-    }
-    case "change": {
-      const d = it.data;
-      return h("div.item.change", null, h("span.glyph", null, "◆"), h("b", null, `${d.kind === "edit" ? "change" : d.kind} `), d.reason,
-        h("span.dim", null, ` · ${(d.files ?? []).length} files${d.commit ? ` · ${String(d.commit).slice(0, 8)}` : ""}${(d.notes ?? []).length ? ` · answers ${d.notes.length} note${d.notes.length > 1 ? "s" : ""}` : ""}`));
-    }
-    case "result": {
-      const d = it.data;
-      return h(`div.item.result${d.ok ? "" : ".bad"}`, null, `── turn ${d.ok ? "done" : `ended: ${d.error ?? "error"}`}${d.durationMs ? ` in ${(d.durationMs / 1000).toFixed(0)} s` : ""}${d.costUsd ? ` · $${Number(d.costUsd).toFixed(2)}` : ""} ──`);
-    }
-    case "error":
-      return h("div.item.error", null, "✕ ", it.data.text);
-    default: {
-      const d = it.data;
-      const renderId = d.renderId;
-      return h("div.item.event", { onclick: renderId ? () => openRender(renderId) : undefined }, h("span.glyph", null, "•"), " ", d.text ?? it.kind, h("span.time", null, time(it.created)));
-    }
-  }
 }

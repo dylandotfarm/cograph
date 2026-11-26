@@ -14,9 +14,9 @@ import { Drawing } from "./draw.js";
 import { errorMessage } from "../node/errors.js";
 import { paintCards } from "./space/cards.js";
 import { bindFiles, focusRender, load, reload } from "./space/data.js";
-import { bindKeys, openFocus, paintBar } from "./space/focus.js";
+import { bindKeys, closeFocus, openFocus, paintBar } from "./space/focus.js";
 import { bindInk } from "./space/ink.js";
-import { applyView, bindStage, fit, paintInk, savedCamera, type SpaceView } from "./space/view.js";
+import { applyView, bindStage, fit, highlight, paintInk, savedCamera, type SpaceView } from "./space/view.js";
 
 /** Make the elements and the state of a space in el. */
 function makeView(el: HTMLElement): SpaceView {
@@ -42,10 +42,19 @@ function makeView(el: HTMLElement): SpaceView {
   return sv;
 }
 
+/** Show the card that the chat asked for, when the space has it. A space that still loads shows it after the load. */
+function showPending(sv: SpaceView, loaded = false) {
+  const id = state.highlightId;
+  if (!id || (!loaded && !sv.items.length)) return;
+  state.highlightId = null;
+  if (!highlight(sv, id, () => closeFocus(sv))) toast("the card is no longer in the space");
+}
+
 /** Change the space for an event of the server or of the client. */
 function onSpaceEvent(sv: SpaceView, e: ClientEvent) {
   if (e.type === "focus-render") { focusRender(sv, e.renderId); return; }
   if (e.type === "focus-item") { const it = sv.items.find((x) => x.id === e.itemId); if (it) openFocus(sv, it); return; }
+  if (e.type === "highlight-item") { showPending(sv); return; }
   if (e.threadId !== state.threadId) return;
   if (e.type === "space" || e.type === "note" || e.type === "change") { if (!sv.focus) reload(sv); else load(sv); }
   if (e.type === "render") {
@@ -65,7 +74,7 @@ export function mountSpace(el: HTMLElement): () => void {
   ro.observe(sv.stage);
   const off = onEvent((e) => onSpaceEvent(sv, e));
   applyView(sv);
-  load(sv).then(() => { if (sv.items.length && !hadView) fit(sv); if (state.renderId) focusRender(sv, state.renderId); }).catch((e) => toast(errorMessage(e), "error"));
+  load(sv).then(() => { if (sv.items.length && !hadView) fit(sv); if (state.renderId) focusRender(sv, state.renderId); showPending(sv, true); }).catch((e) => toast(errorMessage(e), "error"));
   return () => {
     sv.disposed = true;
     if (sv.reloadTimer) clearTimeout(sv.reloadTimer);

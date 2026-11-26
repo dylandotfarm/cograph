@@ -293,6 +293,8 @@ export const ToolItemData = z.object({
   summary: str,
   status: z.enum(["running", "done", "error"]),
   output: z.optional(str),
+  /** The item of the subagent tool call (Task, Agent) that made this call. */
+  parent: z.optional(str),
 });
 export type ToolItemData = z.infer<typeof ToolItemData>;
 
@@ -302,6 +304,13 @@ export const ResultItemData = z.object({
   costUsd: z.optional(num),
   turns: z.optional(num),
   error: z.optional(str),
+  /** What the agent did in the turn, in a few words. A small model writes it when the turn ends. */
+  summary: z.optional(str),
+  /** What a group of turns did, when this turn is the last of the group so far. */
+  groupSummary: z.optional(str),
+  /** The key of the group that groupSummary is for, and the number of its turns. */
+  groupKey: z.optional(str),
+  groupTurns: z.optional(num),
 });
 export type ResultItemData = z.infer<typeof ResultItemData>;
 
@@ -312,6 +321,10 @@ export const EventItemData = z.object({
   renderId: z.optional(str),
   itemId: z.optional(str),
   mergeThreadId: z.optional(str),
+  /** The title of the card that the agent put in the space. */
+  title: z.optional(str),
+  /** What the card is, in a few words. A small model writes it when the turn ends. */
+  label: z.optional(str),
 });
 export type EventItemData = z.infer<typeof EventItemData>;
 
@@ -349,12 +362,14 @@ export const ReviewItemData = z.object({
 export type ReviewItemData = z.infer<typeof ReviewItemData>;
 
 const textData = z.object({ text: str });
+/** The words of the agent. `parent` is the item of the subagent tool call that said them. */
+const AssistantItemData = z.object({ text: str, parent: z.optional(str) });
 const item = <K extends string, D extends z.core.SomeType>(kind: K, data: D) => z.extend(ItemBase, { kind: z.literal(kind), data });
 
 /** An item of the timeline of a thread. The kind tells the shape of its data. */
 export const Item = z.discriminatedUnion("kind", [
   item("user", UserItemData),
-  item("assistant", textData),
+  item("assistant", AssistantItemData),
   item("tool", ToolItemData),
   item("result", ResultItemData),
   item("event", EventItemData),
