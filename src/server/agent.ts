@@ -13,6 +13,7 @@ import { PKG_ROOT } from "./app.js";
 import type { ThreadRow } from "./db.js";
 import { errorMessage } from "../node/errors.js";
 import { findClaude, imageBlock, inputField, type UserContent } from "./claude.js";
+import { summarizeTurn } from "./summary.js";
 
 interface Queued {
   text: string;
@@ -211,10 +212,12 @@ class Session {
         }
         return;
       case "assistant": {
+        // The work of a subagent goes under the tool call that started it.
+        const parent = m.parent_tool_use_id ? this.toolItems.get(m.parent_tool_use_id) : undefined;
         for (const b of m.message?.content ?? []) {
-          if (b.type === "text" && b.text?.trim()) app.addItem(tid, "assistant", "agent", { text: b.text });
+          if (b.type === "text" && b.text?.trim()) app.addItem(tid, "assistant", "agent", { text: b.text, parent });
           else if (b.type === "tool_use") {
-            const row = app.addItem(tid, "tool", "agent", { name: b.name, summary: summarize(b.name, b.input, cwd), status: "running" });
+            const row = app.addItem(tid, "tool", "agent", { name: b.name, summary: summarize(b.name, b.input, cwd), status: "running", parent });
             this.toolItems.set(b.id, row.id);
           }
         }
@@ -234,11 +237,12 @@ class Session {
         return;
       }
       case "result": {
-        app.addItem(tid, "result", null, {
+        const end = app.addItem(tid, "result", null, {
           ok: m.subtype === "success" && !m.is_error,
           durationMs: m.duration_ms, costUsd: m.total_cost_usd, turns: m.num_turns,
           error: m.subtype !== "success" ? m.subtype : undefined,
         });
+        summarizeTurn(app, tid, end.id).catch((e) => console.error("turn summary:", e));
         this.busy = false;
         app.updateThread(tid, { status: "idle" });
         this.pump();
@@ -278,7 +282,10 @@ export class Agents {
   constructor(private app: App) {
     app.onThreadMessage = (thread, text, actor, images, display) => this.send(thread, text, actor, images, display);
     app.onThreadStop = async (id) => this.stop(id);
-    // A server that stopped during a turn left threads that say "running".
+    // A server that stopped during a turn left threads that say "running", and turns with no end.
+    for (const t of app.db.all<{ id: string }>("SELECT id FROM threads WHERE status IN ('running', 'starting')")) {
+      app.addItem(t.id, "result", null, { ok: false, error: "the server stopped" });
+    }
     app.db.run("UPDATE threads SET status = 'idle' WHERE status IN ('running', 'starting')");
   }
 

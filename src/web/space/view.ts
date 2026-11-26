@@ -99,6 +99,32 @@ export function fit(sv: SpaceView) {
   applyView(sv);
 }
 
+/**
+ * Move the view to a card and mark it for a moment. Returns false when the
+ * card is not in the space. An open focus view closes first.
+ */
+export function highlight(sv: SpaceView, itemId: string, closeFocus: () => void): boolean {
+  const it = sv.items.find((x) => x.id === itemId);
+  const el = sv.cardEls.get(itemId);
+  if (!it || !el) return false;
+  if (sv.focus) closeFocus();
+  const { view, stage } = sv;
+  const W = stage.clientWidth, H = stage.clientHeight;
+  const h = el.offsetHeight || it.w * 0.7;
+  // The card fills half of the stage at most, and a small card is not made larger than its own size.
+  view.k = Math.max(0.1, Math.min(1, (W * 0.5) / it.w, (H * 0.5) / h));
+  view.x = W / 2 - (it.x + it.w / 2) * view.k;
+  view.y = H / 2 - (it.y + h / 2) * view.k;
+  sv.world.classList.add("glide");
+  applyView(sv);
+  window.setTimeout(() => sv.world.classList.remove("glide"), 400);
+  el.classList.remove("flash");
+  void el.offsetWidth;
+  el.classList.add("flash");
+  window.setTimeout(() => el.classList.remove("flash"), 1800);
+  return true;
+}
+
 export function paintInk(sv: SpaceView) {
   const { stage, inkCanvas, view } = sv;
   const dpr = window.devicePixelRatio || 1;

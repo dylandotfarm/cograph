@@ -115,7 +115,7 @@ export class Space {
     });
     this.emit(t.id, t.project_id, id);
     if (actor.kind === "agent") {
-      this.app.addItem(t.id, "event", actor.name, { text: `the agent put ${input.kind === "media" ? "the file" : `the ${input.kind}`} "${input.title ?? input.ref ?? ""}" in the space`, event: "space", itemId: id });
+      this.app.addItem(t.id, "event", actor.name, { text: `the agent put ${input.kind === "media" ? "the file" : `the ${input.kind}`} "${input.title ?? input.ref ?? ""}" in the space`, event: "space", itemId: id, title: String(input.title ?? input.ref ?? input.kind).slice(0, 200) });
     }
     return publicItem(this.item(id));
   }
