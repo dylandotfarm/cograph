@@ -85,7 +85,12 @@ input[type=checkbox] { min-height: 0; }
 .sidebar .row .meta { color: var(--subtle); font-size: 11px; }
 /* A project row has a border like a thread chip: a click opens the project, not only the fold. */
 .sidebar .row.project { font-weight: bold; }
-.sidebar .row.project:not(.sub) { border: 1px solid var(--line); margin: 4px 0; }
+/* A folded project keeps a clear border, so that its row lines up with the row of an open project. */
+.sidebar .project-group { margin: 4px 0; border: 1px solid transparent; padding: 4px; }
+.sidebar .project-group.open { border-color: var(--line); }
+.sidebar .project-group.open > :last-child { margin-bottom: 0; }
+/* The row of a project is as tall as a thread chip: two rows, the padding and the border. */
+.sidebar .row.project:not(.sub) { border: 1px solid var(--line); height: calc(2 * var(--row) + 6px); align-items: center; }
 .sidebar .row.project:not(.sub):hover { border-color: var(--border); }
 .sidebar .row.project.on { border-color: var(--accent); }
 .sidebar .row.project .meta { font-weight: normal; }
@@ -110,6 +115,8 @@ input[type=checkbox] { min-height: 0; }
 .sidebar .chip-thread.settleable:hover .settle { display: inline-block; }
 .sidebar .row.sub { padding-left: calc(4px + 2ch); }
 .sidebar .row.sub.deep { padding-left: calc(4px + 4ch); }
+/* A group row of the sidebar does not take the margin of a group in the log. */
+.sidebar .row.group { margin: 0; }
 .sidebar .row.group .name { color: var(--muted); }
 .sidebar .row .caret { cursor: pointer; }
 .sidebar .row .caret:hover { color: var(--accent); }
@@ -194,7 +201,9 @@ input[type=checkbox] { min-height: 0; }
 .mention-menu .mention.on { background: var(--accent-dim); }
 .composer.drop { outline: 1px dashed var(--accent); }
 .composer.dim { color: var(--subtle); }
-.composer .btns { justify-content: flex-end; }
+.composer-row { display: flex; gap: 6px; align-items: flex-end; }
+.composer-row .btns { flex-wrap: nowrap; margin: 0; }
+.composer-row .input { flex: 1; min-width: 0; }
 .chip { display: inline-flex; gap: 4px; border: 1px solid var(--border); padding: 0 4px; margin: 0 4px 4px 0; }
 .chip .x { border: none; background: none; padding: 0; min-height: 0; }
 .empty { padding: 24px; color: var(--muted); }
@@ -234,6 +243,9 @@ input[type=checkbox] { min-height: 0; }
 .swatches { display: inline-flex; gap: 2px; margin: 0 6px; }
 .swatch { width: 16px; min-width: 16px; height: 16px; min-height: 16px; padding: 0; border: 1px solid var(--border); }
 .swatch.on { outline: 2px solid var(--text); }
+.draw-tools { display: inline-flex; align-items: center; flex-wrap: wrap; }
+.draw-tools button.tool { display: inline-flex; align-items: center; justify-content: center; padding: 1px 4px; }
+.tool-icon { display: block; }
 .note-form { display: flex; gap: 6px; padding: 4px 6px; border-top: 1px solid var(--line); align-items: flex-start; }
 .note-form:empty { display: none; }
 .notes-box { flex: 1; }
