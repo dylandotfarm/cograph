@@ -10,6 +10,7 @@ import { open, setCompare } from "./data.js";
 import { stop, seek, toggle } from "./player.js";
 import { clearLoop } from "./input.js";
 import { paintBottom } from "./details.js";
+import { versionLabel } from "./label.js";
 import { isDone, onItem, renderName, total, type Compare, type ReviewView } from "./view.js";
 
 export function paintAll(v: ReviewView) {
@@ -30,8 +31,7 @@ export function paintAlerts(v: ReviewView) {
 }
 
 function renderOption(r: Render, render: Render): HTMLElement {
-  const when = new Date(r.created).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
-  return h("option", { value: r.id, selected: r.id === render.id }, `${r.draft ? "draft" : `v${r.version}`} ${r.target} · ${r.status}${r.review !== "none" ? ` · ${r.review}` : ""} · ${when}`);
+  return h("option", { value: r.id, selected: r.id === render.id }, versionLabel(r));
 }
 
 function compareOption(v: ReviewView, r: Render): HTMLElement {
@@ -55,8 +55,6 @@ export function paintHead(v: ReviewView) {
   }
   clear(v.head,
     h("span", null, sel),
-    render.commit_sha ? h("span.dim", null, ` ${render.commit_sha.slice(0, 8)}`) : null,
-    h(`span.review-state.${render.review}`, null, render.review === "none" ? "" : render.review),
     h("span.spacer"),
     h("span", null, cmpSel), modes);
 }

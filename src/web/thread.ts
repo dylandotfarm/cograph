@@ -71,11 +71,6 @@ export function renderThread(el: HTMLElement, item?: Item) {
   requestAnimationFrame(() => { if (list) list.el.scrollTop = list.el.scrollHeight; });
 }
 
-/** What a person calls the state of a thread. */
-export function stateLabel(s: string): string {
-  return s === "approved" ? "settling" : s === "merged" ? "settled" : s;
-}
-
 function header(t: Thread): HTMLElement {
   const closed = t.state === "merged" || t.state === "archived";
   return h("div.thread-head", null,
@@ -83,10 +78,6 @@ function header(t: Thread): HTMLElement {
       const title = prompt("Rename the thread:", t.title);
       if (title?.trim()) act(() => post(`/api/threads/${t.id}/rename`, Thread, { title }));
     } }, t.kind !== "general" ? [h("span.kind", null, `[${t.kind}]`), " "] : null, t.title),
-    h("div.meta", null,
-      h("span", null, t.branch), " · ", h(`span.state-${t.state}`, null, stateLabel(t.state)), " · ",
-      h(`span.st-${t.status}`, null, t.status === "running" ? "working…" : t.status),
-      t.target ? [" · ", h("span", null, t.target)] : null),
     h("div.btns", null,
       t.status === "running" ? h("button", { onclick: () => act(() => post(`/api/threads/${t.id}/interrupt`, Ok), "interrupted") }, "■ stop") : null,
       !closed ? h("button", { title: "merge main into this branch", onclick: () => act(async () => { const r = await post(`/api/threads/${t.id}/sync`, z.object({ ok: z.boolean(), output: z.string() })); toast(r.output || "up to date"); }) }, "⇣ sync main") : null,
