@@ -1,5 +1,4 @@
 import { test } from "node:test";
-import { RENDERS } from "./timeout.ts";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, existsSync, readdirSync } from "node:fs";
@@ -14,6 +13,7 @@ import { blackFramesCheck, frozenFramesCheck, compareCheck, loudnessCheck, asset
 import { drawShapes } from "../src/format/annotate.ts";
 import { mixTimeline, encodeWav, noteFreq, peaksPerFrame } from "../src/format/audio.ts";
 import type { Project } from "../src/format/types.ts";
+import { RENDERS } from "./timeout.ts";
 
 function frameHash(project: Project, frame: number): string {
   const { timeline } = buildTarget(project, { kind: "shot", id: "title" });

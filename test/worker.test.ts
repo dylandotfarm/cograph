@@ -5,7 +5,6 @@
  * answer that does not match.
  */
 import { test, after } from "node:test";
-import { RENDERS } from "./timeout.ts";
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -13,6 +12,7 @@ import { join } from "node:path";
 import { spawn, type ChildProcess } from "node:child_process";
 import { serve } from "../src/server/main.ts";
 import { contractProblem, eventProblem } from "./contract.ts";
+import { RENDERS } from "./timeout.ts";
 
 const home = mkdtempSync(join(tmpdir(), "cograph-worker-test-"));
 const port = 44000 + Math.floor(Math.random() * 2000);

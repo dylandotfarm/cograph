@@ -4,7 +4,6 @@
  * the merge queue, a conflict, the fleet and the asset store.
  */
 import { test, after } from "node:test";
-import { RENDERS } from "./timeout.ts";
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, lstatSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -12,6 +11,7 @@ import { join } from "node:path";
 import { execFile, execFileSync } from "node:child_process";
 import { serve } from "../src/server/main.ts";
 import { contractProblem, eventProblem } from "./contract.ts";
+import { RENDERS } from "./timeout.ts";
 
 const home = mkdtempSync(join(tmpdir(), "cograph-test-"));
 const port = 42000 + Math.floor(Math.random() * 2000);
