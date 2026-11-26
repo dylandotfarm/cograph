@@ -119,15 +119,16 @@ function composer(t: Thread): HTMLElement {
     const list = chips.get(t.id) ?? [];
     if (!text && pending.length === 0 && list.length === 0) return;
     const payload = await Promise.all(pending.map(async (f) => ({ name: f.name, data: await fileToBase64(f) })));
-    const ok = await act(() => post(`/api/threads/${t.id}/messages`, Ok, {
+    const ok = await act(async () => post(`/api/threads/${t.id}/messages`, Ok, {
       text, files: payload,
       drawovers: list.filter((c) => c.kind === "drawover").map((c) => c.id),
       items: list.filter((c) => c.kind === "item").map((c) => c.id),
-      refs: mentions.refs(text),
+      refs: await mentions.refs(text),
     }));
     if (ok) {
       ta.value = "";
       drafts.delete(t.id);
+      mentions.sent();
       pending = [];
       chips.delete(t.id);
       showFiles();

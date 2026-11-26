@@ -11,7 +11,7 @@ import { get } from "./api.js";
 import { state } from "./state.js";
 import { playerState } from "./playerstate.js";
 import { Render, StoreAsset } from "../api/types.js";
-import { BUILTIN_HELP, BUILTIN_REFS, builtinRef, builtinsIn, hasToken, mentionQuery, refToken, renderLabel, renderRefName, uniqueRefNames, matchRank, type Ref } from "../api/refs.js";
+import { BUILTIN_HELP, BUILTIN_REFS, builtinRef, builtinsIn, hasToken, mentionQuery, refToken, renderLabel, renderRefName, uniqueRefNames, matchRank, refsInText, unknownBracketTokens, type Ref } from "../api/refs.js";
 
 interface Candidate {
   /** What the menu shows: `@start (asset)`. */
@@ -33,9 +33,12 @@ interface Menu {
   shown: Candidate[];
   index: number;
   at: number;
-  /** The references that a person picked, by token. */
+  /** The references that a person picked, by token. They stay while the draft stays. */
   picked: Map<string, Ref>;
 }
+
+/** The picked references of each thread. A new composer of the thread finds them here, as it finds its draft. */
+const pickedByThread = new Map<string, Map<string, Ref>>();
 
 const builtins: Candidate[] = BUILTIN_REFS.map((n) => ({ shown: `@${n}`, token: `@${n}`, detail: BUILTIN_HELP[n], ref: null }));
 
@@ -114,9 +117,17 @@ function onKey(m: Menu, e: KeyboardEvent) {
   paint(m);
 }
 
-/** The references that the text uses. A built-in reference with no render open in the player has no value, and a toast says so. */
-function refsOf(m: Menu, text: string): Ref[] {
-  const refs = [...m.picked.values()].filter((r) => hasToken(text, r.token));
+/**
+ * The references that the text uses: the picks, then each token of the list
+ * of the menu, so a token that a person typed or pasted also counts. A
+ * toast names a built-in reference with no render open, and a bracket token
+ * that names nothing.
+ */
+async function refsOf(m: Menu, text: string): Promise<Ref[]> {
+  const listed = text.includes("@") ? await loadCandidates(m).catch((): Candidate[] => []) : [];
+  const refs = refsInText(text, [...m.picked.values(), ...listed.flatMap((c) => (c.ref ? [c.ref] : []))]);
+  const unknown = unknownBracketTokens(text, refs);
+  if (unknown.length) toast(`${unknown.join(", ")}: no render or asset has this name`, "error");
   const used = builtinsIn(text);
   if (!used.length) return refs;
   const p = playerState();
@@ -127,13 +138,15 @@ function refsOf(m: Menu, text: string): Ref[] {
 /**
  * Give the textarea an @ menu. Call this before the composer adds its own
  * key handler. The element goes into the composer; `refs` gives the
- * references of the text when the message goes.
+ * references of the text when the message goes, and `sent` forgets the picks.
  */
-export function attachMentions(ta: HTMLTextAreaElement, threadId: string): { el: HTMLElement; refs: (text: string) => Ref[] } {
-  const m: Menu = { ta, el: h("div.mention-menu"), threadId, loaded: null, shown: [], index: 0, at: 0, picked: new Map() };
+export function attachMentions(ta: HTMLTextAreaElement, threadId: string): { el: HTMLElement; refs: (text: string) => Promise<Ref[]>; sent: () => void } {
+  const picked = pickedByThread.get(threadId) ?? new Map<string, Ref>();
+  pickedByThread.set(threadId, picked);
+  const m: Menu = { ta, el: h("div.mention-menu"), threadId, loaded: null, shown: [], index: 0, at: 0, picked };
   m.el.hidden = true;
   ta.addEventListener("keydown", (e) => onKey(m, e));
   ta.addEventListener("input", () => { update(m).catch(() => close(m)); });
   ta.addEventListener("blur", () => close(m));
-  return { el: m.el, refs: (text) => refsOf(m, text) };
+  return { el: m.el, refs: (text) => refsOf(m, text), sent: () => { picked.clear(); } };
 }

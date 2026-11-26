@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { builtinRef, builtinsIn, hasToken, mentionQuery, refToken, renderRefLine, renderRefName, uniqueRefNames, matchRank } from "../src/api/refs.ts";
+import { builtinRef, builtinsIn, hasToken, mentionQuery, refToken, renderRefLine, renderRefName, uniqueRefNames, matchRank, refsInText, unknownBracketTokens, type Ref } from "../src/api/refs.ts";
 import { handleAt } from "../src/web/review/handles.ts";
 
 const player = { renderId: "r1234567890", frame: 12, workIn: 10, workOut: 40, frames: 100, loop: false };
@@ -79,5 +79,20 @@ test("the @ menu gets shorter with each letter", () => {
   assert.deepEqual(menu("st"), ["start", "start (asset)"]);
   assert.deepEqual(menu("work"), ["workarea", "workstart", "workend"]);
   assert.deepEqual(menu("logo"), ["v1 shot:logo"]);
+  assert.deepEqual(menu("shot:lo"), ["v1 shot:logo"]);
   assert.deepEqual(menu("asset"), ["start (asset)"]);
+});
+
+test("a token in the text finds its reference without a pick, and the pick goes first", () => {
+  const listed: Ref[] = [
+    { token: "@[v1 shot:logo]", kind: "render", renderId: "r1" },
+    { token: "@logo.png", kind: "asset", hash: "h1", name: "logo.png" },
+    { token: "@[start (asset)]", kind: "asset", hash: "h2", name: "start" },
+  ];
+  // A draft that a new composer shows again, or a token that a person typed: no pick, but the list has it.
+  const text = "match @[v1 shot:logo] to @logo.png, not @[v9 gone]";
+  assert.deepEqual(refsInText(text, listed).map((r) => r.token), ["@[v1 shot:logo]", "@logo.png"]);
+  const picked: Ref = { token: "@logo.png", kind: "asset", hash: "h0", name: "logo.png" };
+  assert.equal((refsInText(text, [picked, ...listed]).find((r) => r.token === "@logo.png") as { hash: string }).hash, "h0");
+  assert.deepEqual(unknownBracketTokens(text, refsInText(text, listed)), ["@[v9 gone]"]);
 });

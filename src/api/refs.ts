@@ -151,5 +151,23 @@ export function uniqueRefNames(entries: { name: string; kind: RefKind }[]): stri
 export function matchRank(name: string, words: string): number {
   const n = name.toLowerCase();
   if (n.startsWith(words)) return 0;
-  return n.split(/[^a-z0-9]+/).some((w) => w.startsWith(words)) ? 1 : 2;
+  // A word starts after each character that is not a letter or a digit, and the words can go past the next one: `shot:lo`.
+  return [...n].some((ch, i) => i > 0 && !/[a-z0-9]/.test(n[i - 1]) && n.startsWith(words, i)) ? 1 : 2;
+}
+
+/**
+ * The references of `known` that the text uses, one for each token. The
+ * first reference with a token wins, so a person's pick goes before the list
+ * of the menu.
+ */
+export function refsInText(text: string, known: Ref[]): Ref[] {
+  const out = new Map<string, Ref>();
+  for (const r of known) if (!out.has(r.token) && hasToken(text, r.token)) out.set(r.token, r);
+  return [...out.values()];
+}
+
+/** The bracket tokens of the text, `@[v1 shot:logo]`, that no reference of `refs` has. */
+export function unknownBracketTokens(text: string, refs: Ref[]): string[] {
+  const tokens = new Set(refs.map((r) => r.token));
+  return [...new Set(text.match(/@\[[^\]\n]+\]/g) ?? [])].filter((t) => !tokens.has(t));
 }
