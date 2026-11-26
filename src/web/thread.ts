@@ -55,7 +55,7 @@ export function renderThread(el: HTMLElement, item?: Item) {
     clear(el, h("div.empty", null,
       h("pre.logo", null, "┌──────────────────────────────┐\n│ cograph                      │\n│ many agents · many people    │\n└──────────────────────────────┘"),
       h("p", null, state.projectId ? "Pick a thread on the left, or start one. A thread is one agent on one branch, for one task." : "Pick or make a project."),
-      state.projectId ? h("p.dim", null, "Each thread has a space on the right. The agent puts its work there: renders, images, videos, a board. You draw on it, write notes, drop in files (each one becomes part of the project), and send the feedback back. On the right now: the renders of main.") : null));
+      state.projectId ? h("p.dim", null, "Each thread has a space on the right. The agent puts its work there: renders, images, videos, a board. You draw on it, write notes, drop in files (each one becomes part of the project), and send the feedback back. On the right now: the overview of the project.") : null));
     return;
   }
   if (shownThread === t.id && list) {

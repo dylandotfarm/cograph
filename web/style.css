@@ -381,3 +381,22 @@ details summary { cursor: pointer; color: var(--muted); }
 .fmsg .who .name { color: var(--text); font-weight: bold; }
 .fmsg.err { color: #f8a8b0; }
 .fmsg .md p { margin: 2px 0; }
+
+/* The overview tab of a project. */
+.overview { padding: 8px 16px; }
+.ov-title { color: var(--subtle); text-transform: uppercase; letter-spacing: 0.08em; font-size: 11px; margin: 14px 0 6px; }
+.goals { border: 1px solid var(--line); background: var(--surface); padding: 6px 10px; }
+.goals-text { white-space: pre-wrap; word-break: break-word; }
+.goals-edit textarea { width: 100%; resize: vertical; }
+.goals-edit .btns { display: flex; gap: 8px; margin-top: 4px; }
+.ov-thumbs { display: flex; flex-wrap: wrap; gap: 10px; }
+.ov-thumb { display: flex; flex-direction: column; gap: 2px; padding: 0; background: none; border: none; cursor: pointer; text-align: left; }
+.ov-thumb img { width: 200px; aspect-ratio: 16 / 9; object-fit: cover; border: 1px solid var(--line); background: var(--surface); }
+.ov-thumb:hover img { border-color: var(--accent); }
+.ov-row { display: flex; gap: 10px; align-items: baseline; padding: 4px 0; border-bottom: 1px solid var(--line); }
+.ov-row .glyph { width: 1ch; }
+.ov-row.waits .glyph { color: var(--info); } .ov-row.merging .glyph { color: var(--working); } .ov-row.failed .glyph { color: var(--danger); }
+.ov-row a { color: var(--text); }
+.ov-counts { display: flex; flex-wrap: wrap; gap: 4px 16px; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
+.ov-count.working { color: var(--working); } .ov-count.idle { color: var(--muted); } .ov-count.error { color: var(--danger); }
+.ov-count.settling { color: var(--info); } .ov-count.settled { color: var(--subtle); }

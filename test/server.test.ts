@@ -272,6 +272,17 @@ test("a project is archived and brought back", async () => {
   assert.equal((await call("GET", "/api/projects")).find((x: any) => x.id === p.id).archived, 0);
 });
 
+test("a person writes the goals of a project, and the project list shows them", async () => {
+  const [p] = await call("GET", "/api/projects");
+  assert.equal(p.goals, "");
+  const saved = await call("POST", `/api/projects/${p.id}/goals`, { goals: "  A 9-second sting for the eel brand.  " });
+  assert.equal(saved.goals, "A 9-second sting for the eel brand.");
+  assert.ok(saved.goals_by);
+  assert.ok(saved.goals_updated);
+  assert.equal((await call("GET", "/api/projects")).find((x: any) => x.id === p.id).goals, "A 9-second sting for the eel brand.");
+  await assert.rejects(call("POST", `/api/projects/${p.id}/goals`, { goals: 3 }), /goals as text/);
+});
+
 test("import puts a file in the store, the manifest and the worktree; cleanup removes only unused files", async () => {
   const [p] = await call("GET", "/api/projects");
   const t = await call("POST", `/api/projects/${p.id}/threads`, { title: "logo image", kind: "shot" });

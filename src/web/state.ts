@@ -5,6 +5,9 @@ import * as z from "zod/mini";
 import { get, getToken } from "./api.js";
 import { type Item, type Me as ApiMe, ProjectInfo, type Scope, ServerEvent, Thread } from "../api/types.js";
 import { checkAnswer } from "../api/check.js";
+import { fitPaneOf, hasPane, isPane, type Pane } from "./panes.js";
+
+export { PROJECT_PANES, THREAD_PANES, panesOf, type Pane } from "./panes.js";
 
 /** The client of this browser: GET /api/me for a person. */
 export type Me = ApiMe & { kind: "person"; userId: string };
@@ -24,8 +27,38 @@ export type LocalEvent =
 /** Each event that a listener of onEvent gets: from the server, or from the client itself. */
 export type ClientEvent = ServerEvent | LocalEvent;
 
-/** What the right column shows: the space of the open thread, or a view of the project. */
-export type Pane = "space" | "main" | "changes" | "assets" | "merge" | "fleet" | "artifacts";
+/** The last tab of each view, kept for the next visit. */
+const lastPane: { thread: Pane; project: Pane } = { thread: "space", project: "overview", ...readLastPane() };
+
+function readLastPane(): Partial<{ thread: Pane; project: Pane }> {
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem("cograph-last-pane") ?? "{}");
+    if (!v || typeof v !== "object") return {};
+    const out: Partial<{ thread: Pane; project: Pane }> = {};
+    for (const view of ["thread", "project"] as const) {
+      const pane: unknown = (v as Record<string, unknown>)[view];
+      if (isPane(pane) && hasPane(view === "thread" ? "-" : null, pane)) out[view] = pane;
+    }
+    return out;
+  } catch { return {}; }
+}
+
+/** The tab to show when a view opens: the last tab of that view. */
+export function paneFor(threadId: string | null): Pane {
+  return threadId ? lastPane.thread : lastPane.project;
+}
+
+/** Keep the tab of the view that shows, so that the view opens on it the next time. */
+export function rememberPane(threadId: string | null, pane: Pane) {
+  if (!hasPane(threadId, pane)) return;
+  lastPane[threadId ? "thread" : "project"] = pane;
+  localStorage.setItem("cograph-last-pane", JSON.stringify(lastPane));
+}
+
+/** The tab to show: the pane when the view has it, else the last tab of the view. */
+export function fitPane(threadId: string | null, pane: Pane): Pane {
+  return fitPaneOf(threadId, pane, lastPane);
+}
 
 export interface State {
   me: Me | null;
@@ -125,7 +158,6 @@ export function currentProject(): ProjectInfo | null {
   return state.projects.find((p) => p.id === state.projectId) ?? null;
 }
 
-const PANES: Pane[] = ["space", "main", "changes", "assets", "merge", "fleet", "artifacts"];
 
 /** The address in the location bar: #/<project>/<thread>/<pane>. */
 export function writeHash() {
@@ -139,6 +171,6 @@ export function readHash(): Partial<State> {
   const out: Partial<State> = {};
   if (p) out.projectId = p;
   if (t && t !== "-") out.threadId = t;
-  if (pane && PANES.includes(pane as Pane)) out.pane = pane as Pane;
+  if (isPane(pane)) out.pane = pane;
   return out;
 }
