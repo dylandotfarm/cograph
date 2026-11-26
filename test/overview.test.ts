@@ -31,9 +31,11 @@ test("a tab that the view does not have gives the last tab of that view", () => 
 test("the overview counts the threads for each status, and leaves out a status with no threads", () => {
   const counts = threadCounts([
     thread("a", "running"), thread("b", "starting"), thread("c", "idle"), thread("d", "error"),
-    thread("e", "idle", "approved"), thread("f", "idle", "merged"), thread("g", "idle", "archived"),
+    thread("e", "idle", "approved"), thread("f", "idle", "merged"), thread("g", "running", "archived"),
+    thread("h", "done"), thread("i", "question"),
   ]);
-  assert.deepEqual(counts.map((c) => [c.key, c.count]), [["working", 2], ["idle", 1], ["error", 1], ["settling", 1], ["settled", 2]]);
+  assert.deepEqual(counts.map((c) => [c.key, c.count]), [["working", 2], ["done", 1], ["question", 1], ["error", 1], ["settling", 1], ["idle", 1], ["settled", 2]]);
+  assert.deepEqual(counts.map((c) => c.mark), ["◐", "✓", "?", "✕", "⇢", "○", ""]);
   assert.deepEqual(threadCounts([thread("a", "error")]).map((c) => c.key), ["error"]);
 });
 

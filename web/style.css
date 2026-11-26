@@ -417,5 +417,5 @@ details summary { cursor: pointer; color: var(--muted); }
 .ov-row.waits .glyph { color: var(--info); } .ov-row.merging .glyph { color: var(--working); } .ov-row.failed .glyph { color: var(--danger); }
 .ov-row a { color: var(--text); }
 .ov-counts { display: flex; flex-wrap: wrap; gap: 4px 16px; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
-.ov-count.working { color: var(--working); } .ov-count.idle { color: var(--muted); } .ov-count.error { color: var(--danger); }
-.ov-count.settling { color: var(--info); } .ov-count.settled { color: var(--subtle); }
+.ov-count.working { color: var(--working); } .ov-count.done { color: var(--success); } .ov-count.question { color: var(--warning); }
+.ov-count.error { color: var(--danger); } .ov-count.settling { color: var(--info); } .ov-count.idle { color: var(--muted); } .ov-count.settled { color: var(--subtle); }

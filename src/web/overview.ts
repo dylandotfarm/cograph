@@ -124,5 +124,5 @@ function queueSection(v: OverviewView): HTMLElement {
 function countsSection(): HTMLElement {
   const counts = threadCounts(state.threads);
   if (!counts.length) return h("div.dim", null, "no threads");
-  return h("div.ov-counts", null, counts.map((c) => h(`span.ov-count.${c.key}`, null, `${c.glyph ? c.glyph + " " : ""}${c.count} ${c.key}`)));
+  return h("div.ov-counts", null, counts.map((c) => h(`span.ov-count.${c.key}`, null, `${c.mark ? c.mark + " " : ""}${c.count} ${c.key}`)));
 }

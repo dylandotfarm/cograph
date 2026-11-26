@@ -4,32 +4,29 @@
  * last renders of main. This module has no DOM, so the tests can use it.
  */
 import type { MainView, Merge, Render, Thread } from "../api/types.js";
+import { CORNER_MARK, cornerOf, type Corner } from "./chipstatus.js";
 
-/** A status of a thread on the overview, with its glyph. */
+/** A status of a thread on the overview, with its mark. */
 export interface ThreadCount {
-  key: "working" | "idle" | "error" | "settling" | "settled";
-  glyph: string;
+  key: Corner | "settled";
+  mark: string;
   count: number;
 }
 
-const COUNT_GLYPH: Record<ThreadCount["key"], string> = { working: "◐", idle: "○", error: "✕", settling: "→", settled: "" };
+/** The order of the counts. A settled thread counts as settled, also when its agent runs. */
+const COUNT_ORDER: ThreadCount["key"][] = ["working", "done", "question", "error", "settling", "idle", "settled"];
 
-/** The status of a thread as the overview counts it. */
+/** The status of a thread as the overview counts it: the status corner of the sidebar, or settled. */
 function countKey(t: Thread): ThreadCount["key"] {
-  if (t.state === "merged" || t.state === "archived") return "settled";
-  if (t.state === "approved") return "settling";
-  if (t.status === "error") return "error";
-  if (t.status === "running" || t.status === "starting") return "working";
-  return "idle";
+  return t.state === "merged" || t.state === "archived" ? "settled" : cornerOf(t);
 }
 
 /** The count of threads for each status. A status with no threads is not in the list. */
 export function threadCounts(threads: Thread[]): ThreadCount[] {
   const n = new Map<ThreadCount["key"], number>();
   for (const t of threads) n.set(countKey(t), (n.get(countKey(t)) ?? 0) + 1);
-  return (Object.keys(COUNT_GLYPH) as ThreadCount["key"][])
-    .filter((k) => n.has(k))
-    .map((k) => ({ key: k, glyph: COUNT_GLYPH[k], count: n.get(k) ?? 0 }));
+  return COUNT_ORDER.filter((k) => n.has(k))
+    .map((k) => ({ key: k, mark: k === "settled" ? "" : CORNER_MARK[k], count: n.get(k) ?? 0 }));
 }
 
 /** A branch in the merge queue, and why it waits or why it failed. */
