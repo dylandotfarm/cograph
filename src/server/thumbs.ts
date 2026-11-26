@@ -23,15 +23,22 @@ export async function thumbnail(store: AssetStore, hash: string, mime: string | 
   if (!mime || !SCALABLE.has(mime)) return null;
   const file = join(dir, `${basename(store.pathOf(hash))}-${THUMB_WIDTH}.webp`);
   if (existsSync(file)) return file;
-  const img = await loadImage(readFileSync(store.pathOf(hash)));
-  if (img.width <= THUMB_WIDTH) return null;
-  const w = THUMB_WIDTH, h = Math.max(1, Math.round((img.height * w) / img.width));
-  const c = createCanvas(w, h);
-  c.getContext("2d").drawImage(img, 0, 0, w, h);
+  let bytes: Buffer;
+  try {
+    const img = await loadImage(readFileSync(store.pathOf(hash)));
+    if (img.width <= THUMB_WIDTH) return null;
+    const w = THUMB_WIDTH, h = Math.max(1, Math.round((img.height * w) / img.width));
+    const c = createCanvas(w, h);
+    c.getContext("2d").drawImage(img, 0, 0, w, h);
+    bytes = c.toBuffer("image/webp", 85);
+  } catch {
+    // The server cannot read the image, but the browser may. The card shows the image itself.
+    return null;
+  }
   mkdirSync(dir, { recursive: true });
   // Write to a second name first, so that a request at the same time never reads half of the file.
   const tmp = `${file}.${process.pid}.tmp`;
-  writeFileSync(tmp, c.toBuffer("image/webp", 85));
+  writeFileSync(tmp, bytes);
   renameSync(tmp, file);
   return file;
 }

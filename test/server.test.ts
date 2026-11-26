@@ -648,4 +648,9 @@ test("a large image card has a small copy for the canvas, and a small image come
   const res = await thumb(await add("small.png", 300, 200));
   assert.equal(res.headers.get("content-type"), "image/png");
   assert.equal((await loadImage(Buffer.from(await res.arrayBuffer()))).width, 300);
+  // A file that the server cannot read comes back as it is: the browser may still show it.
+  const bad = await fetch(`${base}/api/threads/${t.id}/space/file?name=bad.png`, { method: "POST", headers: { authorization: `Bearer ${owner}` }, body: "not an image" });
+  const badRes = await thumb((await bad.json()).id);
+  assert.equal(badRes.status, 200);
+  assert.equal(await badRes.text(), "not an image");
 });
