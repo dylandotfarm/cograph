@@ -10,6 +10,7 @@ import { now, type ChangeRow } from "./db.js";
 import type { Change, ChangeFile, ChangeKind } from "../api/types.js";
 import { git, safeRef } from "./git.js";
 import { scheduleImportsSummary } from "./summary.js";
+import { recountBehind } from "./behind.js";
 
 export interface ChangeInput {
   id: string;
@@ -54,6 +55,7 @@ export function recordChange(app: App, projectId: string, threadId: string | nul
     if (input.kind === "import") scheduleImportsSummary(app, threadId);
   }
   app.hub.emit({ type: "change", projectId, threadId: threadId ?? undefined });
+  recountBehind(app, projectId);
   return publicChange(app.db.get<ChangeRow>("SELECT * FROM changes WHERE id = ?", input.id)!);
 }
 

@@ -79,19 +79,29 @@ export function stateLabel(s: string): string {
 function header(t: Thread): HTMLElement {
   const closed = t.state === "merged" || t.state === "archived";
   return h("div.thread-head", null,
-    h("div.title", { title: "click to rename", onclick: () => {
-      const title = prompt("Rename the thread:", t.title);
-      if (title?.trim()) act(() => post(`/api/threads/${t.id}/rename`, Thread, { title }));
-    } }, t.kind !== "general" ? [h("span.kind", null, `[${t.kind}]`), " "] : null, t.title),
+    h("div.title-row", null,
+      h("div.title", { title: "click to rename", onclick: () => {
+        const title = prompt("Rename the thread:", t.title);
+        if (title?.trim()) act(() => post(`/api/threads/${t.id}/rename`, Thread, { title }));
+      } }, t.kind !== "general" ? [h("span.kind", null, `[${t.kind}]`), " "] : null, t.title),
+      !closed && t.behind > 0 ? syncButton(t) : null),
     h("div.meta", null,
       h("span", null, t.branch), " · ", h(`span.state-${t.state}`, null, stateLabel(t.state)), " · ",
       h(`span.st-${t.status}`, null, t.status === "running" ? "working…" : t.status),
       t.target ? [" · ", h("span", null, t.target)] : null),
     h("div.btns", null,
       t.status === "running" ? h("button", { onclick: () => act(() => post(`/api/threads/${t.id}/interrupt`, Ok), "interrupted") }, "■ stop") : null,
-      !closed ? h("button", { title: "merge main into this branch", onclick: () => act(async () => { const r = await post(`/api/threads/${t.id}/sync`, z.object({ ok: z.boolean(), output: z.string() })); toast(r.output || "up to date"); }) }, "⇣ sync main") : null,
       !closed && t.state !== "approved" ? h("button.ok", { title: "you are done with this thread: its branch goes into the merge queue, and the queue merges it into main", onclick: () => { if (confirm(`Settle "${t.title}"? Its branch goes into the merge queue.`)) act(() => post(`/api/threads/${t.id}/settle`, Merging, {}), "settling: the branch is in the merge queue"); } }, "✓ settle") : null,
     ));
+}
+
+/** "sync main": merge main into the branch. The header shows it only when main has commits that the branch does not have. */
+function syncButton(t: Thread): HTMLElement {
+  const changes = t.behind === 1 ? "1 settled change" : `${t.behind} settled changes`;
+  return h("button.sync", {
+    title: `main has ${changes} that this branch does not have. Click to merge main into this branch.`,
+    onclick: () => act(async () => { const r = await post(`/api/threads/${t.id}/sync`, z.object({ ok: z.boolean(), output: z.string() })); toast(r.output || "up to date"); }),
+  }, "⇣ sync main");
 }
 
 function composer(t: Thread): HTMLElement {

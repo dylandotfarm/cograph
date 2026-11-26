@@ -624,6 +624,26 @@ test("a settled thread keeps its history and comes back with its worktree", asyn
   assert.equal(after.length, before.length + 1);
 });
 
+test("a thread counts the commits on main that its branch does not have, and a sync clears the count", async () => {
+  const [p] = await call("GET", "/api/projects");
+  const a = await call("POST", `/api/projects/${p.id}/threads`, { title: "ahead" });
+  const b = await call("POST", `/api/projects/${p.id}/threads`, { title: "behind" });
+  assert.equal(b.behind, 0);
+  mkdirSync(join(a.worktree, "docs"), { recursive: true });
+  writeFileSync(join(a.worktree, "docs/behind.md"), "A note from thread A.\n");
+  await agentCli(a, ["change", "-m", "Add a note"]);
+  await call("POST", `/api/threads/${a.id}/settle`, {});
+  for (let i = 0; i < 40 && (await call("GET", `/api/threads/${b.id}`)).behind === 0; i++) await new Promise((x) => setTimeout(x, 100));
+  const count = Number(execFileSync("git", ["rev-list", "--count", `${b.branch}..main`], { cwd: p.repo, encoding: "utf8" }).trim());
+  assert.ok(count > 0);
+  assert.equal((await call("GET", `/api/threads/${b.id}`)).behind, count);
+  // A settled thread is not counted again.
+  assert.equal((await call("GET", `/api/threads/${a.id}`)).state, "merged");
+  const r = await call("POST", `/api/threads/${b.id}/sync`, {});
+  assert.equal(r.ok, true);
+  assert.equal((await call("GET", `/api/threads/${b.id}`)).behind, 0);
+});
+
 test("each event of the hub matches the schema that the browser reads it with", () => {
   assert.deepEqual(eventProblems, []);
 });

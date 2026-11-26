@@ -153,6 +153,8 @@ export const Thread = z.object({
   created: str,
   updated: str,
   auto_rounds: num,
+  /** The commits on main that the branch does not have. */
+  behind: num,
   meta: ThreadMeta,
 });
 export type Thread = z.infer<typeof Thread>;

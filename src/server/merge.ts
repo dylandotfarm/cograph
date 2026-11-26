@@ -15,6 +15,7 @@ import type { ThreadMeta } from "../api/types.js";
 import { errorMessage } from "../node/errors.js";
 import { git, gitOk, authorEnv, isDirty } from "./git.js";
 import { changesForRange } from "./changes.js";
+import { countBehind } from "./behind.js";
 
 export class Merges {
   private busy = new Set<string>();
@@ -123,6 +124,7 @@ export class Merges {
         }
       }
       app.hub.emit({ type: "project", projectId: p.id });
+      await countBehind(app, p.id);
       return;
     }
     const conflicts = (await git(p.repo, ["diff", "--name-only", "--diff-filter=U"])).stdout.trim().split("\n").filter(Boolean);
