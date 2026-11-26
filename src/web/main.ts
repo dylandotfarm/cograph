@@ -18,7 +18,7 @@ import { renderThread, resetThreadView } from "./thread.js";
 import { projectChatEvent } from "./projectchat.js";
 import { mountSpace } from "./space.js";
 import { mountMain } from "./mainview.js";
-import { mountChanges, mountAssets, mountMerge, mountArtifacts } from "./panels.js";
+import { mountAssets, mountArtifacts } from "./panels.js";
 import { mountFleet } from "./fleet.js";
 import { mountOverview } from "./overview.js";
 import { hasPane } from "./panes.js";
@@ -123,7 +123,7 @@ function renderPane() {
     paneEl.append(h("div.empty", null, "Pick a project on the left, or make one."));
     return;
   }
-  const m = { space: mountSpace, overview: mountOverview, main: mountMain, changes: mountChanges, assets: mountAssets, merge: mountMerge, fleet: mountFleet, artifacts: mountArtifacts }[state.pane];
+  const m = { space: mountSpace, overview: mountOverview, main: mountMain, assets: mountAssets, fleet: mountFleet, artifacts: mountArtifacts }[state.pane];
   unmountPane = m(paneEl) ?? null;
 }
 

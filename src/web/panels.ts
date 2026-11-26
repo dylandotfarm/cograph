@@ -1,50 +1,19 @@
 /**
- * The smaller tabs: the changes of a thread, the asset store, the merge queue,
- * and artifacts.
+ * The smaller tabs: the asset store and artifacts.
  */
 import * as z from "zod/mini";
 import { h, clear, act, toast, box, ago } from "./dom.js";
 import { api, get, post, upload, mediaUrl } from "./api.js";
 import { state, onEvent, currentThread } from "./state.js";
 import { selectThread } from "./main.js";
-import { colorDiff } from "./review.js";
 import { errorMessage } from "../node/errors.js";
-import { Approved, Artifact, Change, Merge, Ok, StoreAsset, type Thread, ThreadDiff, Uploaded } from "../api/types.js";
+import { Approved, Artifact, Ok, StoreAsset, type Thread, Uploaded } from "../api/types.js";
 
 function size(n: number): string {
   if (n < 1024) return `${n} B`;
   if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
   if (n < 1024 * 1024 * 1024) return `${(n / 1024 / 1024).toFixed(1)} MB`;
   return `${(n / 1024 / 1024 / 1024).toFixed(2)} GB`;
-}
-
-// ------------------------------------------------------------ changes
-
-export function mountChanges(el: HTMLElement): () => void {
-  let disposed = false;
-  const load = async () => {
-    const t = currentThread();
-    const changes = await get(`/api/projects/${state.projectId}/changes${t ? `?thread=${t.id}` : ""}`, z.array(Change));
-    const diff = t ? await get(`/api/threads/${t.id}/diff`, ThreadDiff).catch(() => null) : null;
-    if (disposed) return;
-    const patch = h("pre.diff", { hidden: true }, diff ? colorDiff(diff.patch) : []);
-    clear(el, h("div.scroll", null,
-      t ? box(`branch ${t.branch} against its base`, diff ? [
-        diff.log ? h("pre.stat", null, diff.log) : h("div.dim", null, "no commits yet"),
-        diff.dirty ? h("div", null, h("b", null, "not committed: "), h("pre.stat", null, diff.dirty)) : null,
-        h("pre.stat", null, diff.stat || "no diff"),
-        diff.patch ? h("button.small", { onclick: () => { patch.hidden = !patch.hidden; } }, "show the diff") : null, patch,
-      ] : h("div.dim", null, "the worktree is gone")) : null,
-      box(t ? "change log of this thread" : "change log of the project", changes.length ? h("table.log", null,
-        h("tr", null, h("th", null, "when"), h("th", null, "who"), h("th", null, "kind"), h("th", null, "why"), h("th", null, "files")),
-        changes.map((c) => h("tr", null,
-          h("td.dim", null, ago(c.created)), h("td", null, c.author), h("td", null, c.kind),
-          h("td", null, c.reason, c.note_id ? h("div.dim", null, `answers ${c.note_id.split(",").map((x) => x.slice(0, 8)).join(", ")}`) : null, c.script ? h("div.dim", null, `script: ${c.script}`) : null),
-          h("td.dim", null, c.files.map((f) => f.path).join(", "))))) : h("div.dim", null, "no change records yet"))));
-  };
-  const off = onEvent((e) => { if (e.type === "change" && e.projectId === state.projectId) load(); });
-  load().catch((e: unknown) => toast(errorMessage(e), "error"));
-  return () => { disposed = true; off(); };
 }
 
 // ------------------------------------------------------------ assets
@@ -91,32 +60,6 @@ export function mountAssets(el: HTMLElement): () => void {
       ])));
   };
   const off = onEvent((e) => { if (e.type === "assets" && e.projectId === state.projectId) load(); });
-  load().catch((e: unknown) => toast(errorMessage(e), "error"));
-  return () => { disposed = true; off(); };
-}
-
-// ------------------------------------------------------------ the merge queue
-
-export function mountMerge(el: HTMLElement): () => void {
-  let disposed = false;
-  const load = async () => {
-    const merges = await get(`/api/projects/${state.projectId}/merges`, z.array(Merge));
-    if (disposed) return;
-    const title = (id: string) => state.threads.find((t) => t.id === id)?.title ?? id.slice(0, 8);
-    clear(el, h("div.scroll", null, box("merge queue", [
-      merges.length ? h("table.log", null,
-        h("tr", null, h("th", null, "when"), h("th", null, "thread"), h("th", null, "status"), h("th", null, "approved by"), h("th", null, "")),
-        merges.map((m) => h("tr", null,
-          h("td.dim", null, ago(m.created)),
-          h("td", null, h("a", { href: "#", onclick: (e: Event) => { e.preventDefault(); selectThread(m.thread_id); } }, title(m.thread_id))),
-          h(`td.mstatus.${m.status}`, null, m.status, m.commit_sha ? h("span.dim", null, ` ${m.commit_sha.slice(0, 8)}`) : null, m.message ? h("div.dim", null, m.message) : null),
-          h("td", null, m.approved_by),
-          h("td", null,
-            m.merge_thread_id ? h("button.small", { onclick: () => selectThread(m.merge_thread_id) }, "open merge thread") : null,
-            ["failed", "conflict"].includes(m.status) ? h("button.small", { onclick: () => act(() => post(`/api/merges/${m.id}/retry`, Ok), "queued again") }, "retry") : null)))) : h("div.dim", null, "The queue is empty."),
-    ])));
-  };
-  const off = onEvent((e) => { if ((e.type === "merge" || e.type === "thread") && e.projectId === state.projectId) load(); });
   load().catch((e: unknown) => toast(errorMessage(e), "error"));
   return () => { disposed = true; off(); };
 }

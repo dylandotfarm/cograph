@@ -16,6 +16,7 @@ import { UNTITLED, nameThread } from "./title.js";
 import type { Approved, Artifact, Item, Merging, ThreadKind } from "../api/types.js";
 import type { CoreServices } from "./routes/common.js";
 import { settleThread } from "./routes/threads.js";
+import { listChanges } from "./changes.js";
 import { assetExplorer, exportFile, removeUnusedAssets } from "./routes/projects.js";
 import { approvedItems, ofLabel, recordArtifact, resolveOf } from "./routes/changes.js";
 
@@ -131,6 +132,16 @@ export function mergeQueue(app: App, projectId: string) {
     id: m.id.slice(0, 8), thread: m.thread_id.slice(0, 8), title: title(m.thread_id), status: m.status, reason: m.message,
     merge_thread: m.merge_thread_id?.slice(0, 8) ?? null, merge_thread_title: title(m.merge_thread_id),
     commit: m.commit_sha?.slice(0, 8) ?? null, approved_by: m.approved_by, created: m.created, updated: m.updated,
+  }));
+}
+
+/** The change log of the project, or of one thread: who changed the source, why, and which files. The newest is first. */
+export function changeLog(app: App, projectId: string, ref?: string, limit = 50) {
+  const threadId = ref ? threadIn(app, projectId, ref).id : undefined;
+  return listChanges(app, projectId, { threadId, limit: Math.min(Math.max(limit, 1), 200) }).map((ch) => ({
+    id: ch.id.slice(0, 8), thread: ch.thread_id?.slice(0, 8) ?? null, kind: ch.kind, author: ch.author, reason: ch.reason,
+    notes: ch.note_id ? ch.note_id.split(",").map((x) => x.slice(0, 8)) : [], script: ch.script,
+    files: ch.files.map((f) => f.path), commit: ch.commit_after?.slice(0, 8) ?? null, created: ch.created,
   }));
 }
 

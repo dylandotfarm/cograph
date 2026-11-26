@@ -19,7 +19,6 @@ import { loop, stop } from "./review/player.js";
 import { bindCanvas, bindTimeline, onKey } from "./review/input.js";
 
 export type { ReviewOptions } from "./review/view.js";
-export { colorDiff } from "./review/details.js";
 
 export function mountReview(el: HTMLElement, opts: ReviewOptions = {}): () => void {
   const v = createView(el, opts);

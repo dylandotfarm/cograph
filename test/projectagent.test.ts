@@ -5,11 +5,12 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { serve } from "../src/server/main.ts";
-import { preamble } from "../src/server/agent.ts";
 import * as ops from "../src/server/projectops.ts";
+import { recordChange } from "../src/server/changes.ts";
 import type { Actor } from "../src/server/app.ts";
 import { contractProblem, eventProblem } from "./contract.ts";
 
@@ -83,6 +84,20 @@ test("the project agent settles a thread into the merge queue, and archives a th
   await ops.archive(ctx, a.id);
   assert.equal(s.app.thread(a.id).state, "archived");
   assert.match(ops.readThread(s.app, pid, a.id).log.at(-1)!, /archived the thread through the project agent/);
+});
+
+test("the project agent reads the change log of the project and of one thread", async () => {
+  const a = await ops.makeThread(ctx, { title: "Log A" });
+  const b = await ops.makeThread(ctx, { title: "Log B" });
+  recordChange(s.app, pid, a.id, { id: randomUUID(), reason: "make the logo bigger", files: [{ path: "shots/logo.json", before: null, after: "abc" }] }, asker);
+  recordChange(s.app, pid, b.id, { id: randomUUID(), reason: "slow the fade", files: [{ path: "shots/fade.json", before: "x", after: "y" }] }, asker);
+  const all = ops.changeLog(s.app, pid);
+  assert.equal(all[0].reason, "slow the fade");
+  assert.ok(all.some((x) => x.reason === "make the logo bigger"));
+  const onlyA = ops.changeLog(s.app, pid, "Log A");
+  assert.deepEqual(onlyA.map((x) => [x.thread, x.reason, x.files]), [[a.id.slice(0, 8), "make the logo bigger", ["shots/logo.json"]]]);
+  assert.equal(ops.changeLog(s.app, pid, undefined, 1).length, 1);
+  assert.throws(() => ops.changeLog(s.app, pid, "no such thread"), /no thread/);
 });
 
 test("the project agent lists the unused assets and removes only them", async () => {

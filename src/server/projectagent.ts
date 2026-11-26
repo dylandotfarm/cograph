@@ -33,6 +33,7 @@ function prompt(s: CoreServices, projectId: string): string {
     "Use the project tools:",
     "- Threads: list them, read what each one did, write to its agent, make a new one. Settle or archive a thread only when a person asks for it.",
     "- The merge queue: say which branch waits, and why a merge failed or conflicted. Queue a failed merge again when a person asks.",
+    "- The change log: say who changed the source, why, and which files.",
     "- The asset store: list the files that no live branch uses. Remove them only when a person asks, and say which files and how many bytes first.",
     "- Approved work: list it, and make exports and artifacts from it.",
     "- The fleet: the serve mode, the join token and the machines. A change of mode takes effect at once. Tell the person the new address after each change.",
@@ -83,6 +84,7 @@ function workTools(c: ops.OpsCtx) {
   const delivery = { of: z.string().optional().describe("what it delivers: render:<id>, board:<id>, thread:<id> or a target"), request: z.string().optional().describe("what the person asked for"), note: z.string().optional() };
   return [
     tool("merge_queue", "The merge queue of the project: each branch, its status (queued, merging, merged, conflict, failed, nothing), and the reason when it waits or failed.", {}, () => answer(() => ops.mergeQueue(app, c.projectId))),
+    tool("change_log", "The change log: who changed the source, why, which notes each change answers, and which files. The newest is first. Give a thread for its changes only.", { thread: threadRef.optional(), limit: z.number().optional().describe("at most this many records; 50 when not given") }, ({ thread, limit }) => answer(() => ops.changeLog(app, c.projectId, thread, limit))),
     tool("retry_merge", "Queue a merge that failed or conflicted again. Only when a person asks.", { merge: z.string().describe("the id of the merge, or the start of it") }, ({ merge }) => answer(() => ops.retryMerge(c, merge))),
     tool("list_assets", "The files of the asset store of the project: what uses each one, and the files that main and the live branches do not use.", {}, () => answer(() => ops.assets(app, c.projectId))),
     tool("remove_unused_assets", "Remove files from the asset store. A file that main or a live branch uses stays. Only when a person asks. This cannot be undone.", { hashes: z.array(z.string()) }, ({ hashes }) => answer(() => ops.cleanAssets(c, hashes))),

@@ -3,7 +3,7 @@
  * their own tabs.
  */
 /** What the right column shows: a view of the open thread, or a view of the project. */
-export type Pane = "space" | "overview" | "main" | "changes" | "assets" | "merge" | "fleet" | "artifacts";
+export type Pane = "space" | "overview" | "main" | "assets" | "fleet" | "artifacts";
 
 /** The tabs of the right column when a thread is open. */
 export const THREAD_PANES: { id: Pane; label: string }[] = [
@@ -15,8 +15,6 @@ export const THREAD_PANES: { id: Pane; label: string }[] = [
 export const PROJECT_PANES: { id: Pane; label: string }[] = [
   { id: "overview", label: "overview" },
   { id: "main", label: "main" },
-  { id: "changes", label: "changes" },
-  { id: "merge", label: "merge queue" },
   { id: "assets", label: "assets" },
   { id: "artifacts", label: "artifacts" },
   { id: "fleet", label: "fleet" },
