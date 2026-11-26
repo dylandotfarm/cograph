@@ -85,14 +85,6 @@ test("the project agent settles a thread into the merge queue, and archives a th
   assert.match(ops.readThread(s.app, pid, a.id).log.at(-1)!, /archived the thread through the project agent/);
 });
 
-test("the goals that the project agent writes go into the preamble of each thread", async () => {
-  const t = await ops.makeThread(ctx, { title: "Goals" });
-  assert.doesNotMatch(preamble(s.app, s.app.thread(t.id)), /goals of the project/);
-  const g = ops.setGoals(ctx, "  A 9-second sting for the eel brand.  ");
-  assert.deepEqual(g, { goals: "A 9-second sting for the eel brand.", by: owner.name });
-  assert.match(preamble(s.app, s.app.thread(t.id)), /## The goals of the project[\s\S]*A 9-second sting for the eel brand\./);
-});
-
 test("the project agent lists the unused assets and removes only them", async () => {
   const file = join(home, "spare.bin");
   writeFileSync(file, "spare bytes");

@@ -409,10 +409,6 @@ details summary { cursor: pointer; color: var(--muted); }
 /* The overview tab of a project. */
 .overview { padding: 8px 16px; }
 .ov-title { color: var(--subtle); text-transform: uppercase; letter-spacing: 0.08em; font-size: 11px; margin: 14px 0 6px; }
-.goals { border: 1px solid var(--line); background: var(--surface); padding: 6px 10px; }
-.goals-text { white-space: pre-wrap; word-break: break-word; }
-.goals-edit textarea { width: 100%; resize: vertical; }
-.goals-edit .btns { display: flex; gap: 8px; margin-top: 4px; }
 .ov-thumbs { display: flex; flex-wrap: wrap; gap: 10px; }
 .ov-thumb { display: flex; flex-direction: column; gap: 2px; padding: 0; background: none; border: none; cursor: pointer; text-align: left; }
 .ov-thumb img { width: 200px; aspect-ratio: 16 / 9; object-fit: cover; border: 1px solid var(--line); background: var(--surface); }

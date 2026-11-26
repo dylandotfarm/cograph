@@ -259,11 +259,6 @@ export interface ProjectRow {
   created: string;
   created_by: string | null;
   archived: number;
-  /** What the project is for. A person edits it on the overview tab. */
-  goals: string;
-  /** Who changed the goals last, and when. */
-  goals_by: string | null;
-  goals_updated: string | null;
   /** The session of the project agent, to resume. */
   agent_session: string | null;
 }
@@ -483,7 +478,7 @@ export class Db {
     this.raw.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;");
     this.raw.exec(SCHEMA);
     // Columns that later versions added. An old database gets them here.
-    for (const [table, col, def] of [["notes", "item_id", "TEXT"], ["renders", "source", "TEXT"], ["notes", "surface", "TEXT"], ["projects", "archived", "INTEGER NOT NULL DEFAULT 0"], ["users", "host", "TEXT"], ["threads", "behind", "INTEGER NOT NULL DEFAULT 0"], ["projects", "goals", "TEXT NOT NULL DEFAULT ''"], ["projects", "goals_by", "TEXT"], ["projects", "goals_updated", "TEXT"], ["projects", "agent_session", "TEXT"]] as const) {
+    for (const [table, col, def] of [["notes", "item_id", "TEXT"], ["renders", "source", "TEXT"], ["notes", "surface", "TEXT"], ["projects", "archived", "INTEGER NOT NULL DEFAULT 0"], ["users", "host", "TEXT"], ["threads", "behind", "INTEGER NOT NULL DEFAULT 0"], ["projects", "agent_session", "TEXT"]] as const) {
       const cols = this.raw.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
       if (!cols.some((c) => c.name === col)) this.raw.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`);
     }

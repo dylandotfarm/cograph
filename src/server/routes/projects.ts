@@ -205,12 +205,6 @@ export const projectRoutes: Route[] = [
     c.s.app.archiveProject(c.params[0], b.archived !== false);
     return { ok: true };
   }],
-  ["POST", "/api/projects/:p/goals", async (c): Promise<ProjectInfo> => {
-    person(c.actor);
-    const b = await json(c);
-    if (typeof b.goals !== "string") throw new HttpError(400, "give the goals as text");
-    return c.s.app.setGoals(c.params[0], b.goals.trim().slice(0, 4000), c.actor);
-  }],
   ["DELETE", "/api/projects/:p", async (c): Promise<Ok> => { person(c.actor); await c.s.app.deleteProject(c.params[0]); return { ok: true }; }],
   ["GET", "/api/projects/:p", (c): ProjectDetail => {
     const p = c.s.app.project(c.params[0]);

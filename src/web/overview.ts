@@ -1,34 +1,29 @@
 /**
- * The overview tab of a project: the goals of the project, the last renders
- * of main, the branches in the merge queue, and the count of threads for
- * each status.
+ * The overview tab of a project: the last renders of main, the branches in
+ * the merge queue, and the count of threads for each status.
  */
 import * as z from "zod/mini";
-import { h, clear, act, toast, ago } from "./dom.js";
-import { get, post, mediaUrl } from "./api.js";
-import { state, onEvent, currentProject, refreshProjects } from "./state.js";
+import { h, clear, toast } from "./dom.js";
+import { get, mediaUrl } from "./api.js";
+import { state, onEvent } from "./state.js";
 import { selectPane, selectThread } from "./main.js";
 import { mainRenders, queueRows, threadCounts } from "./overviewdata.js";
 import { errorMessage } from "../node/errors.js";
-import { MainView, Merge, ProjectInfo, type Render } from "../api/types.js";
+import { MainView, Merge, type Render } from "../api/types.js";
 
-/** The state of the overview tab. The words of the goals stay while a person edits them. */
+/** The state of the overview tab. */
 interface OverviewView {
-  goalsEl: HTMLElement;
   mainEl: HTMLElement;
   queueEl: HTMLElement;
   countsEl: HTMLElement;
   disposed: boolean;
-  /** The text of the goals while a person edits them, else null. */
-  draft: string | null;
   main: MainView | null;
   merges: Merge[];
 }
 
 export function mountOverview(el: HTMLElement): () => void {
-  const v: OverviewView = { goalsEl: h("div"), mainEl: h("div"), queueEl: h("div"), countsEl: h("div"), disposed: false, draft: null, main: null, merges: [] };
+  const v: OverviewView = { mainEl: h("div"), queueEl: h("div"), countsEl: h("div"), disposed: false, main: null, merges: [] };
   clear(el, h("div.scroll.overview", null,
-    h("div.ov-title", null, "project goals"), v.goalsEl,
     h("div.ov-title", null, "main"), v.mainEl,
     h("div.ov-title", null, "merge queue"), v.queueEl,
     h("div.ov-title", null, "threads"), v.countsEl));
@@ -57,41 +52,9 @@ async function loadOverview(v: OverviewView) {
 
 function paintOverview(v: OverviewView) {
   if (v.disposed) return;
-  // Do not paint the editor of the goals again, so that an event does not take the focus of a person.
-  if (v.draft === null) paintGoals(v);
   clear(v.mainEl, mainSection(v));
   clear(v.queueEl, queueSection(v));
   clear(v.countsEl, countsSection());
-}
-
-function paintGoals(v: OverviewView) {
-  const p = currentProject();
-  if (!p) return clear(v.goalsEl);
-  if (v.draft !== null) return clear(v.goalsEl, goalsEditor(v, p));
-  clear(v.goalsEl, h("div.goals", null,
-    p.goals ? h("div.goals-text", null, p.goals) : h("div.dim", null, "No goals yet."),
-    h("div.dim", null,
-      h("button.link", { onclick: () => { v.draft = p.goals; paintGoals(v); } }, "edit"),
-      p.goals_by && p.goals_updated ? ` · last change by ${p.goals_by}, ${ago(p.goals_updated)} ago` : null)));
-}
-
-function goalsEditor(v: OverviewView, p: ProjectInfo): HTMLElement {
-  const ta = h("textarea.input", { rows: 4, placeholder: "What is the project for?" }) as HTMLTextAreaElement;
-  ta.value = v.draft ?? "";
-  ta.addEventListener("input", () => { v.draft = ta.value; });
-  const close = () => { v.draft = null; paintGoals(v); };
-  const save = async () => {
-    const r = await act(() => post(`/api/projects/${p.id}/goals`, ProjectInfo, { goals: ta.value }), "the goals are saved");
-    if (!r) return;
-    await refreshProjects();
-    close();
-  };
-  ta.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); save(); }
-    if (e.key === "Escape") close();
-  });
-  setTimeout(() => ta.focus());
-  return h("div.goals-edit", null, ta, h("div.btns", null, h("button.primary", { onclick: save }, "save"), h("button", { onclick: close }, "cancel")));
 }
 
 /** The middle frame of a render of main. A click opens the main tab. */

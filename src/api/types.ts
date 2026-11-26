@@ -171,11 +171,6 @@ export const ProjectInfo = z.object({
   created_by: strOrNull,
   /** 1 when a person archived the project. */
   archived: num,
-  /** What the project is for. An empty text when nobody wrote it yet. */
-  goals: str,
-  /** Who changed the goals last, and when. */
-  goals_by: strOrNull,
-  goals_updated: strOrNull,
 });
 export type ProjectInfo = z.infer<typeof ProjectInfo>;
 

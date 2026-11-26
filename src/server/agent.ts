@@ -23,7 +23,7 @@ interface Queued {
   itemId: string;
 }
 
-export function preamble(app: App, t: ThreadRow): string {
+export function preamble(t: ThreadRow): string {
   const kindHint: Record<string, string> = {
     script: "This thread works on the brief, the script and the shot list (brief.md, script.md). Nothing renders here.",
     board: "This thread makes or changes a board in boards/. A person reviews the board in the client, draws on its frames and writes notes. Use `cograph still` to look at a board frame.",
@@ -58,14 +58,7 @@ export function preamble(app: App, t: ThreadRow): string {
     "Messages start with the name of the person who wrote them. Several people can write to this thread.",
     "When you need an answer from a person before you can continue, run `cograph ask \"<question>\"`, then stop the turn. Do not use it for a turn that only reports what you did.",
     "Never merge a branch and never push. An approval by a person puts the branch into the merge queue.",
-    ...goalsPart(app, t),
   ].join("\n");
-}
-
-/** The goals of the project, which a person or the project agent wrote. A project with no goals adds nothing. */
-function goalsPart(app: App, t: ThreadRow): string[] {
-  const goals = app.project(t.project_id).goals.trim();
-  return goals ? ["", "## The goals of the project", "", "The work of each thread serves these goals. When a request goes against them, say so.", "", goals] : [];
 }
 
 function summarize(name: string, input: unknown, cwd: string): string {
@@ -181,7 +174,7 @@ class Session {
         permissionMode: "bypassPermissions",
         allowDangerouslySkipPermissions: true,
         settingSources: ["project"],
-        systemPrompt: { type: "preset", preset: "claude_code", append: preamble(app, t) },
+        systemPrompt: { type: "preset", preset: "claude_code", append: preamble(t) },
       },
     });
     this.q = q;

@@ -1,6 +1,6 @@
 /**
  * The chat of the project agent: the middle column of the project view. The
- * project agent works on the threads, the merge queue, the goals, the
+ * project agent works on the threads, the merge queue, the
  * assets, the artifacts and the fleet, when a person asks it in words.
  */
 import { h, clear, act, toast, ago, md } from "./dom.js";
