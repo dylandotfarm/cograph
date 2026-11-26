@@ -1,4 +1,5 @@
 import { test } from "node:test";
+import { RENDERS } from "./timeout.ts";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, existsSync, readdirSync } from "node:fs";
@@ -27,7 +28,7 @@ test("a frame renders the same pixels each time, and different frames differ", (
   assert.notEqual(frameHash(project, 30), frameHash(project, 31));
 });
 
-test("a render makes a review package that passes its checks", async () => {
+test("a render makes a review package that passes its checks", RENDERS, async () => {
   const { project } = loadProject("templates/demo");
   // A short shot keeps the test fast.
   project.shots.title.duration = 24;
@@ -43,7 +44,7 @@ test("a render makes a review package that passes its checks", async () => {
   assert.equal(JSON.parse(readFileSync(join(out, "peaks.json"), "utf8")).length, 24);
 });
 
-test("the black-frame and frozen-frame checks find a black hold", async () => {
+test("the black-frame and frozen-frame checks find a black hold", RENDERS, async () => {
   const { project } = loadProject("templates/demo");
   project.shots.title = { ...project.shots.title, duration: 40, background: "#000000", layers: [], layerMap: {}, audio: [] };
   const out = mkdtempSync(join(tmpdir(), "cograph-pkg-"));
@@ -71,7 +72,7 @@ test("the synthesizer mixes cues at their frames into a WAV", () => {
   assert.equal(wav.length, 44 + 48000 * 4);
 });
 
-test("a font that the renderer does not have is a warning, and a font file in the assets is used", async () => {
+test("a font that the renderer does not have is a warning, and a font file in the assets is used", RENDERS, async () => {
   const { project } = loadProject("templates/demo");
   project.shots.title.duration = 6;
   (project.shots.title.layerMap.title as any).props.font = "No Such Face";
@@ -89,7 +90,7 @@ test("a font that the renderer does not have is a warning, and a font file in th
   assert.equal(r.checks.checks.find((c) => c.id === "fonts")!.status, "pass");
 });
 
-test("a still draws the text with a font file of the project, as a render does", async () => {
+test("a still draws the text with a font file of the project, as a render does", RENDERS, async () => {
   const ttf = "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf";
   if (!existsSync(ttf)) return;
   const { project } = loadProject("templates/demo");

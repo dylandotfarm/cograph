@@ -5,6 +5,7 @@
  * answer that does not match.
  */
 import { test, after } from "node:test";
+import { RENDERS } from "./timeout.ts";
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -99,7 +100,7 @@ test("a worker sends its inventory with a claim, the server keeps it, and GET /a
   assert.ok(!(await call("GET", "/api/workers")).some((x: any) => x.id.startsWith("server:")), "the server is not a worker, so the sidebar does not show it two times");
 });
 
-test("the cograph worker renders a job, and the next job of the target compares with the approved render", async () => {
+test("the cograph worker renders a job, and the next job of the target compares with the approved render", RENDERS, async () => {
   const [p] = await call("GET", "/api/projects");
   const log: string[] = [];
   worker = await startWorker(log);

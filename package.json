@@ -10,7 +10,7 @@
     "build": "tsc -p tsconfig.json && node scripts/build-web.mjs && node scripts/build-catalog.mjs",
     "check:code": "node scripts/check-code.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.web.json --noEmit",
-    "test": "node --import tsx --test --test-timeout=300000 \"test/**/*.test.ts\"",
+    "test": "node --import tsx --test --test-force-exit --test-timeout=30000 \"test/**/*.test.ts\"",
     "test:library": "node scripts/test-library.mjs",
     "serve": "node bin/cograph serve",
     "demo": "node bin/cograph demo"

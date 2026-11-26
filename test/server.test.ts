@@ -4,6 +4,7 @@
  * the merge queue, a conflict, the fleet and the asset store.
  */
 import { test, after } from "node:test";
+import { RENDERS } from "./timeout.ts";
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, lstatSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -74,7 +75,7 @@ test("a body that is not a JSON object gets 400", async () => {
   }
 });
 
-test("the whole loop: thread, change, render, notes, approval, merge", async () => {
+test("the whole loop: thread, change, render, notes, approval, merge", RENDERS, async () => {
   const [p] = await call("GET", "/api/projects");
   assert.equal(p.name, "cograph demo");
   const t = await call("POST", `/api/projects/${p.id}/threads`, { title: "slower title", kind: "shot" });
@@ -370,7 +371,7 @@ test("the server serves its system fonts by family, so the preview draws the fac
   assert.deepEqual(await call("GET", "/api/fonts?family=No%20Such%20Font"), []);
 });
 
-test("the main view plays the render of the commit of main, or the last approved render", async () => {
+test("the main view plays the render of the commit of main, or the last approved render", RENDERS, async () => {
   const [p] = await call("GET", "/api/projects");
   let main = await call("GET", `/api/projects/${p.id}/main`);
   assert.match(main.head, /^[0-9a-f]{40}$/);
@@ -388,7 +389,7 @@ test("the main view plays the render of the commit of main, or the last approved
   assert.equal(logo.current.commit_sha, main.head);
 });
 
-test("the space: an agent shows files, a person adds a reference and draws on it, and a video becomes playable", async () => {
+test("the space: an agent shows files, a person adds a reference and draws on it, and a video becomes playable", RENDERS, async () => {
   const [p] = await call("GET", "/api/projects");
   const t = await call("POST", `/api/projects/${p.id}/threads`, { title: "space", kind: "general" });
   // The agent shows a still and a text.
