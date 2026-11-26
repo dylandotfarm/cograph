@@ -90,8 +90,8 @@ function paintComposer(v: ProjectChatView) {
   };
   ta.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } });
   const focused = document.activeElement?.closest(".composer") === v.composer;
-  clear(v.composer, ta, h("div.btns", null,
+  clear(v.composer, h("div.composer-row", null, ta, h("div.btns", null,
     v.busy ? h("button", { onclick: () => act(() => post(`/api/projects/${v.projectId}/agent/interrupt`, Ok)) }, "■ stop") : null,
-    h("button.primary", { onclick: send }, "send ⏎")));
+    h("button.primary", { onclick: send, title: "send" }, "⏎"))));
   if (focused) ta.focus();
 }
