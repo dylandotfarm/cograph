@@ -50,13 +50,15 @@ export function refToken(name: string): string {
 
 /**
  * True when the text holds the token as a full word. `@start` is not in
- * `@startle` or in `@start.png`, but it is in `@start.` at the end of a sentence.
+ * `@startle`, `@start.png` or `me@start`, but it is in `@start.` at the end
+ * of a sentence.
  */
 export function hasToken(text: string, token: string): boolean {
   let i = text.indexOf(token);
   while (i >= 0) {
     const rest = text.slice(i + token.length);
-    if (token.endsWith("]") || !/^([\w-]|[.:/][\w-])/.test(rest)) return true;
+    const start = i === 0 || /\s/.test(text[i - 1]);
+    if (start && (token.endsWith("]") || !/^([\w-]|[.:/][\w-])/.test(rest))) return true;
     i = text.indexOf(token, i + 1);
   }
   return false;

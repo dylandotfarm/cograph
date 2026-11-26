@@ -58,6 +58,8 @@ async function update(m: Menu) {
   if (!q) { close(m); return; }
   const words = q.query.toLowerCase();
   const all = [...builtins, ...(await loadCandidates(m))];
+  // The text can lose the focus while the list loads. Then the menu stays closed.
+  if (document.activeElement !== m.ta) { close(m); return; }
   m.at = q.at;
   m.shown = all.filter((c) => c.token.toLowerCase().includes(words) || c.detail.toLowerCase().includes(words)).slice(0, 10);
   m.index = Math.min(m.index, Math.max(0, m.shown.length - 1));

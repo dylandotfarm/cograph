@@ -19,6 +19,8 @@ test("a token is a full word, and a full stop after it ends the sentence", () =>
   assert.ok(!hasToken("@startle", "@start"));
   assert.ok(!hasToken("@start.png", "@start"));
   assert.ok(!hasToken("@workstart", "@start"));
+  assert.ok(!hasToken("mail me@end", "@end"));
+  assert.ok(hasToken("(see\n@end", "@end"));
   assert.ok(hasToken("see @[v3 shot:intro] now", "@[v3 shot:intro]"));
 });
 
