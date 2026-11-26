@@ -4,7 +4,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { rowsOf, turnsOf, outputsOf, replyOf, outputTitle, groupTurns, runningTurn, type Turn, type Group } from "../src/api/turns.ts";
+import { rowsOf, turnsOf, outputsOf, replyOf, outputTitle, groupTurns, runningTurn, importsLabel, type Turn, type Group, type Imports } from "../src/api/turns.ts";
 import { Agents } from "../src/server/agent.ts";
 import { turnDigest, parseAnswer } from "../src/server/summary.ts";
 import type { Item } from "../src/api/types.ts";
@@ -132,4 +132,23 @@ test("a stop during a turn ends the turn, so the next message starts a turn of i
   (agents as unknown as { session(id: string): unknown }).session("t2");
   await agents.stop("t2");
   assert.equal(added.length, 1);
+});
+
+const imported = (id: string, path: string, author = "dylan"): Item =>
+  ({ ...base(id, author), kind: "change", data: { kind: "import", reason: `${author} added ${path.split("/").pop()} to the project as ${path}`, files: ["assets.json"] } } as unknown as Item);
+
+test("files that one person adds one after the other fold into one row", () => {
+  const rows = rowsOf([
+    imported("i1", "assets/images/a.png"), imported("i2", "assets/images/b.png"), imported("i3", "assets/images/c.png"),
+    imported("j1", "assets/files/notes.txt", "sam"),
+    user("u1"), result("r1"),
+    imported("k1", "assets/images/d.png"), imported("k2", "assets/files/e.txt"),
+  ]);
+  assert.deepEqual(rows.map((r) => r.kind), ["imports", "item", "turn", "imports"]);
+  assert.equal(importsLabel(rows[0] as Imports), "dylan added 3 files to assets/images");
+  assert.deepEqual((rows[0] as Imports).items.map((i) => i.id), ["i1", "i2", "i3"]);
+  // One import alone stays a row of its own.
+  assert.equal(rows[1].kind === "item" && rows[1].item.id, "j1");
+  // Files in more than one folder name no folder.
+  assert.equal(importsLabel(rows[3] as Imports), "dylan added 2 files to the project");
 });

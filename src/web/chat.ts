@@ -13,7 +13,7 @@ import { h } from "./dom.js";
 import { state, emitLocal } from "./state.js";
 import { selectPane } from "./main.js";
 import { itemView, time } from "./items.js";
-import { groupTurns, outputTitle, replyOf, rowsOf, runningTurn, type Group, type Row, type Turn } from "../api/turns.js";
+import { groupTurns, importsLabel, outputTitle, replyOf, rowsOf, runningTurn, type Group, type Imports, type Row, type Turn } from "../api/turns.js";
 import type { Item } from "../api/types.js";
 
 /** The keys of the rows that a person opened. They stay open when the chat paints again. */
@@ -55,6 +55,7 @@ function rowTurns(r: Row): Turn[] {
 
 function rowItems(r: Row): Item[] {
   if (r.kind === "item") return [r.item];
+  if (r.kind === "imports") return r.items;
   if (r.kind === "turn") return [...(r.start ? [r.start] : []), ...r.body, ...(r.end ? [r.end] : [])];
   return r.rows.flatMap(rowItems);
 }
@@ -105,7 +106,17 @@ function repaint(list: ChatList) {
 function rowView(list: ChatList, r: Row, liveKey: string | null): HTMLElement {
   if (r.kind === "item") return isOutput(r.item) ? outputView(r.item) : itemView(r.item);
   if (r.kind === "turn") return turnView(list, r, r.key === liveKey, true);
+  if (r.kind === "imports") return importsView(list, r);
   return groupView(list, r, liveKey);
+}
+
+/** Files that a person added one after the other. Closed, it is one line. Open, it shows each import. */
+function importsView(list: ChatList, r: Imports): HTMLElement {
+  const open = opened.has(r.key);
+  const last = r.items[r.items.length - 1];
+  return h("div.turn", null,
+    foldHead(list, r.key, open, h("span.glyph", null, "◆"), h("span.label", null, importsLabel(r)), h("span.stats", null, time(last.created))),
+    open ? h("div.fold-body", null, r.items.map((it) => itemView(it))) : null);
 }
 
 /** The line that opens and closes a fold. */

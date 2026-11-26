@@ -36,7 +36,14 @@ export interface Group {
   rows: (Turn | Loose)[];
 }
 
-export type Row = Turn | Loose | Group;
+/** Files that one person added to the project, one after the other. The chat shows them as one row. */
+export interface Imports {
+  kind: "imports";
+  key: string;
+  items: Item[];
+}
+
+export type Row = Turn | Loose | Group | Imports;
 
 /** True when the item ends a turn. An error of the session has no author; an error of the reviewer has one. */
 function endsTurn(it: Item): boolean {
@@ -111,7 +118,36 @@ export function rowsOf(items: Item[]): Row[] {
     run.push(r);
   }
   close();
+  return foldImports(out);
+}
+
+/** The person of a loose import, or null for any other row. */
+function importer(r: Row): string | null {
+  return r.kind === "item" && r.item.kind === "change" && r.item.data.kind === "import" ? r.item.author ?? "" : null;
+}
+
+/** Two or more imports of one person, one after the other, become one row. */
+export function foldImports(rows: Row[]): Row[] {
+  const out: Row[] = [];
+  for (let i = 0; i < rows.length;) {
+    const who = importer(rows[i]);
+    let j = i + 1;
+    if (who !== null) while (j < rows.length && importer(rows[j]) === who) j++;
+    if (j - i >= 2) {
+      const items = rows.slice(i, j).map((r) => (r as Loose).item);
+      out.push({ kind: "imports", key: `imports-${items[0].id}`, items });
+    } else out.push(rows[i]);
+    i = j;
+  }
   return out;
+}
+
+/** The line of a row of imports, for example "dylan added 12 files to assets/images". */
+export function importsLabel(r: Imports): string {
+  const paths = r.items.map((it) => (it.kind === "change" ? / as (\S+)$/.exec(it.data.reason)?.[1] : undefined));
+  const dirs = new Set(paths.map((p) => p?.replace(/\/[^/]*$/, "")));
+  const dir = dirs.size === 1 ? [...dirs][0] : undefined;
+  return `${r.items[0].author ?? "someone"} added ${r.items.length} files to ${dir ?? "the project"}`;
 }
 
 /** The turns of a group, in order. */
