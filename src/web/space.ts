@@ -37,7 +37,7 @@ function makeView(el: HTMLElement): SpaceView {
     focus: null, savedView: new Map(), cardEls: new Map(),
     bar, world, inkCanvas, stage, focusEl, fileInput,
     ink: new Drawing(() => { paintInk(sv); paintBar(sv); }, "none", (t) => { stage.classList.toggle("drawing", t !== "none"); paintBar(sv); }),
-    inking: false, pan: null, viewKey, saveTimer: null, reloadTimer: null,
+    inking: false, pan: null, viewKey, saveTimer: null, reloadTimer: null, frame: null, idleTimer: null,
   };
   return sv;
 }
@@ -78,6 +78,8 @@ export function mountSpace(el: HTMLElement): () => void {
   return () => {
     sv.disposed = true;
     if (sv.reloadTimer) clearTimeout(sv.reloadTimer);
+    if (sv.idleTimer) clearTimeout(sv.idleTimer);
+    if (sv.frame !== null) cancelAnimationFrame(sv.frame);
     // Save the view now, because the timer would save it after the space is gone.
     if (sv.saveTimer) { clearTimeout(sv.saveTimer); localStorage.setItem(sv.viewKey, JSON.stringify(sv.view)); }
     ro.disconnect(); sv.focus?.unmount(); off(); stopKeys(); stopPaste();
