@@ -157,12 +157,10 @@ export function paintActions(v: ReviewView) {
     approved ? h("span.approved-tag", null, "✓ approved") : h("button.ok.small", { onclick: () => approve(v) }, "✓ approve version"));
 }
 
-/** Ask for a comment, and approve the open render. The branch goes into the merge queue. */
+/** Approve the open render. The branch goes into the merge queue. */
 function approve(v: ReviewView) {
-  const render = v.render!;
-  const body = prompt(`Approve v${render.version} of ${render.target}? The branch goes into the merge queue.\nA comment (optional):`, "");
-  if (body !== null) act(async () => {
-    await post(`/api/renders/${v.render!.id}/approve`, RenderApproved, { body: body || undefined });
+  act(async () => {
+    await post(`/api/renders/${v.render!.id}/approve`, RenderApproved, {});
     toast("approved: the branch is in the merge queue");
     v.render!.review = "approved";
     paintHead(v);

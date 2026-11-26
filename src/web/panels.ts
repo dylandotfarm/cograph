@@ -74,7 +74,6 @@ export function mountAssets(el: HTMLElement): () => void {
     });
     clear(el, h("div.scroll", null,
       box(`project asset store · ${assets.length} files · ${size(total)}`, [
-        h("p.dim", null, "The store keeps one copy of each binary file by its SHA-256. Git holds only assets.json. cograph never removes a file by itself."),
         h("div.btns", null,
           h("button", { onclick: () => fileInput.click() }, t ? `+ upload and give to "${t.title}"` : "+ upload to the store"), fileInput,
           h("button.danger", { disabled: chosen.size === 0, onclick: () => {
@@ -90,7 +89,7 @@ export function mountAssets(el: HTMLElement): () => void {
             h("td.dim", null, size(a.size)),
             h("td.dim.mono", null, a.hash.slice(7, 19)),
             h("td", null, a.branches.length ? a.branches.map((b) => h("div", null, `${b.branch}: `, h("span.dim", null, b.path))) : h("span.dim", null, "unused")),
-            h("td.dim", null, `${a.supplied_by} · ${ago(a.created)}`)))) : h("div.dim", null, "no assets yet"),
+            h("td.dim", null, `${a.supplied_by} · ${ago(a.created)}`)))) : null,
       ])));
   };
   const off = onEvent((e) => { if (e.type === "assets" && e.projectId === state.projectId) load(); });
@@ -107,7 +106,6 @@ export function mountMerge(el: HTMLElement): () => void {
     if (disposed) return;
     const title = (id: string) => state.threads.find((t) => t.id === id)?.title ?? id.slice(0, 8);
     clear(el, h("div.scroll", null, box("merge queue", [
-      h("p.dim", null, "An approval puts a branch here. The queue merges one branch at a time, in the order of approval. A branch that conflicts gets a merge thread that combines the intent of both sides; a person approves its result."),
       merges.length ? h("table.log", null,
         h("tr", null, h("th", null, "when"), h("th", null, "thread"), h("th", null, "status"), h("th", null, "approved by"), h("th", null, "")),
         merges.map((m) => h("tr", null,
