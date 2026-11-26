@@ -6,6 +6,7 @@
  * that it folds.
  */
 import { query } from "@anthropic-ai/claude-agent-sdk";
+import { tmpdir } from "node:os";
 import * as z from "zod/mini";
 import type { App } from "./app.js";
 import { findClaude } from "./claude.js";
@@ -94,10 +95,15 @@ async function ask(app: App, prompt: string): Promise<string | null> {
   try {
     const q = query({
       prompt,
-      options: { model: SUMMARY_MODEL, maxTurns: 1, allowedTools: [], settingSources: [], pathToClaudeCodeExecutable: findClaude(app) },
+      // No transcript for a summary, and no session in the directory of the server.
+      options: { model: SUMMARY_MODEL, maxTurns: 1, allowedTools: [], settingSources: [], cwd: tmpdir(), persistSession: false, pathToClaudeCodeExecutable: findClaude(app) },
     });
     let out: string | null = null;
-    for await (const m of q) if (m.type === "result" && m.subtype === "success") out = String(m.result ?? "");
+    for await (const m of q) {
+      if (m.type !== "result") continue;
+      if (m.subtype === "success") out = String(m.result ?? "");
+      else console.error(`summary: the model ended with ${m.subtype}`);
+    }
     return out;
   } catch (e) {
     console.error("summary:", e);
@@ -114,15 +120,15 @@ export async function summarizeTurn(app: App, threadId: string, endId: string): 
   if (!t) return;
   const d = turnDigest(t);
   const a = parseAnswer(await ask(app, `${TURN_PROMPT}\n\n<turn>\n${d.text}\n</turn>`) ?? "");
-  if (!a) return;
+  if (!a) { console.error(`summary: no summary for the turn ${t.key}`); return; }
   app.updateItem(endId, { summary: a.turn });
   for (const [i, it] of d.outputs.entries()) if (a.outputs[i]) app.updateItem(it.id, { label: a.outputs[i] });
   const g = rows.find((r): r is Group => r.kind === "group" && groupTurns(r).includes(t));
-  if (g) await summarizeGroup(app, g, endId, a.turn);
+  if (g) await summarizeGroup(app, threadId, g, endId, a.turn);
 }
 
 /** Write the summary of a group of turns on the end of its last turn. `last` is the summary of that turn, which the item does not hold yet. */
-async function summarizeGroup(app: App, g: Group, endId: string, last: string): Promise<void> {
+async function summarizeGroup(app: App, threadId: string, g: Group, endId: string, last: string): Promise<void> {
   const turns = groupTurns(g);
   const lines = turns.map((t, i) => {
     const who = t.start?.author ?? "?";
@@ -131,6 +137,9 @@ async function summarizeGroup(app: App, g: Group, endId: string, last: string): 
     return `${i + 1}. started by ${who}: ${request}\n   summary: ${said ?? "(none)"}`;
   });
   const a = parseAnswer(await ask(app, `${GROUP_PROMPT}\n\n<turns>\n${lines.join("\n")}\n</turns>`) ?? "");
-  if (!a) return;
+  if (!a) { console.error(`summary: no summary for the group ${g.key}`); return; }
+  // A newer turn of the group can end while the model runs. Its summary of the group is the one to keep.
+  const lastEnd = groupTurns(rowsOf(app.items(threadId)).find((r): r is Group => r.kind === "group" && r.key === g.key) ?? g).at(-1)?.end;
+  if (lastEnd && lastEnd.id !== endId) return;
   app.updateItem(endId, { groupSummary: a.turn, groupKey: g.key, groupTurns: turns.length });
 }

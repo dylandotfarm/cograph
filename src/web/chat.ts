@@ -13,7 +13,7 @@ import { h } from "./dom.js";
 import { state, emitLocal } from "./state.js";
 import { selectPane } from "./main.js";
 import { itemView, time } from "./items.js";
-import { groupTurns, outputsOf, outputTitle, replyOf, rowsOf, type Group, type Row, type Turn } from "../api/turns.js";
+import { groupTurns, outputTitle, replyOf, rowsOf, runningTurn, type Group, type Row, type Turn } from "../api/turns.js";
 import type { Item } from "../api/types.js";
 
 /** The keys of the rows that a person opened. They stay open when the chat paints again. */
@@ -60,10 +60,10 @@ function rowItems(r: Row): Item[] {
 }
 
 /** What a row was built from. The row is built again when this changes. */
-function signature(r: Row, live: boolean): string {
+function signature(r: Row, liveKey: string | null): string {
   const items = rowItems(r);
   const keys = [r.key, ...rowTurns(r).map((t) => t.key), ...items.filter((it) => it.kind === "tool").map((it) => `sub-${it.id}`)];
-  return `${live}|${keys.filter((k) => opened.has(k)).join(",")}|${items.map(serial).join(",")}`;
+  return `${liveKey}|${keys.filter((k) => opened.has(k)).join(",")}|${items.map(serial).join(",")}`;
 }
 
 /** Paint the rows of `items`. `running` is true while the agent of the thread works. */
@@ -72,16 +72,17 @@ export function paintList(list: ChatList, items: Item[], running: boolean) {
   list.running = running;
   const atBottom = list.el.scrollHeight - list.el.scrollTop - list.el.clientHeight < 40;
   const rows = rowsOf(items);
-  const last = rows[rows.length - 1];
+  // Only the turn that runs is live, not a message that waits after it.
+  const liveKey = running ? runningTurn(rows)?.key ?? null : null;
   const seen = new Set<string>();
   let cursor = list.el.firstChild;
   for (const r of rows) {
-    const live = running && r === last && rowTurns(r).some((t) => !t.end);
-    const sig = signature(r, live);
+    const live = rowTurns(r).some((t) => t.key === liveKey);
+    const sig = signature(r, live ? liveKey : null);
     seen.add(r.key);
     let painted = list.rows.get(r.key);
     if (!painted || painted.sig !== sig) {
-      const el = rowView(list, r, live);
+      const el = rowView(list, r, live ? liveKey : null);
       if (painted) {
         if (cursor === painted.el) cursor = el;
         painted.el.replaceWith(el);
@@ -100,10 +101,11 @@ function repaint(list: ChatList) {
   paintList(list, list.items, list.running);
 }
 
-function rowView(list: ChatList, r: Row, live: boolean): HTMLElement {
+/** `liveKey` is the key of the turn that runs, when it is in this row. */
+function rowView(list: ChatList, r: Row, liveKey: string | null): HTMLElement {
   if (r.kind === "item") return isOutput(r.item) ? outputView(r.item) : itemView(r.item);
-  if (r.kind === "turn") return turnView(list, r, live, true);
-  return groupView(list, r, live);
+  if (r.kind === "turn") return turnView(list, r, r.key === liveKey, true);
+  return groupView(list, r, liveKey);
 }
 
 /** The line that opens and closes a fold. */
@@ -161,7 +163,8 @@ function turnHead(t: Turn, live: boolean): (Node | string)[] {
 }
 
 /** A group of turns. Closed, it shows the first message, its line, the outputs of all of its turns and the last reply. */
-function groupView(list: ChatList, g: Group, live: boolean): HTMLElement {
+function groupView(list: ChatList, g: Group, liveKey: string | null): HTMLElement {
+  const live = liveKey !== null;
   const turns = groupTurns(g);
   const first = turns[0];
   const open = opened.has(g.key);
@@ -169,7 +172,7 @@ function groupView(list: ChatList, g: Group, live: boolean): HTMLElement {
   if (first.start) el.append(itemView(first.start));
   el.append(foldHead(list, g.key, open, ...groupHead(g, turns, live)));
   if (!open) { el.append(...highlights(turns)); return el; }
-  el.append(h("div.fold-body", null, g.rows.map((r) => r.kind === "turn" ? turnView(list, r, live && !r.end, r !== first) : rowView(list, r, false))));
+  el.append(h("div.fold-body", null, g.rows.map((r) => r.kind === "turn" ? turnView(list, r, r.key === liveKey, r !== first) : rowView(list, r, null))));
   return el;
 }
 

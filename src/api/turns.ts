@@ -69,6 +69,17 @@ export function turnsOf(items: Item[]): (Turn | Loose)[] {
   return out;
 }
 
+/**
+ * The turn that runs while the agent works: the first turn with no end. The
+ * turns after it are messages that wait in the queue.
+ */
+export function runningTurn(rows: Row[]): Turn | null {
+  for (const r of rows) {
+    for (const t of r.kind === "group" ? groupTurns(r) : r.kind === "turn" ? [r] : []) if (!t.end) return t;
+  }
+  return null;
+}
+
 /** True when a person wrote the message that started the turn. A message of the merge queue comes from "cograph". */
 export function startedByPerson(t: Turn): boolean {
   const s = t.start;

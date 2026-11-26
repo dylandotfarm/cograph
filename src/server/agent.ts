@@ -202,6 +202,8 @@ class Session {
   }
 
   private handle(m: SDKMessage) {
+    // A closed session already ended its turn. A late message of its query must not add to the chat.
+    if (this.closed) return;
     const app = this.app;
     const tid = this.threadId;
     const cwd = this.thread().worktree;
@@ -267,6 +269,11 @@ class Session {
 
   close() {
     this.closed = true;
+    // A turn that a stop cuts off gets its end here, or the chat counts the next turn as part of it.
+    if (this.busy) {
+      this.busy = false;
+      try { this.app.addItem(this.threadId, "result", null, { ok: false, error: "stopped" }); } catch { /* the thread is gone */ }
+    }
     closeInbox(this.inbox);
     this.inbox = null;
     try { this.q?.close(); } catch { /* already closed */ }

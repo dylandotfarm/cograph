@@ -4,7 +4,8 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { rowsOf, turnsOf, outputsOf, replyOf, outputTitle, groupTurns, type Turn, type Group } from "../src/api/turns.ts";
+import { rowsOf, turnsOf, outputsOf, replyOf, outputTitle, groupTurns, runningTurn, type Turn, type Group } from "../src/api/turns.ts";
+import { Agents } from "../src/server/agent.ts";
 import { turnDigest, parseAnswer } from "../src/server/summary.ts";
 import type { Item } from "../src/api/types.ts";
 
@@ -108,4 +109,27 @@ test("the answer of the model is read from the JSON object in it", () => {
   assert.equal(parseAnswer("no json here"), null);
   assert.equal(parseAnswer('{"turn": ""}'), null);
   assert.equal(parseAnswer('{"outputs": []}'), null);
+});
+
+test("the turn that runs is open, and a message that waits behind it is not", () => {
+  const rows = rowsOf([user("u1"), result("r1"), user("u2"), tool("a"), user("u3")]);
+  // The waiting message is the last row, but the turn of u2 is the one that runs.
+  assert.equal(rows[rows.length - 1].key, "u3");
+  assert.equal(runningTurn(rows)?.key, "u2");
+  assert.equal(runningTurn(rowsOf([user("u1"), result("r1")])), null);
+});
+
+test("a stop during a turn ends the turn, so the next message starts a turn of its own", async () => {
+  const added: { kind: string; data: unknown }[] = [];
+  const app = { db: { all: () => [], run: () => {} }, addItem: (_t: string, kind: string, _a: unknown, data: unknown) => { added.push({ kind, data }); return { id: "x" }; } };
+  const agents = new Agents(app as never);
+  // A session with a turn that runs, as Agents makes it.
+  const session = (agents as unknown as { session(id: string): { busy: boolean } }).session("t1");
+  session.busy = true;
+  await agents.stop("t1");
+  assert.deepEqual(added, [{ kind: "result", data: { ok: false, error: "stopped" } }]);
+  // An idle session ends no turn when it stops.
+  (agents as unknown as { session(id: string): unknown }).session("t2");
+  await agents.stop("t2");
+  assert.equal(added.length, 1);
 });
