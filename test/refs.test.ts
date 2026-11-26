@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { builtinRef, builtinsIn, hasToken, mentionQuery, refToken, renderRefLine, renderRefName } from "../src/api/refs.ts";
+import { builtinRef, builtinsIn, hasToken, mentionQuery, refToken, renderRefLine, renderRefName, uniqueRefNames, matchRank } from "../src/api/refs.ts";
 import { handleAt } from "../src/web/review/handles.ts";
 
 const player = { renderId: "r1234567890", frame: 12, workIn: 10, workOut: 40, frames: 100, loop: false };
@@ -54,4 +54,30 @@ test("the pointer takes the nearest handle of the work area", () => {
   // A work area of one frame: left of its middle is the in handle.
   assert.equal(handleAt(104, 1000, 100, 10, 10), "in");
   assert.equal(handleAt(106, 1000, 100, 10, 10), "out");
+});
+
+test("a render or an asset with the name of a built-in reference or of another entry gets its kind", () => {
+  const names = uniqueRefNames([
+    { name: "start", kind: "asset" },
+    { name: "start", kind: "render" },
+    { name: "logo.png", kind: "asset" },
+    { name: "logo.png", kind: "asset" },
+    { name: "intro.mp4", kind: "asset" },
+    { name: "end", kind: "asset" },
+  ]);
+  assert.deepEqual(names, ["start (asset)", "start (render)", "logo.png (asset 1)", "logo.png (asset 2)", "intro.mp4", "end (asset)"]);
+  // The name with its kind is a bracket token, so the text does not also hold the built-in token.
+  assert.equal(refToken("start (asset)"), "@[start (asset)]");
+  assert.ok(!hasToken("see @[start (asset)]", "@start"));
+  assert.ok(hasToken("see @[start (asset)]", "@[start (asset)]"));
+});
+
+test("the @ menu gets shorter with each letter", () => {
+  const names = ["playhead", "workarea", "workstart", "workend", "start", "end", "start (asset)", "v1 shot:logo"];
+  const menu = (words: string) => names.filter((n) => matchRank(n, words) < 2).sort((a, b) => matchRank(a, words) - matchRank(b, words));
+  assert.deepEqual(menu("s"), ["start", "start (asset)", "v1 shot:logo"]);
+  assert.deepEqual(menu("st"), ["start", "start (asset)"]);
+  assert.deepEqual(menu("work"), ["workarea", "workstart", "workend"]);
+  assert.deepEqual(menu("logo"), ["v1 shot:logo"]);
+  assert.deepEqual(menu("asset"), ["start (asset)"]);
 });

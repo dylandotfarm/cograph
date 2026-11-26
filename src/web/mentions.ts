@@ -11,9 +11,12 @@ import { get } from "./api.js";
 import { state } from "./state.js";
 import { playerState } from "./playerstate.js";
 import { Render, StoreAsset } from "../api/types.js";
-import { BUILTIN_HELP, BUILTIN_REFS, builtinRef, builtinsIn, hasToken, mentionQuery, refToken, renderLabel, renderRefName, type Ref } from "../api/refs.js";
+import { BUILTIN_HELP, BUILTIN_REFS, builtinRef, builtinsIn, hasToken, mentionQuery, refToken, renderLabel, renderRefName, uniqueRefNames, matchRank, type Ref } from "../api/refs.js";
 
 interface Candidate {
+  /** What the menu shows: `@start (asset)`. */
+  shown: string;
+  /** What goes into the text: `@[start (asset)]`. */
   token: string;
   detail: string;
   /** The reference of a render or an asset. A built-in reference reads the player when the message goes. */
@@ -34,7 +37,7 @@ interface Menu {
   picked: Map<string, Ref>;
 }
 
-const builtins: Candidate[] = BUILTIN_REFS.map((n) => ({ token: `@${n}`, detail: BUILTIN_HELP[n], ref: null }));
+const builtins: Candidate[] = BUILTIN_REFS.map((n) => ({ shown: `@${n}`, token: `@${n}`, detail: BUILTIN_HELP[n], ref: null }));
 
 async function loadCandidates(m: Menu): Promise<Candidate[]> {
   if (m.loaded && Date.now() - m.loaded.at < 30_000) return m.loaded.list;
@@ -44,10 +47,15 @@ async function loadCandidates(m: Menu): Promise<Candidate[]> {
     get(`/api/projects/${pid}/assets`, z.array(StoreAsset)).catch(() => []),
   ]);
   const shown = renders.filter((r) => r.status === "done" && (r.review === "approved" || r.thread_id === m.threadId));
-  const list: Candidate[] = [
-    ...shown.map((r): Candidate => ({ token: refToken(renderRefName(r)), detail: renderLabel(r), ref: { token: refToken(renderRefName(r)), kind: "render", renderId: r.id } })),
-    ...assets.filter((a) => a.present).map((a): Candidate => ({ token: refToken(a.name), detail: `asset${a.branches[0] ? ` ${a.branches[0].path}` : ""}`, ref: { token: refToken(a.name), kind: "asset", hash: a.hash, name: a.name } })),
+  const entries = [
+    ...assets.filter((a) => a.present).map((a) => ({ name: a.name, kind: "asset" as const, detail: `asset${a.branches[0] ? ` ${a.branches[0].path}` : ""}`, ref: { kind: "asset" as const, hash: a.hash, name: a.name } })),
+    ...shown.map((r) => ({ name: renderRefName(r), kind: "render" as const, detail: renderLabel(r), ref: { kind: "render" as const, renderId: r.id } })),
   ];
+  const names = uniqueRefNames(entries);
+  const list = entries.map((e, i): Candidate => {
+    const token = refToken(names[i]);
+    return { shown: `@${names[i]}`, token, detail: e.detail, ref: { ...e.ref, token } };
+  });
   m.loaded = { at: Date.now(), list };
   return list;
 }
@@ -61,7 +69,8 @@ async function update(m: Menu) {
   // The text can lose the focus while the list loads. Then the menu stays closed.
   if (document.activeElement !== m.ta) { close(m); return; }
   m.at = q.at;
-  m.shown = all.filter((c) => c.token.toLowerCase().includes(words) || c.detail.toLowerCase().includes(words)).slice(0, 10);
+  m.shown = all.map((c) => ({ c, rank: matchRank(c.shown.slice(1), words) })).filter((x) => x.rank < 2)
+    .sort((x, y) => x.rank - y.rank).map((x) => x.c).slice(0, 10);
   m.index = Math.min(m.index, Math.max(0, m.shown.length - 1));
   paint(m);
 }
@@ -71,7 +80,7 @@ function paint(m: Menu) {
   clear(m.el, m.shown.map((c, i) => h(`div.mention${i === m.index ? ".on" : ""}`, {
     // A press on the menu must not take the focus from the text.
     onmousedown: (e: Event) => { e.preventDefault(); pick(m, c); },
-  }, h("b", null, c.token), h("span.dim", null, ` ${c.detail}`))));
+  }, h("b", null, c.shown), h("span.dim", null, ` ${c.detail}`))));
 }
 
 function close(m: Menu) {

@@ -120,3 +120,36 @@ export function mentionQuery(before: string): { at: number; query: string } | nu
   const at = before.length - m[1].length - 1;
   return { at, query: m[1].replace(/^\[/, "") };
 }
+
+export type RefKind = "render" | "asset";
+
+/**
+ * The names of the renders and the assets in the @ menu, with no two the
+ * same. A name that a built-in reference or another entry also has gets its
+ * kind after it: `start (asset)`, `logo (render)`. When two entries of one
+ * kind have the same name, a number follows: `logo.png (asset 2)`.
+ */
+export function uniqueRefNames(entries: { name: string; kind: RefKind }[]): string[] {
+  const builtin = new Set<string>(BUILTIN_REFS);
+  const count = (f: (e: { name: string; kind: RefKind }) => boolean) => entries.filter(f).length;
+  const seen = new Map<string, number>();
+  return entries.map(({ name, kind }) => {
+    if (!builtin.has(name) && count((e) => e.name === name) === 1) return name;
+    if (count((e) => e.name === name && e.kind === kind) === 1) return `${name} (${kind})`;
+    const key = `${kind}\n${name}`;
+    const n = (seen.get(key) ?? 0) + 1;
+    seen.set(key, n);
+    return `${name} (${kind} ${n})`;
+  });
+}
+
+/**
+ * How well the words match the name: 0 when the name starts with them, 1
+ * when a word of the name starts with them, 2 for no match. The list gets
+ * shorter with each letter.
+ */
+export function matchRank(name: string, words: string): number {
+  const n = name.toLowerCase();
+  if (n.startsWith(words)) return 0;
+  return n.split(/[^a-z0-9]+/).some((w) => w.startsWith(words)) ? 1 : 2;
+}
