@@ -83,8 +83,27 @@ input[type=checkbox] { min-height: 0; }
 .sidebar .row .glyph { width: 1ch; color: var(--muted); }
 .sidebar .row .name { flex: 1; overflow: hidden; text-overflow: ellipsis; }
 .sidebar .row .meta { color: var(--subtle); font-size: 11px; }
-.sidebar .row.st-running .glyph { color: var(--working); }
-.sidebar .row.st-error .glyph { color: var(--danger); }
+.sidebar .row.project { font-weight: bold; }
+.sidebar .row.project .meta { font-weight: normal; }
+
+/* A thread chip: the title and the status corner, then the target or the kind and the age. */
+.sidebar .chip-thread { border: 1px solid var(--line); background: var(--surface); margin: 4px 0 4px 2ch; padding: 2px 8px; cursor: pointer; }
+.sidebar .chip-thread.deep { margin-left: 4ch; }
+.sidebar .chip-thread:hover { border-color: var(--border); }
+.sidebar .chip-thread.on { border-color: var(--accent); }
+.sidebar .chip-top { display: flex; gap: 6px; align-items: center; height: var(--row); white-space: nowrap; }
+.sidebar .chip-top .name { flex: 1; overflow: hidden; text-overflow: ellipsis; font-weight: bold; }
+.sidebar .chip-line { color: var(--subtle); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sidebar .corner { font-size: 11px; }
+.sidebar .corner.c-working { color: var(--working); }
+.sidebar .corner.c-done { color: var(--success); }
+.sidebar .corner.c-question { color: var(--warning); }
+.sidebar .corner.c-error { color: var(--danger); }
+.sidebar .corner.c-settling { color: var(--info); }
+.sidebar .corner.c-idle { color: var(--subtle); }
+.sidebar .chip-top .settle { display: none; min-height: 0; padding: 0 4px; font-size: 11px; line-height: 14px; background: #1e3a39; border-color: var(--success); color: var(--success); }
+.sidebar .chip-thread.settleable:hover .corner { display: none; }
+.sidebar .chip-thread.settleable:hover .settle { display: inline-block; }
 .sidebar .row.sub { padding-left: calc(4px + 2ch); }
 .sidebar .row.sub.deep { padding-left: calc(4px + 4ch); }
 .sidebar .row.group .name { color: var(--muted); }

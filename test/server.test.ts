@@ -654,6 +654,20 @@ test("a thread counts the commits on main that its branch does not have, and a s
   assert.equal((await call("GET", `/api/threads/${b.id}`)).behind, 0);
 });
 
+test("cograph ask marks a question; only the agent of the thread can ask", async () => {
+  const [p] = await call("GET", "/api/projects");
+  const t = await call("POST", `/api/projects/${p.id}/threads`, { title: "ask a question" });
+  assert.equal(t.status, "idle");
+  assert.match(await agentCli(t, ["ask", "Which logo do you want: the blue one or the red one?"]), /asked/);
+  assert.equal((await call("GET", `/api/threads/${t.id}`)).status, "question");
+  const items = await call("GET", `/api/threads/${t.id}/items`);
+  assert.ok(items.some((i: any) => i.kind === "event" && i.data.event === "question" && /blue one/.test(i.data.text)));
+  await assert.rejects(call("POST", `/api/threads/${t.id}/ask`, { question: "a person may not ask" }), (e: any) => e.status === 403);
+  const other = await call("POST", `/api/projects/${p.id}/threads`, { title: "another thread" });
+  await assert.rejects(agentCli(other, ["ask"]), /usage/);
+  await assert.rejects(call("POST", `/api/threads/${t.id}/ask`, { question: "not my thread" }, s.app.thread(other.id).token), (e: any) => e.status === 403);
+});
+
 test("each event of the hub matches the schema that the browser reads it with", () => {
   assert.deepEqual(eventProblems, []);
 });
