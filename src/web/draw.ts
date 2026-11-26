@@ -8,7 +8,7 @@
  */
 import { h, clear } from "./dom.js";
 import { hitShape, type Shape } from "../format/annotate.js";
-import { press, release, type Spring } from "./spring.js";
+import { SpringKeys } from "./spring.js";
 import { toolIcon } from "./toolicons.js";
 
 export type Tool = "none" | "pen" | "highlight" | "arrow" | "box" | "ellipse" | "text" | "eraser";
@@ -34,7 +34,9 @@ export class Drawing {
   current: Shape | null = null;
   readonly bar = h("span.draw-tools");
   /** The tool key that is down, when there is one. */
-  private spring: Spring | null = null;
+  private springs = new SpringKeys(() => this.tool, (t) => this.use(t));
+  /** Removes the listeners of the hold. */
+  private unlisten = () => {};
 
   /** `onChange` redraws; `onTool` tells the view that the tool changed. */
   constructor(private onChange: () => void, initial: Tool = "none", private onTool: (t: Tool) => void = () => {}) {
@@ -50,8 +52,9 @@ export class Drawing {
     return this.tool !== "none";
   }
 
-  /** Turns the tool on, or off when it is on already. */
+  /** Turns the tool on, or off when it is on already. This ends a hold and keeps the result. */
   setTool(t: Tool) {
+    this.springs.drop();
     this.use(this.tool === t ? "none" : t);
   }
 
@@ -81,11 +84,13 @@ export class Drawing {
   /** A pointer goes down at p (0 to 1 of the picture). Returns false when no tool is on. */
   down(p: [number, number]): boolean {
     const w = 0.004;
-    if (this.spring && this.tool !== "none") this.spring.used = true;
+    if (this.tool !== "none") this.springs.used();
     switch (this.tool) {
       case "none": return false;
       case "eraser": this.erase(p); return true;
       case "text": {
+        // The prompt takes the keyup, so a hold that opens the prompt ends here.
+        this.springs.end(performance.now());
         const text = prompt("Text:");
         if (text?.trim()) { this.draft.push({ type: "text", x: p[0], y: p[1], text: text.trim(), color: this.color, size: 0.04 }); this.changed(); }
         return true;
@@ -130,7 +135,7 @@ export class Drawing {
   key(e: KeyboardEvent): boolean {
     if (e.altKey || e.ctrlKey || e.metaKey) return false;
     const t = TOOL_KEYS[e.key];
-    if (t) { if (!e.repeat && !this.spring) this.hold(t, e.key); return true; }
+    if (t) { if (!e.repeat) this.hold(t, e.key); return true; }
     if (e.key === "z" && this.draft.length) { this.undo(); return true; }
     if (e.key === "Escape" && this.tool !== "none") { this.setTool(this.tool); return true; }
     return false;
@@ -138,18 +143,17 @@ export class Drawing {
 
   /** A tool key goes down: the tool is on until the key comes up, and then a tap keeps it and a hold does not. */
   private hold(t: Tool, key: string) {
-    const s = press(this.tool, t, key, performance.now());
-    this.spring = s;
-    this.use(t);
-    const up = (e: KeyboardEvent) => { if (e.key.toLowerCase() === s.key) done(); };
-    const done = () => {
-      document.removeEventListener("keyup", up);
-      window.removeEventListener("blur", done);
-      this.spring = null;
-      this.use(release(s, performance.now()));
-    };
+    this.springs.down(t, key, performance.now());
+    this.unlisten();
+    const up = (e: KeyboardEvent) => { this.springs.up(e.key, performance.now()); if (!this.springs.held) this.unlisten(); };
+    const blur = () => { this.springs.end(performance.now()); this.unlisten(); };
     document.addEventListener("keyup", up);
-    window.addEventListener("blur", done);
+    window.addEventListener("blur", blur);
+    this.unlisten = () => {
+      document.removeEventListener("keyup", up);
+      window.removeEventListener("blur", blur);
+      this.unlisten = () => {};
+    };
   }
 
   paint() {
