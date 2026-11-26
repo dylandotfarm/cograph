@@ -3,12 +3,13 @@
  * the feedback that goes from the space to the agent.
  */
 import { rmSync } from "node:fs";
-import { basename } from "node:path";
+import { basename, join } from "node:path";
 import { HttpError } from "../app.js";
 import type { SpaceItemRow, ThreadRow } from "../db.js";
 import { publicRender, renderRow } from "../renders.js";
 import { ITEM_KINDS, publicItem } from "../space.js";
 import { importIntoThread } from "../intake.js";
+import { thumbnail } from "../thumbs.js";
 import type { FeedbackSent, Ok, Render, SpaceCard, SpaceItem, SpaceItemKind, SpaceItemMeta } from "../../api/types.js";
 import { inProject, isRecord, json, optString, optText, person, receiveFile, recordAsset, serveFile, type Ctx, type Route } from "./common.js";
 
@@ -118,6 +119,16 @@ export const spaceRoutes: Route[] = [
     if (it.kind !== "media" || !it.ref || !c.s.app.store.has(it.ref)) throw new HttpError(404, "the item has no file");
     const meta = publicItem(it).meta;
     return serveFile(c.req, c.res, c.s.app.store.pathOf(it.ref), { cache: true, download: c.url.searchParams.get("download") ? meta.name : undefined, type: meta.mime });
+  }],
+  // A small copy of an image, for the card on the canvas. An image that is already small comes back as it is.
+  ["GET", "/api/space/:i/thumb", async (c) => {
+    const it = c.s.space.item(c.params[0]);
+    inProject(c.s.app, c.actor, it.project_id);
+    if (it.kind !== "media" || !it.ref || !c.s.app.store.has(it.ref)) throw new HttpError(404, "the item has no file");
+    const meta = publicItem(it).meta;
+    const small = await thumbnail(c.s.app.store, it.ref, meta.mime, join(c.s.app.config.home, "thumbs"));
+    return small ? serveFile(c.req, c.res, small, { cache: true, type: "image/webp" })
+      : serveFile(c.req, c.res, c.s.app.store.pathOf(it.ref), { cache: true, type: meta.mime });
   }],
   ["POST", "/api/threads/:t/feedback", async (c): Promise<FeedbackSent> => {
     person(c.actor);

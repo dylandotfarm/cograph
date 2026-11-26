@@ -4,9 +4,10 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { rowsOf, turnsOf, outputsOf, replyOf, outputTitle, groupTurns, runningTurn, type Turn, type Group } from "../src/api/turns.ts";
+import { rowsOf, turnsOf, outputsOf, replyOf, outputTitle, groupTurns, runningTurn, importsLabel, type Turn, type Group, type Imports } from "../src/api/turns.ts";
 import { Agents, preamble } from "../src/server/agent.ts";
-import { turnDigest, parseAnswer } from "../src/server/summary.ts";
+import { turnDigest, parseAnswer, importsDigest } from "../src/server/summary.ts";
+import { importReason, parseImportReason } from "../src/api/imports.ts";
 import type { Item } from "../src/api/types.ts";
 
 let seq = 0;
@@ -132,6 +133,49 @@ test("a stop during a turn ends the turn, so the next message starts a turn of i
   (agents as unknown as { session(id: string): unknown }).session("t2");
   await agents.stop("t2");
   assert.equal(added.length, 1);
+});
+
+const imported = (id: string, path: string, author = "dylan"): Item =>
+  ({ ...base(id, author), kind: "change", data: { kind: "import", reason: importReason(author, path.split("/").pop() ?? "", path), files: ["assets.json"] } } as unknown as Item);
+
+test("files that one person adds one after the other fold into one row", () => {
+  const rows = rowsOf([
+    imported("i1", "assets/images/a.png"), imported("i2", "assets/images/b.png"), imported("i3", "assets/images/c.png"),
+    imported("j1", "assets/files/notes.txt", "sam"),
+    user("u1"), result("r1"),
+    imported("k1", "assets/images/d.png"), imported("k2", "assets/files/e.txt"),
+  ]);
+  assert.deepEqual(rows.map((r) => r.kind), ["imports", "item", "turn", "imports"]);
+  assert.equal(importsLabel(rows[0] as Imports), "dylan added 3 files to assets/images");
+  assert.deepEqual((rows[0] as Imports).items.map((i) => i.id), ["i1", "i2", "i3"]);
+  // One import alone stays a row of its own.
+  assert.equal(rows[1].kind === "item" && rows[1].item.id, "j1");
+  // Files in more than one folder name no folder.
+  assert.equal(importsLabel(rows[3] as Imports), "dylan added 2 files to the project");
+});
+
+test("the small model reads the files of a row of imports, and its line replaces the count", () => {
+  const items = [imported("m1", "assets/images/board1.png"), imported("m2", "assets/images/board2.png"), imported("m3", "assets/video/ref.mp4")];
+  const r = rowsOf(items)[0] as Imports;
+  assert.equal(importsDigest(r), "Plain line: added 3 files to the project\n\n- board1.png → assets/images/board1.png\n- board2.png → assets/images/board2.png\n- ref.mp4 → assets/video/ref.mp4");
+  assert.equal(importsLabel(r), "dylan added 3 files to the project");
+  (items[2].data as { runSummary?: string; runSize?: number }).runSummary = "added 2 storyboard frames and a reference video";
+  (items[2].data as { runSize?: number }).runSize = 3;
+  assert.equal(importsLabel(r), "dylan added 2 storyboard frames and a reference video");
+  // One more import makes a longer run: the line of the shorter run no longer fits it.
+  const longer = rowsOf([...items, imported("m4", "assets/images/board3.png")])[0] as Imports;
+  assert.equal(importsLabel(longer), "dylan added 4 files to the project");
+});
+
+test("a file name with spaces keeps its folder in the line of the imports", () => {
+  const shot = (id: string, n: number) => imported(id, `assets/images/Screenshot 2026-11-26 at 10.0${n}.00.png`);
+  const r = rowsOf([shot("s1", 1), shot("s2", 2)])[0] as Imports;
+  assert.equal(importsLabel(r), "dylan added 2 files to assets/images");
+  assert.match(importsDigest(r), /- Screenshot 2026-11-26 at 10\.01\.00\.png → assets\/images\/Screenshot 2026-11-26 at 10\.01\.00\.png/);
+  assert.deepEqual(parseImportReason(importReason("dylan", "a b.png", "assets/images/a b.png")), { name: "a b.png", path: "assets/images/a b.png" });
+  // A line of the model that does not start with "added" is not used.
+  Object.assign(r.items[1].data, { runSummary: "storyboard screenshots", runSize: 2 });
+  assert.equal(importsLabel(r), "dylan added 2 files to assets/images");
 });
 
 test("the preamble tells the agent that a person reads only its last message", () => {

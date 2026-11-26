@@ -8,6 +8,7 @@
  * after the turn before it ends, not at the place of the message.
  */
 import type { Item } from "./types.js";
+import { parseImportReason } from "./imports.js";
 
 /** One turn of the agent. */
 export interface Turn {
@@ -36,7 +37,14 @@ export interface Group {
   rows: (Turn | Loose)[];
 }
 
-export type Row = Turn | Loose | Group;
+/** Files that one person added to the project, one after the other. The chat shows them as one row. */
+export interface Imports {
+  kind: "imports";
+  key: string;
+  items: Item[];
+}
+
+export type Row = Turn | Loose | Group | Imports;
 
 /** True when the item ends a turn. An error of the session has no author; an error of the reviewer has one. */
 function endsTurn(it: Item): boolean {
@@ -111,7 +119,54 @@ export function rowsOf(items: Item[]): Row[] {
     run.push(r);
   }
   close();
+  return foldImports(out);
+}
+
+/** The person of a loose import, or null for any other row. */
+function importer(r: Row): string | null {
+  return r.kind === "item" && r.item.kind === "change" && r.item.data.kind === "import" ? r.item.author ?? "" : null;
+}
+
+/** Two or more imports of one person, one after the other, become one row. */
+export function foldImports(rows: Row[]): Row[] {
+  const out: Row[] = [];
+  for (let i = 0; i < rows.length;) {
+    const who = importer(rows[i]);
+    let j = i + 1;
+    if (who !== null) while (j < rows.length && importer(rows[j]) === who) j++;
+    if (j - i >= 2) {
+      const items = rows.slice(i, j).map((r) => (r as Loose).item);
+      out.push({ kind: "imports", key: `imports-${items[0].id}`, items });
+    } else out.push(rows[i]);
+    i = j;
+  }
   return out;
+}
+
+/** The path in the project of each import of a row, from the reason of its change. */
+export function importPaths(r: Imports): (string | undefined)[] {
+  return r.items.map((it) => (it.kind === "change" ? parseImportReason(it.data.reason)?.path : undefined));
+}
+
+/**
+ * The line of a row of imports. The small model writes it, for example
+ * "dylan added 2 storyboard images and a reference video". Until it does,
+ * the line names the count and the folder: "dylan added 12 files to assets/images".
+ */
+export function importsLabel(r: Imports): string {
+  const who = r.items[0].author ?? "someone";
+  const last = r.items[r.items.length - 1];
+  // A line of the model that does not start with "added" does not read well after the name of the person.
+  const ok = last.kind === "change" && last.data.runSize === r.items.length && /^added\b/.test(last.data.runSummary ?? "");
+  if (ok) return `${who} ${last.data.runSummary}`;
+  return `${who} ${importsCount(r)}`;
+}
+
+/** The plain line of a row of imports, with no person: the count and the folder. The model starts from it. */
+export function importsCount(r: Imports): string {
+  const dirs = new Set(importPaths(r).map((p) => p?.replace(/\/[^/]*$/, "")));
+  const dir = dirs.size === 1 ? [...dirs][0] : undefined;
+  return `added ${r.items.length} files to ${dir ?? "the project"}`;
 }
 
 /** The turns of a group, in order. */

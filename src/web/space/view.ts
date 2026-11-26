@@ -7,6 +7,7 @@ import { drawShapes } from "../../format/annotate.js";
 import type { Drawing } from "../draw.js";
 import { currentThread } from "../state.js";
 import { uploadFiles } from "./data.js";
+import { gridStep } from "./grid.js";
 
 /** Drawings on the canvas use units of 1000 canvas pixels. */
 export const UNIT = 1000;
@@ -49,6 +50,10 @@ export interface SpaceView {
   viewKey: string;
   saveTimer: number | null;
   reloadTimer: number | null;
+  /** The animation frame that applies the next change of the view, or null. */
+  frame: number | null;
+  /** The timer that ends the "moving" state of the canvas, or null. */
+  idleTimer: number | null;
 }
 
 /** False when the thread is settled: then no person moves, resizes or removes a card. */
@@ -58,13 +63,32 @@ export function canChange(): boolean {
 }
 
 export function applyView(sv: SpaceView) {
-  const { view } = sv;
+  const { view, stage } = sv;
+  if (sv.frame !== null) { cancelAnimationFrame(sv.frame); sv.frame = null; }
   sv.world.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.k})`;
+  // The grid moves and scales with the cards.
+  const s = gridStep(view.k);
+  stage.style.backgroundSize = `${s}px ${s}px`;
+  stage.style.backgroundPosition = `${view.x % s}px ${view.y % s}px`;
+  // Far out, the cards have no shadow: the browser draws a shadow slowly.
+  sv.world.classList.toggle("far", view.k < 0.5);
   markBig(sv);
   paintInk(sv);
   // Keep the pan and the zoom of each space, for the next visit.
   if (sv.saveTimer) clearTimeout(sv.saveTimer);
   sv.saveTimer = window.setTimeout(() => localStorage.setItem(sv.viewKey, JSON.stringify(sv.view)), 300);
+}
+
+/**
+ * Apply the view in the next animation frame, one time for all of the events
+ * of the frame. While the view moves, the browser keeps the cards as one
+ * image and only moves it. When the view stops, it draws the cards sharp again.
+ */
+export function moveView(sv: SpaceView) {
+  sv.world.classList.add("moving");
+  if (sv.idleTimer) clearTimeout(sv.idleTimer);
+  sv.idleTimer = window.setTimeout(() => { sv.idleTimer = null; sv.world.classList.remove("moving"); }, 200);
+  if (sv.frame === null) sv.frame = requestAnimationFrame(() => { sv.frame = null; applyView(sv); });
 }
 
 /** The saved view of the space, or null. */
@@ -150,7 +174,7 @@ export function bindStage(sv: SpaceView) {
     if (!sv.pan) return;
     sv.view.x = sv.pan.vx + e.clientX - sv.pan.x;
     sv.view.y = sv.pan.vy + e.clientY - sv.pan.y;
-    applyView(sv);
+    moveView(sv);
   });
   stage.addEventListener("pointerup", () => { sv.pan = null; });
   stage.addEventListener("wheel", (e) => {
@@ -162,7 +186,7 @@ export function bindStage(sv: SpaceView) {
     view.x = mx - ((mx - view.x) * k2) / view.k;
     view.y = my - ((my - view.y) * k2) / view.k;
     view.k = k2;
-    applyView(sv);
+    moveView(sv);
   }, { passive: false });
   stage.addEventListener("dragover", (e) => { e.preventDefault(); stage.classList.add("drop"); });
   stage.addEventListener("dragleave", () => stage.classList.remove("drop"));
