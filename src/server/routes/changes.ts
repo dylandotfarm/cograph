@@ -8,7 +8,7 @@
 import { rmSync } from "node:fs";
 import { basename } from "node:path";
 import { randomUUID } from "node:crypto";
-import type { App } from "../app.js";
+import type { App, Actor } from "../app.js";
 import { HttpError } from "../app.js";
 import { now, type ApprovalRow, type ArtifactRow, type RenderRow, type ThreadRow } from "../db.js";
 import { safeRef } from "../git.js";
@@ -50,9 +50,10 @@ async function changes(c: Ctx): Promise<Change[]> {
 
 /**
  * The full form of what an artifact delivers. A short render id or thread id
- * must name one row; a board or a target must be in the source of the thread.
+ * must name one row; a board or a target must be in the source of the thread,
+ * or of main when there is no thread.
  */
-function resolveOf(app: App, t: ThreadRow, of: string | null): string | null {
+export function resolveOf(app: App, t: Pick<ThreadRow, "project_id"> & { id: string | null }, of: string | null): string | null {
   if (!of) return null;
   const unique = (table: string, kind: string, id: string) => {
     if (!/^[0-9a-f-]{4,36}$/.test(id)) throw new HttpError(400, `"${id}" is not a ${kind} id`);
@@ -64,14 +65,15 @@ function resolveOf(app: App, t: ThreadRow, of: string | null): string | null {
   if (of.startsWith("render:")) return unique("renders", "render", of.slice(7));
   if (of.startsWith("thread:")) return unique("threads", "thread", of.slice(7));
   const { project } = app.source(t.project_id, t.id);
+  const where = t.id ? "the source of the thread" : "main";
   if (of.startsWith("board:")) {
-    if (!project.boards[of.slice(6)]) throw new HttpError(400, `no board "${of.slice(6)}" in the source of the thread`);
+    if (!project.boards[of.slice(6)]) throw new HttpError(400, `no board "${of.slice(6)}" in ${where}`);
     return of;
   }
   const target = parseTarget(of);
   if (!target) throw new HttpError(400, `"${of}" is not an item: use render:<id>, board:<id>, thread:<id> or a target`);
-  if (target.kind === "shot" && !project.shots[target.id]) throw new HttpError(400, `no shot "${target.id}" in the source of the thread`);
-  if (target.kind === "sequence" && !project.sequences[target.id]) throw new HttpError(400, `no sequence "${target.id}" in the source of the thread`);
+  if (target.kind === "shot" && !project.shots[target.id]) throw new HttpError(400, `no shot "${target.id}" in ${where}`);
+  if (target.kind === "sequence" && !project.sequences[target.id]) throw new HttpError(400, `no sequence "${target.id}" in ${where}`);
   return of;
 }
 
@@ -82,7 +84,7 @@ function artifactRow(app: App, id: string): ArtifactRow {
 }
 
 /** A short name for what an artifact or an approval is of: "v3 shot:intro", "board main", a thread title. */
-function ofLabel(app: App, of: string | null): string | null {
+export function ofLabel(app: App, of: string | null): string | null {
   if (!of) return null;
   const [kind, id] = [of.slice(0, of.indexOf(":")), of.slice(of.indexOf(":") + 1)];
   if (kind === "render") {
@@ -110,10 +112,12 @@ function artifacts(c: Ctx): Artifact[] {
 
 /** What a person approved: renders, boards and threads. An artifact can deliver each one. */
 function approved(c: Ctx): Approved[] {
-  const { app } = c.s;
-  const pid = c.params[0];
-  inProject(app, c.actor, pid);
-  const thread = c.url.searchParams.get("thread");
+  inProject(c.s.app, c.actor, c.params[0]);
+  return approvedItems(c.s.app, c.params[0], c.url.searchParams.get("thread"));
+}
+
+/** The approvals of people in a project, or in one thread of it, newest first. */
+export function approvedItems(app: App, pid: string, thread: string | null): Approved[] {
   const rows = thread
     ? app.db.all<ApprovalRow>("SELECT * FROM approvals WHERE project_id = ? AND thread_id = ? AND decision = 'approve' AND author_kind = 'person' ORDER BY created DESC LIMIT 200", pid, thread)
     : app.db.all<ApprovalRow>("SELECT * FROM approvals WHERE project_id = ? AND decision = 'approve' AND author_kind = 'person' ORDER BY created DESC LIMIT 200", pid);
@@ -121,6 +125,34 @@ function approved(c: Ctx): Approved[] {
     const of = a.render_id ? `render:${a.render_id}` : a.board ? `board:${a.board}` : a.thread_id ? `thread:${a.thread_id}` : null;
     return { id: a.id, of, label: ofLabel(app, of), thread_id: a.thread_id, author: a.author, body: a.body, created: a.created };
   });
+}
+
+/** The file of an artifact, and what it delivers. */
+export interface ArtifactInput {
+  projectId: string;
+  /** The thread that delivers it, or null for the project agent. */
+  threadId: string | null;
+  file: string;
+  name: string;
+  /** The full form, from resolveOf. */
+  of: string | null;
+  request: string | null;
+  note: string | null;
+}
+
+/** Put the file of an artifact in the store, and list it. A thread gets an event in its chat. */
+export async function recordArtifact(app: App, a: ArtifactInput, actor: Actor): Promise<Artifact> {
+  const { hash, size } = await recordAsset(app, a.projectId, a.file, a.name, actor);
+  const row: ArtifactRow = {
+    id: randomUUID(), project_id: a.projectId, thread_id: a.threadId, name: a.name, hash, size, mime: mimeOf(a.name), of: a.of,
+    request: a.request?.slice(0, 2000) || null, note: a.note?.slice(0, 2000) || null,
+    author: actor.name, author_kind: actor.kind, created: now(), removed: 0,
+  };
+  app.db.insert("artifacts", { ...row });
+  const label = ofLabel(app, a.of);
+  if (a.threadId) app.addItem(a.threadId, "event", actor.name, { text: `${actor.name} delivered the artifact ${a.name}${label ? ` for ${label}` : ""}`, event: "artifact" });
+  app.hub.emit({ type: "artifacts", projectId: a.projectId });
+  return { ...row, ofLabel: label };
 }
 
 /** The body is the file. The agent runs `cograph artifact <file>`. */
@@ -134,17 +166,7 @@ async function deliver(c: Ctx): Promise<Artifact> {
   const of = resolveOf(app, t, q.get("of")?.trim() || null);
   const tmp = await receiveFile(c);
   try {
-    const { hash, size } = await recordAsset(app, t.project_id, tmp, name, c.actor);
-    const row: ArtifactRow = {
-      id: randomUUID(), project_id: t.project_id, thread_id: t.id, name, hash, size, mime: mimeOf(name), of,
-      request: q.get("request")?.slice(0, 2000) || null, note: q.get("note")?.slice(0, 2000) || null,
-      author: c.actor.name, author_kind: c.actor.kind, created: now(), removed: 0,
-    };
-    app.db.insert("artifacts", { ...row });
-    const label = ofLabel(app, of);
-    app.addItem(t.id, "event", c.actor.name, { text: `${c.actor.name} delivered the artifact ${name}${label ? ` for ${label}` : ""}`, event: "artifact" });
-    app.hub.emit({ type: "artifacts", projectId: t.project_id });
-    return { ...row, ofLabel: label };
+    return await recordArtifact(app, { projectId: t.project_id, threadId: t.id, file: tmp, name, of, request: q.get("request"), note: q.get("note") }, c.actor);
   } finally {
     rmSync(tmp, { force: true });
   }

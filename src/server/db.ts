@@ -3,7 +3,8 @@
  *
  * The rows hold what is not in git: the clients of the fleet and their
  * logins, threads and their timelines, renders, notes, approvals, the change
- * log, the merge queue, the artifacts, the fleet settings and the fleet chat.
+ * log, the merge queue, the artifacts, the fleet settings and the chat of each
+ * project agent.
  */
 import { DatabaseSync, type SQLInputValue, type SQLOutputValue } from "node:sqlite";
 import { mkdirSync } from "node:fs";
@@ -194,13 +195,15 @@ CREATE TABLE IF NOT EXISTS settings (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
 );
-CREATE TABLE IF NOT EXISTS fleet_messages (
+CREATE TABLE IF NOT EXISTS project_messages (
   seq INTEGER PRIMARY KEY AUTOINCREMENT,
+  project_id TEXT NOT NULL,
   kind TEXT NOT NULL,
   author TEXT,
   data TEXT NOT NULL,
   created TEXT NOT NULL
 );
+CREATE INDEX IF NOT EXISTS project_messages_project ON project_messages (project_id, seq);
 CREATE TABLE IF NOT EXISTS library_changes (
   id TEXT PRIMARY KEY,
   skill TEXT NOT NULL,
@@ -261,6 +264,8 @@ export interface ProjectRow {
   /** Who changed the goals last, and when. */
   goals_by: string | null;
   goals_updated: string | null;
+  /** The session of the project agent, to resume. */
+  agent_session: string | null;
 }
 
 export interface ThreadRow {
@@ -430,8 +435,9 @@ export interface ArtifactRow {
   removed: number;
 }
 
-export interface FleetMessageRow {
+export interface ProjectMessageRow {
   seq: number;
+  project_id: string;
   kind: string;
   author: string | null;
   /** JSON: the data of the message. */
@@ -477,7 +483,7 @@ export class Db {
     this.raw.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;");
     this.raw.exec(SCHEMA);
     // Columns that later versions added. An old database gets them here.
-    for (const [table, col, def] of [["notes", "item_id", "TEXT"], ["renders", "source", "TEXT"], ["notes", "surface", "TEXT"], ["projects", "archived", "INTEGER NOT NULL DEFAULT 0"], ["users", "host", "TEXT"], ["threads", "behind", "INTEGER NOT NULL DEFAULT 0"], ["projects", "goals", "TEXT NOT NULL DEFAULT ''"], ["projects", "goals_by", "TEXT"], ["projects", "goals_updated", "TEXT"]] as const) {
+    for (const [table, col, def] of [["notes", "item_id", "TEXT"], ["renders", "source", "TEXT"], ["notes", "surface", "TEXT"], ["projects", "archived", "INTEGER NOT NULL DEFAULT 0"], ["users", "host", "TEXT"], ["threads", "behind", "INTEGER NOT NULL DEFAULT 0"], ["projects", "goals", "TEXT NOT NULL DEFAULT ''"], ["projects", "goals_by", "TEXT"], ["projects", "goals_updated", "TEXT"], ["projects", "agent_session", "TEXT"]] as const) {
       const cols = this.raw.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
       if (!cols.some((c) => c.name === col)) this.raw.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`);
     }

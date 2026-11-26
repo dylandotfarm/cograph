@@ -102,6 +102,8 @@ export class App {
   /** Hooks that other modules set, so this module does not import them. */
   onThreadMessage: ((thread: ThreadRow, text: string, actor: Actor, images?: { path: string; mime: string }[], display?: Display) => void) | null = null;
   onThreadStop: ((threadId: string) => Promise<void>) | null = null;
+  /** Stop the project agent of a project that goes away. */
+  onProjectStop: ((projectId: string) => Promise<void>) | null = null;
   /** The threads whose agent asked a person a question in the turn that runs now. The turn ends with the status "question". */
   readonly asked = new Set<string>();
 
@@ -164,7 +166,7 @@ export class App {
     this.db.raw.exec("BEGIN");
     try {
       this.db.run("UPDATE users SET name = ? WHERE id = ?", name, id);
-      this.db.run("UPDATE fleet_messages SET author = ? WHERE author = ? AND kind = 'user'", name, old);
+      this.db.run("UPDATE project_messages SET author = ? WHERE author = ? AND kind = 'user'", name, old);
       for (const [table, col] of AUTHOR_COLUMNS) this.db.run(`UPDATE ${table} SET ${col} = ? WHERE ${col} = ?`, name, old);
       // An event row says what a person did, in words that start with the name.
       for (const it of this.db.all<Pick<ItemRow, "id" | "data">>("SELECT id, data FROM items WHERE kind = 'event' AND author = ?", name)) {
@@ -258,9 +260,10 @@ export class App {
   }
 
   async deleteProject(id: string): Promise<void> {
+    await this.onProjectStop?.(id);
     const threads = this.db.all<{ id: string }>("SELECT id FROM threads WHERE project_id = ?", id);
     for (const t of threads) await this.onThreadStop?.(t.id);
-    for (const table of ["threads", "renders", "notes", "approvals", "changes", "merges", "artifacts", "project_assets"]) this.db.run(`DELETE FROM ${table} WHERE project_id = ?`, id);
+    for (const table of ["threads", "renders", "notes", "approvals", "changes", "merges", "artifacts", "project_assets", "project_messages"]) this.db.run(`DELETE FROM ${table} WHERE project_id = ?`, id);
     for (const t of threads) this.db.run("DELETE FROM items WHERE thread_id = ?", t.id);
     this.db.run("DELETE FROM projects WHERE id = ?", id);
     rmSync(this.projectDir(id), { recursive: true, force: true });

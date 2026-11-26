@@ -8,6 +8,7 @@ import { post, fileToBase64 } from "./api.js";
 import { state, currentThread } from "./state.js";
 import { type Item, Ok, Thread } from "../api/types.js";
 import { makeList, paintList, type ChatList } from "./chat.js";
+import { renderProjectChat } from "./projectchat.js";
 
 /** A drawover or a card of the space that waits in the composer, to go with the next message. */
 export interface Chip {
@@ -51,11 +52,9 @@ export function resetThreadView() {
 export function renderThread(el: HTMLElement, item?: Item) {
   const t = currentThread();
   if (!t) {
+    // With no thread open, the middle column is the chat of the project agent.
     shownThread = null;
-    clear(el, h("div.empty", null,
-      h("pre.logo", null, "┌──────────────────────────────┐\n│ cograph                      │\n│ many agents · many people    │\n└──────────────────────────────┘"),
-      h("p", null, state.projectId ? "Pick a thread on the left, or start one. A thread is one agent on one branch, for one task." : "Pick or make a project."),
-      state.projectId ? h("p.dim", null, "Each thread has a space on the right. The agent puts its work there: renders, images, videos, a board. You draw on it, write notes, drop in files (each one becomes part of the project), and send the feedback back. On the right now: the overview of the project.") : null));
+    renderProjectChat(el);
     return;
   }
   if (shownThread === t.id && list) {

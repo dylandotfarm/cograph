@@ -3,8 +3,8 @@
  * of monospace cells with box-drawing borders. On the left are the projects
  * and the threads; in the middle is the conversation of the open thread; on
  * the right are the tabs of that thread, with the space where its work is
- * reviewed. When no thread is open, the right column has the tabs of the
- * project. Media get pixel panes inside the cells.
+ * reviewed. When no thread is open, the middle is the chat of the project
+ * agent, and the right column has the tabs of the project. Media get pixel panes inside the cells.
  */
 import * as z from "zod/mini";
 import { setToken, get, getToken, api, ApiError } from "./api.js";
@@ -15,6 +15,7 @@ import { Client, Item, Joined, Me as ApiMe, Ok, Thread } from "../api/types.js";
 import { errorMessage, errorStatus } from "../node/errors.js";
 import { renderSidebar, openProject } from "./sidebar.js";
 import { renderThread, resetThreadView } from "./thread.js";
+import { projectChatEvent } from "./projectchat.js";
 import { mountSpace } from "./space.js";
 import { mountMain } from "./mainview.js";
 import { mountChanges, mountAssets, mountMerge, mountArtifacts } from "./panels.js";
@@ -228,6 +229,7 @@ async function start() {
   onEvent((e) => {
     if (["threads", "projects", "connection"].includes(e.type)) rerender();
     if (e.type === "item" && e.threadId === state.threadId) renderThread(threadEl, e.item);
+    if (e.type === "project-chat" || e.type === "project-chat-busy") projectChatEvent(e);
     if (e.type === "thread" && e.threadId === state.threadId) renderStatus();
     if (e.type === "rename") {
       // The rows of past work now show the new name.

@@ -108,18 +108,20 @@ export const FleetInfo = z.object({
 });
 export type FleetInfo = z.infer<typeof FleetInfo>;
 
-export const FleetMessage = z.object({
+/** A message of the chat of a project agent. */
+export const ProjectMessage = z.object({
   seq: num,
+  project_id: str,
   kind: z.enum(["user", "assistant", "tool", "error"]),
   author: strOrNull,
   data: z.object({ text: z.optional(str), name: z.optional(str), summary: z.optional(str) }),
   created: str,
 });
-export type FleetMessage = z.infer<typeof FleetMessage>;
+export type ProjectMessage = z.infer<typeof ProjectMessage>;
 
-/** GET /api/fleet/chat. */
-export const FleetChatLog = z.object({ messages: z.array(FleetMessage), busy: bool });
-export type FleetChatLog = z.infer<typeof FleetChatLog>;
+/** GET /api/projects/:p/agent: the chat of the project agent, and whether it works now. */
+export const ProjectChatLog = z.object({ messages: z.array(ProjectMessage), busy: bool });
+export type ProjectChatLog = z.infer<typeof ProjectChatLog>;
 
 /** A remote render worker, from GET /api/workers. */
 export const Worker = z.object({ id: str, name: str, info: z.record(z.string(), z.unknown()), last_seen: str });
@@ -675,8 +677,8 @@ export const HubEvent = z.discriminatedUnion("type", [
   event("clients", {}),
   event("rename", { from: str, to: str }),
   event("fleet", {}),
-  event("fleet-chat", { message: FleetMessage }),
-  event("fleet-chat-busy", { busy: bool }),
+  event("project-chat", { projectId: str, message: ProjectMessage }),
+  event("project-chat-busy", { projectId: str, busy: bool }),
   event("project", { projectId: str, deleted: z.optional(bool) }),
   event("thread", { projectId: str, threadId: str }),
   event("item", { threadId: str, item: Item }),

@@ -1,11 +1,12 @@
 /**
  * The routes of the clients and the fleet: who the caller is, joining, the
- * serve mode, the join token and the fleet chat.
+ * serve mode and the join token. The project agent changes these too, when a
+ * person asks it in words.
  */
 import { hostname } from "node:os";
 import { HttpError } from "../app.js";
 import { SERVE_MODES, type ServeMode } from "../fleet.js";
-import type { FleetChatLog, Me, Ok } from "../../api/types.js";
+import type { Me } from "../../api/types.js";
 import { bearer, hostOf, json, person, type Ctx, type Route } from "./common.js";
 
 function isServeMode(v: unknown): v is ServeMode {
@@ -33,15 +34,6 @@ async function setMode(c: Ctx) {
   return c.s.fleet.setMode(b.mode);
 }
 
-async function chat(c: Ctx): Promise<Ok> {
-  person(c.actor);
-  const b = await json(c);
-  const text = String(b.text ?? "").trim();
-  if (!text) throw new HttpError(400, "write a message");
-  c.s.fleetChat.send(text, c.actor);
-  return { ok: true };
-}
-
 export const fleetRoutes: Route[] = [
   ["GET", "/api/me", me],
   ["POST", "/api/me/name", async (c) => {
@@ -59,7 +51,4 @@ export const fleetRoutes: Route[] = [
     return c.s.fleet.info();
   }],
   ["POST", "/api/fleet/mode", setMode],
-  ["GET", "/api/fleet/chat", (c): FleetChatLog => { person(c.actor); return { messages: c.s.fleetChat.messages(), busy: c.s.fleetChat.busy }; }],
-  ["POST", "/api/fleet/chat", chat],
-  ["POST", "/api/fleet/chat/interrupt", async (c): Promise<Ok> => { person(c.actor); await c.s.fleetChat.interrupt(); return { ok: true }; }],
 ];

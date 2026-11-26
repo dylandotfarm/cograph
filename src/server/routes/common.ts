@@ -16,7 +16,7 @@ import type { Review } from "../review.js";
 import type { Merges } from "../merge.js";
 import type { Space } from "../space.js";
 import type { Fleet } from "../fleet.js";
-import type { FleetChat } from "../fleetchat.js";
+import type { ProjectAgents } from "../projectagent.js";
 import { now } from "../db.js";
 
 export interface Services {
@@ -27,8 +27,11 @@ export interface Services {
   merges: Merges;
   space: Space;
   fleet: Fleet;
-  fleetChat: FleetChat;
+  projectAgents: ProjectAgents;
 }
+
+/** The services that the project agent calls. It is not one of them. */
+export type CoreServices = Omit<Services, "projectAgents">;
 
 /** One request: the services of the server, and who asks. */
 export interface Ctx {

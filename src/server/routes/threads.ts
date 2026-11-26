@@ -5,15 +5,15 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, extname, join, relative } from "node:path";
 import { randomUUID } from "node:crypto";
-import { HttpError, THREAD_KINDS, publicThread } from "../app.js";
-import { now } from "../db.js";
+import { HttpError, THREAD_KINDS, publicThread, type Actor } from "../app.js";
+import { now, type ThreadRow } from "../db.js";
 import { git } from "../git.js";
 import { countBehind } from "../behind.js";
 import { materialize } from "../store.js";
 import { importIntoThread, importedLine } from "../intake.js";
 import { UNTITLED, nameThread } from "../title.js";
 import type { Item, Merging, Ok, Thread, ThreadDetail, ThreadDiff, ThreadKind } from "../../api/types.js";
-import { inProject, isRecord, json, MIME, optString, optText, person, type Ctx, type Route } from "./common.js";
+import { inProject, isRecord, json, MIME, optString, optText, person, type Ctx, type Route, type Services } from "./common.js";
 import { sendMessage } from "./messages.js";
 
 function isThreadKind(v: unknown): v is ThreadKind {
@@ -38,17 +38,21 @@ async function createThread(c: Ctx): Promise<Thread> {
 
 /** Settle a thread: the person is done with it, and its branch goes into the merge queue. */
 async function settle(c: Ctx): Promise<Merging> {
-  const { app } = c.s;
   person(c.actor);
-  const t = app.thread(c.params[0]);
-  inProject(app, c.actor, t.project_id);
+  const t = c.s.app.thread(c.params[0]);
+  inProject(c.s.app, c.actor, t.project_id);
+  return settleThread(c.s, t, c.actor, optText((await json(c)).body));
+}
+
+/** Settle a thread for a person: an approval, an event in its chat, and its branch in the merge queue. */
+export async function settleThread(s: Pick<Services, "app" | "agents" | "merges">, t: ThreadRow, actor: Actor, body?: string): Promise<Merging> {
+  const { app } = s;
   if (t.state === "merged" || t.state === "archived") throw new HttpError(409, `the thread is ${t.state === "merged" ? "settled" : "archived"}`);
-  const b = await json(c);
-  app.db.insert("approvals", { id: randomUUID(), project_id: t.project_id, thread_id: t.id, decision: "approve", author: c.actor.name, author_kind: "person", body: optText(b.body) ?? "settled", created: now() });
-  app.addItem(t.id, "event", c.actor.name, { text: `${c.actor.name} settled the thread; its branch goes into the merge queue`, event: "settled" });
+  app.db.insert("approvals", { id: randomUUID(), project_id: t.project_id, thread_id: t.id, decision: "approve", author: actor.name, author_kind: "person", body: body ?? "settled", created: now() });
+  app.addItem(t.id, "event", actor.name, { text: `${actor.name} settled the thread; its branch goes into the merge queue`, event: "settled" });
   app.updateThread(t.id, { state: "approved" });
-  await c.s.agents?.interrupt(t.id);
-  return { merge: await c.s.merges.enqueue(t, null, c.actor) };
+  await s.agents?.interrupt(t.id);
+  return { merge: await s.merges.enqueue(t, null, actor) };
 }
 
 async function approve(c: Ctx): Promise<Merging> {
