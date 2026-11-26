@@ -9,6 +9,7 @@ import { HttpError } from "./app.js";
 import { now, type ChangeRow } from "./db.js";
 import type { Change, ChangeFile, ChangeKind } from "../api/types.js";
 import { git, safeRef } from "./git.js";
+import { scheduleImportsSummary } from "./summary.js";
 
 export interface ChangeInput {
   id: string;
@@ -50,6 +51,7 @@ export function recordChange(app: App, projectId: string, threadId: string | nul
     app.addItem(threadId, "change", actor.name, {
       changeId: input.id, reason: input.reason, notes: noteIds, files: (input.files ?? []).map((f) => f.path), commit: input.commitAfter ?? null, kind: input.kind ?? "edit",
     });
+    if (input.kind === "import") scheduleImportsSummary(app, threadId);
   }
   app.hub.emit({ type: "change", projectId, threadId: threadId ?? undefined });
   return publicChange(app.db.get<ChangeRow>("SELECT * FROM changes WHERE id = ?", input.id)!);

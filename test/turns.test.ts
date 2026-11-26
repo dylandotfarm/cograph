@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { rowsOf, turnsOf, outputsOf, replyOf, outputTitle, groupTurns, runningTurn, importsLabel, type Turn, type Group, type Imports } from "../src/api/turns.ts";
 import { Agents } from "../src/server/agent.ts";
-import { turnDigest, parseAnswer } from "../src/server/summary.ts";
+import { turnDigest, parseAnswer, importsDigest } from "../src/server/summary.ts";
 import type { Item } from "../src/api/types.ts";
 
 let seq = 0;
@@ -151,4 +151,17 @@ test("files that one person adds one after the other fold into one row", () => {
   assert.equal(rows[1].kind === "item" && rows[1].item.id, "j1");
   // Files in more than one folder name no folder.
   assert.equal(importsLabel(rows[3] as Imports), "dylan added 2 files to the project");
+});
+
+test("the small model reads the files of a row of imports, and its line replaces the count", () => {
+  const items = [imported("m1", "assets/images/board1.png"), imported("m2", "assets/images/board2.png"), imported("m3", "assets/video/ref.mp4")];
+  const r = rowsOf(items)[0] as Imports;
+  assert.equal(importsDigest(r), "Plain line: added 3 files to the project\n\n- board1.png → assets/images/board1.png\n- board2.png → assets/images/board2.png\n- ref.mp4 → assets/video/ref.mp4");
+  assert.equal(importsLabel(r), "dylan added 3 files to the project");
+  (items[2].data as { runSummary?: string; runSize?: number }).runSummary = "added 2 storyboard frames and a reference video";
+  (items[2].data as { runSize?: number }).runSize = 3;
+  assert.equal(importsLabel(r), "dylan added 2 storyboard frames and a reference video");
+  // One more import makes a longer run: the line of the shorter run no longer fits it.
+  const longer = rowsOf([...items, imported("m4", "assets/images/board3.png")])[0] as Imports;
+  assert.equal(importsLabel(longer), "dylan added 4 files to the project");
 });

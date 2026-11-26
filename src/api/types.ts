@@ -349,6 +349,9 @@ export const ChangeItemData = z.object({
   files: z.array(str),
   commit: strOrNull,
   kind: ChangeKind,
+  /** On the last import of a run of imports: what the small model wrote for the run, and the number of imports it read. */
+  runSummary: z.optional(str),
+  runSize: z.optional(num),
 });
 export type ChangeItemData = z.infer<typeof ChangeItemData>;
 

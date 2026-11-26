@@ -2,8 +2,9 @@
  * The summaries of the chat. When a turn ends, a small model writes what the
  * agent did in a few words, and what each card is that the agent put in the
  * space. When agents start more turns after the turn of a person, the model
- * writes what the group of turns did. The chat shows these words on the rows
- * that it folds.
+ * writes what the group of turns did. When a person adds files one after the
+ * other, the model writes what the files are. The chat shows these words on
+ * the rows that it folds.
  */
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import { tmpdir } from "node:os";
@@ -11,7 +12,7 @@ import * as z from "zod/mini";
 import type { App } from "./app.js";
 import { findClaude } from "./claude.js";
 import type { Item } from "../api/types.js";
-import { groupTurns, outputsOf, outputTitle, rowsOf, type Group, type Turn } from "../api/turns.js";
+import { groupTurns, importPaths, importsCount, outputsOf, outputTitle, rowsOf, type Group, type Imports, type Turn } from "../api/turns.js";
 
 /** A small model, because each turn of each thread asks it. */
 export const SUMMARY_MODEL = "claude-haiku-4-5-20251001";
@@ -90,6 +91,13 @@ const GROUP_PROMPT = `You write the labels of a chat panel in a motion-graphics 
 Answer with one JSON object and nothing else: {"turn": "..."}
 - "turn": what all of the turns did together, in 4 to 14 words, in lower case, in the past tense, with no full stop. Example: "built the logo shot, fixed the notes of the reviewer and rendered v3".`;
 
+const IMPORTS_PROMPT = `You write the labels of a chat panel in a motion-graphics studio tool. Below are the files that a person added to the project, one after the other: the name of each file and its path in the project.
+
+The plain line at the top counts the files. Write a better line when the names, folders or extensions say more; else give the plain line back.
+
+Answer with one JSON object and nothing else: {"turn": "..."}
+- "turn": what the person added, in 3 to 12 words, in lower case, with no full stop. Start with "added". Do not name the person. Example: "added 2 storyboard frames and a reference video".`;
+
 /** Ask the small model. Null when it fails. */
 async function ask(app: App, prompt: string): Promise<string | null> {
   try {
@@ -142,4 +150,39 @@ async function summarizeGroup(app: App, threadId: string, g: Group, endId: strin
   const lastEnd = groupTurns(rowsOf(app.items(threadId)).find((r): r is Group => r.kind === "group" && r.key === g.key) ?? g).at(-1)?.end;
   if (lastEnd && lastEnd.id !== endId) return;
   app.updateItem(endId, { groupSummary: a.turn, groupKey: g.key, groupTurns: turns.length });
+}
+
+/** The files of a row of imports in words, for the model. A long run keeps its first 60 files. */
+export function importsDigest(r: Imports): string {
+  const paths = importPaths(r);
+  const lines = r.items.slice(0, 60).map((it, i) => `- ${cut(it.kind === "change" ? /added (.+) to the project as /.exec(it.data.reason)?.[1] ?? "?" : "?", 120)} → ${paths[i] ?? "?"}`);
+  if (r.items.length > 60) lines.push(`- … and ${r.items.length - 60} more files`);
+  return [`Plain line: ${importsCount(r)}`, "", ...lines].join("\n");
+}
+
+/** The time to wait after an import for the next one, before the model writes the line of the run. */
+const IMPORTS_WAIT_MS = 3000;
+const importTimers = new Map<string, NodeJS.Timeout>();
+
+/** Write the line of the run of imports that ends the thread, when no import follows for a moment. */
+export function scheduleImportsSummary(app: App, threadId: string) {
+  if (!app.config.agents) return;
+  clearTimeout(importTimers.get(threadId));
+  const timer = setTimeout(() => {
+    importTimers.delete(threadId);
+    summarizeImports(app, threadId).catch((e) => console.error("imports summary:", e));
+  }, IMPORTS_WAIT_MS);
+  // A timer that waits for the model does not keep the server alive.
+  timer.unref();
+  importTimers.set(threadId, timer);
+}
+
+/** Write the line of the last run of imports of the thread, on its last import. */
+async function summarizeImports(app: App, threadId: string): Promise<void> {
+  const r = rowsOf(app.items(threadId)).findLast((x): x is Imports => x.kind === "imports");
+  const last = r?.items.at(-1);
+  if (!r || !last || (last.kind === "change" && last.data.runSize === r.items.length)) return;
+  const a = parseAnswer(await ask(app, `${IMPORTS_PROMPT}\n\n<files>\n${importsDigest(r)}\n</files>`) ?? "");
+  if (!a) { console.error(`summary: no summary for the imports ${r.key}`); return; }
+  app.updateItem(last.id, { runSummary: a.turn, runSize: r.items.length });
 }

@@ -142,12 +142,28 @@ export function foldImports(rows: Row[]): Row[] {
   return out;
 }
 
-/** The line of a row of imports, for example "dylan added 12 files to assets/images". */
+/** The path in the project of each import of a row, from the reason of its change. */
+export function importPaths(r: Imports): (string | undefined)[] {
+  return r.items.map((it) => (it.kind === "change" ? / as (\S+)$/.exec(it.data.reason)?.[1] : undefined));
+}
+
+/**
+ * The line of a row of imports. The small model writes it, for example
+ * "dylan added 2 storyboard images and a reference video". Until it does,
+ * the line names the count and the folder: "dylan added 12 files to assets/images".
+ */
 export function importsLabel(r: Imports): string {
-  const paths = r.items.map((it) => (it.kind === "change" ? / as (\S+)$/.exec(it.data.reason)?.[1] : undefined));
-  const dirs = new Set(paths.map((p) => p?.replace(/\/[^/]*$/, "")));
+  const who = r.items[0].author ?? "someone";
+  const last = r.items[r.items.length - 1];
+  if (last.kind === "change" && last.data.runSummary && last.data.runSize === r.items.length) return `${who} ${last.data.runSummary}`;
+  return `${who} ${importsCount(r)}`;
+}
+
+/** The plain line of a row of imports, with no person: the count and the folder. The model starts from it. */
+export function importsCount(r: Imports): string {
+  const dirs = new Set(importPaths(r).map((p) => p?.replace(/\/[^/]*$/, "")));
   const dir = dirs.size === 1 ? [...dirs][0] : undefined;
-  return `${r.items[0].author ?? "someone"} added ${r.items.length} files to ${dir ?? "the project"}`;
+  return `added ${r.items.length} files to ${dir ?? "the project"}`;
 }
 
 /** The turns of a group, in order. */
