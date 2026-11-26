@@ -26,7 +26,7 @@ test("an answer that does not match the schema names the first problem and its p
   assert.equal(r.ok, false);
   if (!r.ok) assert.equal(r.problem, "at 1.title: expected string (and 1 more)");
   const status = checkAnswer(Thread, { ...thread, status: "asleep" });
-  if (!status.ok) assert.equal(status.problem, 'at status: expected "idle" or "starting" or "running" or "error"');
+  if (!status.ok) assert.equal(status.problem, 'at status: expected "idle" or "starting" or "running" or "done" or "question" or "error"');
   else assert.fail("a status that the schema does not name passed");
   const html = checkAnswer(Ok, "<html>a proxy page</html>");
   assert.equal(html.ok, false);

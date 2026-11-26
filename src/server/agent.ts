@@ -56,6 +56,7 @@ export function preamble(app: App, t: ThreadRow): string {
     "",
     "A person does not read each message of a turn. The chat folds the turn into one row and shows only your last message. Make the last message complete: what you did, what you found, what you showed in the space, and what the person must decide or do. Do not refer to an earlier message of the turn for these.",
     "Messages start with the name of the person who wrote them. Several people can write to this thread.",
+    "When you need an answer from a person before you can continue, run `cograph ask \"<question>\"`, then stop the turn. Do not use it for a turn that only reports what you did.",
     "Never merge a branch and never push. An approval by a person puts the branch into the merge queue.",
   ].join("\n");
 }
@@ -124,6 +125,7 @@ class Session {
     this.busy = true;
     if (this.idleTimer) { clearTimeout(this.idleTimer); this.idleTimer = null; }
     this.app.updateItem(m.itemId, { queued: false });
+    this.app.asked.delete(this.threadId);
     this.app.updateThread(this.threadId, { status: "running" });
     const content: UserContent = [{ type: "text", text: `${m.author}: ${m.text}` }];
     for (const img of m.images ?? []) {
@@ -248,7 +250,7 @@ class Session {
         });
         summarizeTurn(app, tid, end.id).catch((e) => console.error("turn summary:", e));
         this.busy = false;
-        app.updateThread(tid, { status: "idle" });
+        app.updateThread(tid, { status: app.asked.delete(tid) ? "question" : "done" });
         // The agent can merge main or commit in its turn.
         recountBehind(app, app.thread(tid).project_id);
         this.pump();

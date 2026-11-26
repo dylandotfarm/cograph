@@ -36,7 +36,8 @@ export type Problem = z.infer<typeof Problem>;
 export const ThreadKind = z.enum(["general", "script", "board", "shot", "sequence", "sound", "edit", "merge", "skill"]);
 export type ThreadKind = z.infer<typeof ThreadKind>;
 /** What the agent of a thread does now. */
-export const ThreadStatus = z.enum(["idle", "starting", "running", "error"]);
+/** "done": the last turn ended. "question": the last turn ended with a question for a person (`cograph ask`). */
+export const ThreadStatus = z.enum(["idle", "starting", "running", "done", "question", "error"]);
 export type ThreadStatus = z.infer<typeof ThreadStatus>;
 /** Where a thread is in its life. A settled thread is "approved" until its branch merges. */
 export const ThreadState = z.enum(["active", "approved", "merged", "archived"]);

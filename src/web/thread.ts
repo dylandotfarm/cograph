@@ -6,7 +6,7 @@ import * as z from "zod/mini";
 import { h, clear, act, toast, namePasted } from "./dom.js";
 import { post, fileToBase64 } from "./api.js";
 import { state, currentThread } from "./state.js";
-import { type Item, Merging, Ok, Thread } from "../api/types.js";
+import { type Item, Ok, Thread } from "../api/types.js";
 import { makeList, paintList, type ChatList } from "./chat.js";
 
 /** A drawover or a card of the space that waits in the composer, to go with the next message. */
@@ -82,7 +82,6 @@ function header(t: Thread): HTMLElement {
       !closed && t.behind > 0 ? syncButton(t) : null),
     h("div.btns", null,
       t.status === "running" ? h("button", { onclick: () => act(() => post(`/api/threads/${t.id}/interrupt`, Ok), "interrupted") }, "■ stop") : null,
-      !closed && t.state !== "approved" ? h("button.ok", { title: "you are done with this thread: its branch goes into the merge queue, and the queue merges it into main", onclick: () => { if (confirm(`Settle "${t.title}"? Its branch goes into the merge queue.`)) act(() => post(`/api/threads/${t.id}/settle`, Merging, {}), "settling: the branch is in the merge queue"); } }, "✓ settle") : null,
     ));
 }
 
