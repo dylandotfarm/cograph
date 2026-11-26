@@ -71,11 +71,6 @@ export function renderThread(el: HTMLElement, item?: Item) {
   requestAnimationFrame(() => { if (list) list.el.scrollTop = list.el.scrollHeight; });
 }
 
-/** What a person calls the state of a thread. */
-export function stateLabel(s: string): string {
-  return s === "approved" ? "settling" : s === "merged" ? "settled" : s;
-}
-
 function header(t: Thread): HTMLElement {
   const closed = t.state === "merged" || t.state === "archived";
   return h("div.thread-head", null,
@@ -85,10 +80,6 @@ function header(t: Thread): HTMLElement {
         if (title?.trim()) act(() => post(`/api/threads/${t.id}/rename`, Thread, { title }));
       } }, t.kind !== "general" ? [h("span.kind", null, `[${t.kind}]`), " "] : null, t.title),
       !closed && t.behind > 0 ? syncButton(t) : null),
-    h("div.meta", null,
-      h("span", null, t.branch), " · ", h(`span.state-${t.state}`, null, stateLabel(t.state)), " · ",
-      h(`span.st-${t.status}`, null, t.status === "running" ? "working…" : t.status),
-      t.target ? [" · ", h("span", null, t.target)] : null),
     h("div.btns", null,
       t.status === "running" ? h("button", { onclick: () => act(() => post(`/api/threads/${t.id}/interrupt`, Ok), "interrupted") }, "■ stop") : null,
       !closed && t.state !== "approved" ? h("button.ok", { title: "you are done with this thread: its branch goes into the merge queue, and the queue merges it into main", onclick: () => { if (confirm(`Settle "${t.title}"? Its branch goes into the merge queue.`)) act(() => post(`/api/threads/${t.id}/settle`, Merging, {}), "settling: the branch is in the merge queue"); } }, "✓ settle") : null,

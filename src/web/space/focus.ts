@@ -11,7 +11,7 @@ import { mountReview } from "../review.js";
 import { currentThread, state } from "../state.js";
 import { addText, load } from "./data.js";
 import { inkToChat } from "./ink.js";
-import { kindLabel, OLD_PREVIEW, size } from "./posters.js";
+import { OLD_PREVIEW, size } from "./posters.js";
 import { fit, type SpaceView } from "./view.js";
 
 export function paintBar(sv: SpaceView) {
@@ -22,7 +22,7 @@ export function paintBar(sv: SpaceView) {
   // A settled space has no tools, so it shows no bar until a card is open.
   sv.bar.hidden = !focus && closed;
   clear(sv.bar,
-    focus ? [h("button.small", { onclick: () => closeFocus(sv), title: "back to the space (esc)" }, "◀ space"), h("span.ftitle", null, ` ${focus.item.title} `), h("span.dim", null, kindLabel(focus.item)), h("span.spacer")] : null,
+    focus ? [h("button.small", { onclick: () => closeFocus(sv), title: "back to the space (esc)" }, "◀ space"), h("span.ftitle", null, ` ${focus.item.title} `), h("span.spacer")] : null,
     !focus && !closed ? [
       ink.bar,
       ink.draft.length ? h("button.primary.small", { title: "a drawing on one card becomes a drawover on that card; a drawing across the canvas goes as a snapshot", onclick: () => inkToChat(sv) }, "→ add to chat") : null,
