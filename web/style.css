@@ -108,8 +108,6 @@ input[type=checkbox] { min-height: 0; }
 .thread-head .title { font-weight: bold; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .thread-head .kind { color: var(--accent); }
 .thread-head .btns button { font-size: 12px; padding: 0 6px; }
-.state-approved { color: var(--success); }
-.state-merged { color: var(--accent); }
 .st-running { color: var(--working); }
 .st-error { color: var(--danger); }
 .items { flex: 1; overflow-y: auto; padding: 6px 10px; }
