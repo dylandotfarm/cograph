@@ -37,7 +37,9 @@ function python(dir) {
     if (!existsSync(py) && !run("python3", ["-m", "venv", venv], ".")) return false;
     if (!run(py, ["-m", "pip", "install", "--quiet", "--disable-pip-version-check", "-r", req], ".")) return false;
   }
-  return run(join(".venv", "bin", "python"), ["-m", "unittest", "discover", "-s", "tests", "-t", "."], dir);
+  // A tests/ folder with __init__.py is a package, and its tests import it from the skill folder.
+  const top = existsSync(join(dir, "tests", "__init__.py")) ? ["-t", "."] : [];
+  return run(join(".venv", "bin", "python"), ["-m", "unittest", "discover", "-s", "tests", ...top], dir);
 }
 
 function node(dir) {

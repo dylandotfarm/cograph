@@ -1,6 +1,6 @@
 ---
 name: cograph
-description: The cograph work loop for an agent in a cograph thread — check, look, commit with a change record, render for review, answer review notes, find the tool skills for an app, and deliver artifacts in the format that a person asks for. Use at the start of every cograph task and whenever review notes arrive.
+description: The cograph work loop for an agent in a cograph thread — check, look, commit with a change record, render for review, answer review notes, find the tool skills for an app, make a skill from the work of a thread or from a video, and deliver artifacts in the format that a person asks for. Use at the start of every cograph task and whenever review notes arrive.
 ---
 
 # The cograph loop
@@ -59,6 +59,81 @@ The skills for creative tools (Premiere, After Effects, Blender, Nuke and others
    This prints `SKILL.md` and the files of the skill (scripts and tests), with the folder that holds them.
 
 `cograph skills list [--app <id>]` prints the whole catalog. If no skill fits, do the work with the tools that you have, and say that the library has no skill for it.
+
+`find`, `read` and `list` also see the skills of this project, in `skills/`. A project skill comes first, and it hides a library skill with the same name.
+
+## Make a skill
+
+A person can ask for a skill in the conversation: "That was a great effect. Log the thought process behind it as a skill." "Here is a video of how I set up my files. Watch it and make a skill for it."
+
+### 1. Get the scope
+
+A skill is for this project or for all projects. If the request does not say which, ask the person.
+
+- **This project**: a house style, a rule of the client, the file layout of this job. The skill goes in `skills/<name>/` of your worktree, and lands with `cograph change`, as other work.
+- **All projects**: a technique that does not depend on the project. The skill goes on a branch of the library. A person approves it before it merges.
+
+Do not put a skill in `.claude/skills/`. That folder holds only the loop skills, and Claude Code lists each of them in each turn.
+
+### 2. Make the folder
+
+```
+cograph skills new warm-glow --scope project --description "A glow that reads as a light: a sharp core and a soft outer pass"
+cograph skills new lens-flare --scope all
+```
+
+The command prints the folder. It holds `SKILL.md` with headings to fill in, `skill.json` with `source` set to this thread and its commits, `scripts/` and `tests/`. Write the description on one line: the finder reads it to choose a skill. In `skill.json`, set `apps` (the IDs of the apps, as `cograph tools` names them; empty when the skill needs no app), `routes` (`file`, `headless`, `instance` or `computer`) and `runsOn` (`server`, `worker` or `instance`). A skill for all projects is in a folder outside your worktree; write it there.
+
+### 3. Write the skill from the work of this thread
+
+You have what you need in the thread:
+
+- the messages of the person, with the notes and the drawovers;
+- the change log (`cograph changes`): why each change happened, and which note it answered;
+- the scripts that you wrote and ran, and the files that you changed;
+- the renders, and the approval.
+
+Keep the reasons, not only the steps. For example: "The glow reads as a light, not a blur, because the core stays sharp and only the outer pass is blurred. The person asked for less bloom on frame 40, so the outer radius is 0.6 of the first try." Put the scripts and the parameters in `scripts/` as files. Name the approved render as the example of the result.
+
+### 4. Write the skill from a video
+
+A video that a person drops gets a review package: a JPEG for each frame and a contact sheet.
+
+1. Read the contact sheet. Then find the frames where the picture changes, and read them:
+
+   ```
+   mkdir -p .cograph/scenes
+   ffmpeg -i talk.mp4 -vf "select='gt(scene,0.3)',showinfo" -vsync vfr .cograph/scenes/%04d.png 2>&1 | grep pts_time
+   ```
+
+2. Read the words of the sound, with a time for each line:
+
+   ```
+   cograph transcribe talk.mp4 -o .cograph/talk.txt
+   ```
+
+   If the command says that the machine has no speech-to-text program, tell the person, and work from the pictures.
+3. Write the steps, with a frame number or a time for each step. Ask the person about each step that the video does not make clear. Do not guess.
+4. Write the skill. Name the video in `SKILL.md` as the reference.
+
+A video that sets up files (folder names, file names, project templates) can often become a script. Write the script in `scripts/`, and run it once in a scratch folder to check it.
+
+### 5. Learn from public skills (optional)
+
+```
+cograph skills scout "JSX scripts that build an After Effects comp from JSON"
+```
+
+The scout reads the web and runs no code. It returns the URL, the license and a note for each source. Read a source before you use any of it. Keep only what the license lets you use, and name each source in `source` of `skill.json`.
+
+### 6. Show it, and land it
+
+Show `SKILL.md` to the person with `cograph show <the folder>/SKILL.md`, and change it for each note. Run `cograph skills list` to check that the skill reads correctly. Then:
+
+- **This project**: `cograph change -m "<why>"`.
+- **All projects**: `cograph skills submit <name> -m "<why>"`. A person approves it with `cograph skills approve <name>`. To answer a note after the submit, change the files and submit again. When a person does not want the skill, or the merge fails, close the change with `cograph skills drop <name>`; then the skill is free for a new change.
+
+`cograph skills promote <name>` copies a skill of this project to a new branch of the library, and submits it. Use it when a person asks for a project skill in all projects.
 
 ## 2. Change the source
 
@@ -192,7 +267,7 @@ A reference file is read-only (a link into the store). A working file is a copy 
 
 ## Rules
 
-- Work only in your worktree.
+- Work only in your worktree. The one exception is the folder of a skill for all projects that `cograph skills new --scope all` prints.
 - Never push and never merge into main. A person approves; the merge queue merges.
 - `cograph sync` merges main into your branch when you need work that merged after your thread started.
 - If a task is not possible in the format, say so. Do not fake it with an image of text.

@@ -200,6 +200,23 @@ CREATE TABLE IF NOT EXISTS fleet_messages (
   data TEXT NOT NULL,
   created TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS library_changes (
+  id TEXT PRIMARY KEY,
+  skill TEXT NOT NULL,
+  branch TEXT NOT NULL,
+  worktree TEXT NOT NULL,
+  dir TEXT NOT NULL,
+  target TEXT NOT NULL,
+  status TEXT NOT NULL,
+  thread_id TEXT,
+  project_id TEXT,
+  created_by TEXT NOT NULL,
+  approved_by TEXT,
+  commit_sha TEXT,
+  message TEXT,
+  created TEXT NOT NULL,
+  updated TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS workers (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
@@ -412,6 +429,27 @@ export interface FleetMessageRow {
   /** JSON: the data of the message. */
   data: string;
   created: string;
+}
+
+export interface LibraryChangeRow {
+  id: string;
+  skill: string;
+  branch: string;
+  /** The worktree of the branch, in the home of the server. */
+  worktree: string;
+  /** The folder of the skill in the worktree. */
+  dir: string;
+  /** The branch of the library repository that the change merges into. */
+  target: string;
+  status: "draft" | "submitted" | "merged" | "dropped";
+  thread_id: string | null;
+  project_id: string | null;
+  created_by: string;
+  approved_by: string | null;
+  commit_sha: string | null;
+  message: string | null;
+  created: string;
+  updated: string;
 }
 
 export interface WorkerRow {

@@ -53,3 +53,21 @@ A skill must have one of the two files. When a test needs an app that the machin
 ## The catalog
 
 `npm run build` writes `catalog.json` in this folder: the name, the description, the apps, the routes and `runsOn` of each skill. The build stops when a skill folder is not correct, and names the problem. git does not keep `catalog.json`.
+
+## A skill for all projects
+
+An agent makes a new skill with `cograph skills new <name> --scope all`, or copies a project skill here with `cograph skills promote <name>`. The skill does not go into this folder at once:
+
+1. The server makes a branch `skill/<name>-<id>` of the git repository that holds this folder, with a worktree in the home of the server. The agent writes the skill in that worktree.
+2. `cograph skills submit <name> -m "<why>"` checks the skill and commits it on the branch.
+3. A person runs `cograph skills approve <name>`. The server merges the branch into the branch that the library repository has checked out.
+
+`cograph skills changes` lists each change and its state: `draft`, `submitted`, `merged` or `dropped`. Only one change at a time can hold a skill. `cograph skills drop <name>` closes a change with no merge: it removes the worktree, deletes the branch, and frees the skill. A person can drop each change, and an agent can drop the changes of its own thread.
+
+Before you approve a change, make sure that the library repository has the correct branch checked out, and that the library folder has no changes that nobody committed. The server refuses the merge if it does.
+
+This folder is in the cograph repository now, so an approved skill is a merge commit in the cograph checkout of the server. When the library moves to a repository of its own, set `COGRAPH_LIBRARY` to its folder.
+
+## A skill for one project
+
+A skill for one project is in `skills/<name>/` of the project, with the same files. It lands with `cograph change`, as other work. `cograph skills find`, `read` and `list` see the project skills first, and a project skill hides a library skill with the same name.

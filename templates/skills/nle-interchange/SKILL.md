@@ -20,5 +20,6 @@ cograph export edl sequence:<id>        exports/<id>.edl          (CMX 3600, for
 
 These exports turn cograph work into a new file. To read or change a file that comes from an editor, use a skill of the library. Run `cograph skills read <name>`:
 
+- `premiere-interchange`: an FCP7 XML or an OTIO that a person exported from Premiere Pro.
 - `avid-interchange`: an AAF, ALE or EDL from Avid Media Composer, or an AVB bin.
 - `fcpxml`: FCPXML for Final Cut Pro.

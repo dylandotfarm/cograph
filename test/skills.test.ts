@@ -107,7 +107,7 @@ test("the answer of the finder keeps only the skills of the catalog, once each, 
   const r = readFinderAnswer(skills, { skills: [
     { name: "premiere-interchange", why: "it reads the XML\nmore" }, { name: "not-a-skill", why: "x" }, { name: "premiere-interchange", why: "again" },
   ] });
-  assert.deepEqual(r, [{ name: "premiere-interchange", why: "it reads the XML", routes: ["file"], runsOn: "server", canRun: null }]);
+  assert.deepEqual(r, [{ name: "premiere-interchange", why: "it reads the XML", scope: "library", routes: ["file"], runsOn: "server", canRun: null }]);
   assert.equal(readFinderAnswer(skills, { wrong: true }), null);
 });
 
@@ -146,11 +146,11 @@ test("an agent in a thread runs cograph skills find, read and list", async () =>
   assert.doesNotMatch(found, /blender|aftereffects/);
   const read = await agentCli(t, ["skills", "read", "premiere-interchange"]);
   assert.match(read, /Run `scripts\/markers.py` on the XML/);
-  assert.match(read, new RegExp(`The files of premiere-interchange, in ${FIXTURE.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/premiere-interchange:\n  SKILL.md\n  scripts/markers.py`));
+  assert.match(read, new RegExp(`The files of premiere-interchange \\(the library\\), in ${FIXTURE.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/premiere-interchange:\n  SKILL.md\n  scripts/markers.py`));
   const list = await agentCli(t, ["skills", "list", "--app", "org.blender.Blender"]);
   assert.match(list, /^blender-headless {2}\[headless; worker\] {2}org\.blender\.Blender\n/);
   const none = await agentCli(t, ["skills", "find", "a cup of tea"]);
-  assert.match(none, /no skill in the library fits this request/);
+  assert.match(none, /no skill in the project or the library fits this request/);
 });
 
 test("a project gets the loop skills and not the library", async () => {
