@@ -36,7 +36,7 @@ export class SpringKeys {
     return this.s !== null;
   }
 
-  /** A tool key goes down. A repeat of a key that is down does nothing. */
+  /** A tool key goes down. The caller does not send a repeat. */
   down(tool: Tool, key: string, now: number) {
     this.end(now);
     this.s = press(this.get(), tool, key, now);
