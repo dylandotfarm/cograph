@@ -107,7 +107,6 @@ input[type=checkbox] { min-height: 0; }
 .thread-head { padding: 6px 10px; border-bottom: 1px solid var(--line); }
 .thread-head .title { font-weight: bold; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .thread-head .kind { color: var(--accent); }
-.thread-head .meta { color: var(--muted); font-size: 12px; }
 .thread-head .btns button { font-size: 12px; padding: 0 6px; }
 .state-approved { color: var(--success); }
 .state-merged { color: var(--accent); }
