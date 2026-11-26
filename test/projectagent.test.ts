@@ -132,3 +132,11 @@ test("a new name of a client shows on its past messages to the project agent", a
 test("each event of the hub matches its schema", () => {
   assert.deepEqual(eventProblems, []);
 });
+
+test("a deleted project stops the chat of its project agent", async () => {
+  const p = await s.app.createProject("short-lived", "empty", asker);
+  s.app.db.insert("project_messages", { project_id: p.id, kind: "user", author: owner.name, data: JSON.stringify({ text: "hello" }), created: new Date().toISOString() });
+  await s.app.deleteProject(p.id);
+  assert.equal(s.app.db.get("SELECT 1 FROM project_messages WHERE project_id = ?", p.id), undefined);
+  assert.equal(s.projectAgents.busy(p.id), false);
+});

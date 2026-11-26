@@ -102,16 +102,20 @@ interface Chat {
   busy: boolean;
   queue: { text: string; actor: Actor }[];
   current: ReturnType<typeof query> | null;
+  /** True when the project is deleted. A turn that still runs writes nothing more. */
+  closed: boolean;
 }
 
 export class ProjectAgents {
   private chats = new Map<string, Chat>();
 
-  constructor(private s: CoreServices) {}
+  constructor(private s: CoreServices) {
+    s.app.onProjectStop = (id) => this.stop(id);
+  }
 
   private chat(projectId: string): Chat {
     let c = this.chats.get(projectId);
-    if (!c) { c = { busy: false, queue: [], current: null }; this.chats.set(projectId, c); }
+    if (!c) { c = { busy: false, queue: [], current: null, closed: false }; this.chats.set(projectId, c); }
     return c;
   }
 
@@ -143,6 +147,16 @@ export class ProjectAgents {
     await this.chats.get(projectId)?.current?.interrupt().catch(() => {});
   }
 
+  /** Stop the chat of a project that goes away: the turn that runs, and the messages that wait. */
+  async stop(projectId: string) {
+    const c = this.chats.get(projectId);
+    if (!c) return;
+    c.closed = true;
+    c.queue = [];
+    this.chats.delete(projectId);
+    await c.current?.interrupt().catch(() => {});
+  }
+
   private setBusy(projectId: string, busy: boolean) {
     this.chat(projectId).busy = busy;
     this.s.app.hub.emit({ type: "project-chat-busy", projectId, busy });
@@ -153,14 +167,15 @@ export class ProjectAgents {
     if (c.busy || c.queue.length === 0) return;
     const m = c.queue.shift()!;
     this.setBusy(projectId, true);
-    this.turn(projectId, m).catch((e) => this.add(projectId, "error", null, { text: errorMessage(e) })).finally(() => {
+    this.turn(projectId, c, m).catch((e) => { if (!c.closed) this.add(projectId, "error", null, { text: errorMessage(e) }); }).finally(() => {
       c.current = null;
+      if (c.closed) return;
       this.setBusy(projectId, false);
       this.pump(projectId);
     });
   }
 
-  private async turn(projectId: string, m: { text: string; actor: Actor }) {
+  private async turn(projectId: string, c: Chat, m: { text: string; actor: Actor }) {
     const { app } = this.s;
     const p = app.project(projectId);
     const ctx: ops.OpsCtx = { s: this.s, projectId, asker: m.actor };
@@ -183,8 +198,17 @@ export class ProjectAgents {
         systemPrompt: { type: "preset", preset: "claude_code", append: prompt(this.s, projectId) },
       },
     });
-    this.chat(projectId).current = q;
-    for await (const msg of q) this.handle(projectId, msg);
+    c.current = q;
+    try {
+      for await (const msg of q) {
+        if (c.closed) break;
+        this.handle(projectId, msg);
+      }
+    } catch (e) {
+      // A session that cannot resume fails each turn. The next turn starts a new session.
+      if (p.agent_session && !c.closed) app.db.run("UPDATE projects SET agent_session = NULL WHERE id = ?", projectId);
+      throw e;
+    }
   }
 
   private handle(projectId: string, m: SDKMessage) {
