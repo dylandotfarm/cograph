@@ -146,8 +146,7 @@ function composer(t: Thread): HTMLElement {
     showFiles();
   });
   const wrap = h("div.composer", null, files, mentions.el, h("div.composer-row", null, ta, h("div.btns", null,
-    h("button", { onclick: () => fileInput.click() }, "+ file"), fileInput,
-    h("button.primary", { onclick: send, title: "send" }, "⏎"))));
+    h("button", { onclick: () => fileInput.click() }, "+ file"), fileInput)));
   wrap.addEventListener("dragover", (e) => { e.preventDefault(); wrap.classList.add("drop"); });
   wrap.addEventListener("dragleave", () => wrap.classList.remove("drop"));
   wrap.addEventListener("drop", (e) => {
