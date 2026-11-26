@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { rowsOf, turnsOf, outputsOf, replyOf, outputTitle, groupTurns, runningTurn, type Turn, type Group } from "../src/api/turns.ts";
-import { Agents } from "../src/server/agent.ts";
+import { Agents, preamble } from "../src/server/agent.ts";
 import { turnDigest, parseAnswer } from "../src/server/summary.ts";
 import type { Item } from "../src/api/types.ts";
 
@@ -132,4 +132,11 @@ test("a stop during a turn ends the turn, so the next message starts a turn of i
   (agents as unknown as { session(id: string): unknown }).session("t2");
   await agents.stop("t2");
   assert.equal(added.length, 1);
+});
+
+test("the preamble tells the agent that a person reads only its last message", () => {
+  const thread = { id: "abcdef0123", title: "Logo sting", kind: "shot", branch: "shot/logo" } as Parameters<typeof preamble>[1];
+  const text = preamble({} as Parameters<typeof preamble>[0], thread);
+  assert.match(text, /shows only your last message/);
+  assert.match(text, /Make the last message complete/);
 });

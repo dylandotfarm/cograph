@@ -22,7 +22,7 @@ interface Queued {
   itemId: string;
 }
 
-function preamble(app: App, t: ThreadRow): string {
+export function preamble(app: App, t: ThreadRow): string {
   const kindHint: Record<string, string> = {
     script: "This thread works on the brief, the script and the shot list (brief.md, script.md). Nothing renders here.",
     board: "This thread makes or changes a board in boards/. A person reviews the board in the client, draws on its frames and writes notes. Use `cograph still` to look at a board frame.",
@@ -53,6 +53,7 @@ function preamble(app: App, t: ThreadRow): string {
     "5. When a person asks for an artifact, make the file in the format that they ask for (any format: a PSD, an SVG, a zip of an After Effects collect, p5.js code, a text file), with any tool you have. Deliver it with `cograph artifact <file> --of <the approved item> --request \"<what they asked for>\"`. An artifact can deliver an approved item in another format.",
     "6. Stop the turn and say what you did. Feedback comes in the chat: text, files and cards from the space, and drawovers (an image of a drawing plus a JSON of its shapes; `cograph crop <id> --shape N` gives a full-size crop of one shape). Answer it, then show the next version.",
     "",
+    "A person does not read each message of a turn. The chat folds the turn into one row and shows only your last message. Make the last message complete: what you did, what you found, what you showed in the space, and what the person must decide or do. Do not refer to an earlier message of the turn for these.",
     "Messages start with the name of the person who wrote them. Several people can write to this thread.",
     "Never merge a branch and never push. An approval by a person puts the branch into the merge queue.",
   ].join("\n");
