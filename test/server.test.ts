@@ -627,3 +627,25 @@ test("a settled thread keeps its history and comes back with its worktree", asyn
 test("each event of the hub matches the schema that the browser reads it with", () => {
   assert.deepEqual(eventProblems, []);
 });
+
+test("a large image card has a small copy for the canvas, and a small image comes back as it is", async () => {
+  const [p] = await call("GET", "/api/projects");
+  const t = await call("POST", `/api/projects/${p.id}/threads`, { title: "thumbs", kind: "general" });
+  const { createCanvas, loadImage } = await import("@napi-rs/canvas");
+  const add = async (name: string, w: number, h: number) => {
+    const res = await fetch(`${base}/api/threads/${t.id}/space/file?name=${name}`, { method: "POST", headers: { authorization: `Bearer ${owner}` }, body: createCanvas(w, h).toBuffer("image/png") });
+    return (await res.json()).id as string;
+  };
+  const thumb = (id: string) => fetch(`${base}/api/space/${id}/thumb`, { headers: { authorization: `Bearer ${owner}` } });
+  const big = await add("big.png", 2400, 1200);
+  for (let i = 0; i < 2; i++) {
+    // The second request reads the copy that the first one made.
+    const res = await thumb(big);
+    assert.equal(res.headers.get("content-type"), "image/webp");
+    const img = await loadImage(Buffer.from(await res.arrayBuffer()));
+    assert.deepEqual([img.width, img.height], [800, 400]);
+  }
+  const res = await thumb(await add("small.png", 300, 200));
+  assert.equal(res.headers.get("content-type"), "image/png");
+  assert.equal((await loadImage(Buffer.from(await res.arrayBuffer()))).width, 300);
+});

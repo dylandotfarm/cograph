@@ -57,7 +57,7 @@ function renderPoster(it: SpaceCard, r: Render | null | undefined): HTMLElement 
   }
   const mid = Math.floor((r.info?.frames ?? 1) / 2);
   const media = h("div.card-media", null,
-    h("img", { src: mediaUrl(`/api/renders/${r.id}/file/frames/${String(mid).padStart(5, "0")}.jpg`), loading: "lazy", draggable: "false" }),
+    h("img", { src: mediaUrl(`/api/renders/${r.id}/file/frames/${String(mid).padStart(5, "0")}.jpg`), loading: "lazy", decoding: "async", draggable: "false" }),
     h("span.badge", null, `▶ ${r.info?.frames ?? "?"} frames${r.info?.hasAudio ? " ♪" : ""}`),
     r.checks && it.kind === "render" ? h(`span.badge.right.${r.checks.status}`, null, `checks ${r.checks.status}`) : null,
     r.review && r.review !== "none" ? h(`span.badge.bottom.review-state.${r.review}`, null, r.review) : null);
@@ -84,7 +84,8 @@ function addPlayButton(media: HTMLElement, renderId: string, fps: number) {
 
 function imagePoster(sv: SpaceView, it: SpaceCard): HTMLElement {
   const shapes = sv.notes.filter((n) => n.item_id === it.id && !n.parent_id && n.status !== "resolved").flatMap((n) => n.shapes);
-  const img = h("img", { src: mediaUrl(`/api/space/${it.id}/file`), loading: "lazy", draggable: "false" }) as HTMLImageElement;
+  // The card shows a small copy. The focus view shows the image itself.
+  const img = h("img", { src: mediaUrl(`/api/space/${it.id}/thumb`), loading: "lazy", decoding: "async", draggable: "false" }) as HTMLImageElement;
   const wrap = h("div.card-media", null, img);
   if (shapes.length) {
     // The drawings of the open notes, over the image.

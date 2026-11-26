@@ -290,6 +290,9 @@ details summary { cursor: pointer; color: var(--muted); }
   background-color: #110f16; background-image: radial-gradient(#2a2633 1px, transparent 1px); background-size: 24px 24px; }
 .space-stage.drop { outline: 2px dashed var(--accent); outline-offset: -6px; }
 .space-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+/* While the view moves, the browser moves the cards as one image and does not draw them again. */
+.space-world.moving { will-change: transform; }
+.space-world.far .card { box-shadow: none; }
 .space-focus { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .space-focus[hidden], .space-stage[hidden] { display: none; }
 .focus-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }

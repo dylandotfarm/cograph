@@ -71,7 +71,7 @@ export function toChat(it: SpaceCard) {
   const th = currentThread();
   if (!th) return;
   const render = it.render;
-  const thumb = it.kind === "media" && it.meta?.class === "image" ? mediaUrl(`/api/space/${it.id}/file`)
+  const thumb = it.kind === "media" && it.meta?.class === "image" ? mediaUrl(`/api/space/${it.id}/thumb`)
     : render?.status === "done" ? mediaUrl(`/api/renders/${render.id}/file/frames/00000.jpg`) : undefined;
   addToChat(th.id, { kind: "item", id: it.id, label: it.title, thumb });
 }
