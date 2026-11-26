@@ -73,7 +73,7 @@ function message(m: ProjectMessage): HTMLElement {
 function paintLog(v: ProjectChatView) {
   const atBottom = v.log.scrollHeight - v.log.scrollTop - v.log.clientHeight < 40;
   clear(v.log,
-    v.messages.length ? v.messages.map(message) : h("div.dim", null, "Ask about the threads, the merge queue, the goals, the assets or the fleet."),
+    v.messages.map(message),
     v.busy ? h("div.fmsg.dim", null, h("span.spin", null, "◐"), " working…") : null);
   if (atBottom) v.log.scrollTop = v.log.scrollHeight;
 }

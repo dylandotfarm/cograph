@@ -83,7 +83,10 @@ input[type=checkbox] { min-height: 0; }
 .sidebar .row .glyph { width: 1ch; color: var(--muted); }
 .sidebar .row .name { flex: 1; overflow: hidden; text-overflow: ellipsis; }
 .sidebar .row .meta { color: var(--subtle); font-size: 11px; }
-.sidebar .row.project { font-weight: bold; }
+/* A project row has a border like a thread chip: a click opens the project, not only the fold. */
+.sidebar .row.project { font-weight: bold; border: 1px solid var(--line); margin: 4px 0; padding: 0 4px; }
+.sidebar .row.project:hover { border-color: var(--border); }
+.sidebar .row.project.on { border-color: var(--accent); }
 .sidebar .row.project .meta { font-weight: normal; }
 
 /* A thread chip: the title and the status corner, then the target or the kind and the age. */

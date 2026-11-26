@@ -43,7 +43,7 @@ export function mountMain(el: HTMLElement): () => void {
     else if (row.current && busy && row.approved) status = [h("span.dim", null, `the approved v${row.approved.version} · rendering main ${data.head.slice(0, 8)}: ${row.current.status} ${Math.round((row.current.progress ?? 0) * 100)}%`)];
     else if (row.current) status = [h("span.dim", null, `v${row.current.version} · the render of main ${data.head.slice(0, 8)}${busy ? ` · ${row.current.status} ${Math.round((row.current.progress ?? 0) * 100)}%` : ""}`)];
     else if (row.approved) status = [h("span.warn", null, `the approved v${row.approved.version}; main changed after it `), h("button.small", { onclick: renderMain }, "render main")];
-    else status = [h("span.dim", null, "no render of this target yet "), h("button.small", { onclick: renderMain }, "render main")];
+    else status = [h("button.small", { onclick: renderMain }, "render main")];
     clear(bar,
       h("span.rtitle", null, "main "),
       h("select.input", { onchange: (e: Event) => { target = (e.target as HTMLSelectElement).value; paint(); } },
@@ -57,7 +57,7 @@ export function mountMain(el: HTMLElement): () => void {
     unmountPlayer = null;
     body.replaceChildren();
     if (id) unmountPlayer = mountReview(body, { renderId: id });
-    else body.append(h("div.empty", null, render ? `The render is ${render.status}…` : "Render main to see it here. The server renders it, so each machine shows the same pixels."));
+    else if (render) body.append(h("div.empty", null, `The render is ${render.status}…`));
   }
 
   // A render sends an event for each step of its progress: load at most twice a second.
