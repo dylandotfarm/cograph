@@ -12,6 +12,7 @@ import * as z from "zod/mini";
 import type { App } from "./app.js";
 import { findClaude } from "./claude.js";
 import type { Item } from "../api/types.js";
+import { parseImportReason } from "../api/imports.js";
 import { groupTurns, importPaths, importsCount, outputsOf, outputTitle, rowsOf, type Group, type Imports, type Turn } from "../api/turns.js";
 
 /** A small model, because each turn of each thread asks it. */
@@ -155,7 +156,7 @@ async function summarizeGroup(app: App, threadId: string, g: Group, endId: strin
 /** The files of a row of imports in words, for the model. A long run keeps its first 60 files. */
 export function importsDigest(r: Imports): string {
   const paths = importPaths(r);
-  const lines = r.items.slice(0, 60).map((it, i) => `- ${cut(it.kind === "change" ? /added (.+) to the project as /.exec(it.data.reason)?.[1] ?? "?" : "?", 120)} → ${paths[i] ?? "?"}`);
+  const lines = r.items.slice(0, 60).map((it, i) => `- ${cut((it.kind === "change" && parseImportReason(it.data.reason)?.name) || "?", 120)} → ${paths[i] ?? "?"}`);
   if (r.items.length > 60) lines.push(`- … and ${r.items.length - 60} more files`);
   return [`Plain line: ${importsCount(r)}`, "", ...lines].join("\n");
 }

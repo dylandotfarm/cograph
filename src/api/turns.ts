@@ -8,6 +8,7 @@
  * after the turn before it ends, not at the place of the message.
  */
 import type { Item } from "./types.js";
+import { parseImportReason } from "./imports.js";
 
 /** One turn of the agent. */
 export interface Turn {
@@ -144,7 +145,7 @@ export function foldImports(rows: Row[]): Row[] {
 
 /** The path in the project of each import of a row, from the reason of its change. */
 export function importPaths(r: Imports): (string | undefined)[] {
-  return r.items.map((it) => (it.kind === "change" ? / as (\S+)$/.exec(it.data.reason)?.[1] : undefined));
+  return r.items.map((it) => (it.kind === "change" ? parseImportReason(it.data.reason)?.path : undefined));
 }
 
 /**
@@ -155,7 +156,9 @@ export function importPaths(r: Imports): (string | undefined)[] {
 export function importsLabel(r: Imports): string {
   const who = r.items[0].author ?? "someone";
   const last = r.items[r.items.length - 1];
-  if (last.kind === "change" && last.data.runSummary && last.data.runSize === r.items.length) return `${who} ${last.data.runSummary}`;
+  // A line of the model that does not start with "added" does not read well after the name of the person.
+  const ok = last.kind === "change" && last.data.runSize === r.items.length && /^added\b/.test(last.data.runSummary ?? "");
+  if (ok) return `${who} ${last.data.runSummary}`;
   return `${who} ${importsCount(r)}`;
 }
 

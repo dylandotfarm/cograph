@@ -21,6 +21,7 @@ import { readManifest, writeManifest, materialize } from "./store.js";
 import { recordChange } from "./changes.js";
 import type { ThreadRow } from "./db.js";
 import { fileKind, ASSET_FOLDERS } from "../format/filekind.js";
+import { importReason } from "../api/imports.js";
 
 /** The folder under assets/ for a file name. */
 export function assetFolder(name: string): string {
@@ -59,7 +60,7 @@ export async function importIntoThread(app: App, t: ThreadRow, hash: string, nam
   // and an agent that writes assets.json at the same moment as the read and the write above can lose
   // one of the two entries. Both need the agent and a person to act within the same second.
   const id = randomUUID();
-  const reason = `${actor.name} added ${name} to the project as ${path}`;
+  const reason = importReason(actor.name, name, path);
   const before = (await git(t.worktree, ["rev-parse", "HEAD"])).stdout.trim();
   const blobBefore = await blob(t.worktree);
   const r = await git(t.worktree, ["commit", "-q", "-m", `${reason}\n\nCograph-Change: ${id}`, "--", "assets.json"], authorEnv(actor.name));

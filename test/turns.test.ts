@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { rowsOf, turnsOf, outputsOf, replyOf, outputTitle, groupTurns, runningTurn, importsLabel, type Turn, type Group, type Imports } from "../src/api/turns.ts";
 import { Agents } from "../src/server/agent.ts";
 import { turnDigest, parseAnswer, importsDigest } from "../src/server/summary.ts";
+import { importReason, parseImportReason } from "../src/api/imports.ts";
 import type { Item } from "../src/api/types.ts";
 
 let seq = 0;
@@ -135,7 +136,7 @@ test("a stop during a turn ends the turn, so the next message starts a turn of i
 });
 
 const imported = (id: string, path: string, author = "dylan"): Item =>
-  ({ ...base(id, author), kind: "change", data: { kind: "import", reason: `${author} added ${path.split("/").pop()} to the project as ${path}`, files: ["assets.json"] } } as unknown as Item);
+  ({ ...base(id, author), kind: "change", data: { kind: "import", reason: importReason(author, path.split("/").pop() ?? "", path), files: ["assets.json"] } } as unknown as Item);
 
 test("files that one person adds one after the other fold into one row", () => {
   const rows = rowsOf([
@@ -164,4 +165,15 @@ test("the small model reads the files of a row of imports, and its line replaces
   // One more import makes a longer run: the line of the shorter run no longer fits it.
   const longer = rowsOf([...items, imported("m4", "assets/images/board3.png")])[0] as Imports;
   assert.equal(importsLabel(longer), "dylan added 4 files to the project");
+});
+
+test("a file name with spaces keeps its folder in the line of the imports", () => {
+  const shot = (id: string, n: number) => imported(id, `assets/images/Screenshot 2026-11-26 at 10.0${n}.00.png`);
+  const r = rowsOf([shot("s1", 1), shot("s2", 2)])[0] as Imports;
+  assert.equal(importsLabel(r), "dylan added 2 files to assets/images");
+  assert.match(importsDigest(r), /- Screenshot 2026-11-26 at 10\.01\.00\.png → assets\/images\/Screenshot 2026-11-26 at 10\.01\.00\.png/);
+  assert.deepEqual(parseImportReason(importReason("dylan", "a b.png", "assets/images/a b.png")), { name: "a b.png", path: "assets/images/a b.png" });
+  // A line of the model that does not start with "added" is not used.
+  Object.assign(r.items[1].data, { runSummary: "storyboard screenshots", runSize: 2 });
+  assert.equal(importsLabel(r), "dylan added 2 files to assets/images");
 });
