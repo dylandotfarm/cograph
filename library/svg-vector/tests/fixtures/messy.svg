@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?xml-stylesheet type="text/css" href="brand.css"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="800" height="400">
+  <style>
+    @import url("https://fonts.example.com/brand.css");
+    .accent { fill: var(--brand); }
+  </style>
+  <defs>
+    <filter id="glow">
+      <feGaussianBlur stdDeviation="4"/>
+      <feTurbulence baseFrequency="0.02"/>
+    </filter>
+    <filter id="shadow">
+      <feOffset dx="2" dy="2"/>
+      <feGaussianBlur stdDeviation="3"/>
+    </filter>
+  </defs>
+  <g>
+    <rect id="bg" x="0" y="0" width="800" height="400" fill="navy"/>
+    <rect id="bg" x="10" y="10" width="20" height="20" style="fill:rgb(255,0,0);stroke:hsl(120, 50%, 50%)"/>
+    <circle class="accent" cx="400" cy="200" r="50" fill="currentColor" filter="url(#glow)"/>
+    <image x="0" y="0" width="100" height="100" xlink:href="photos/plate.jpg"/>
+    <text x="20" y="380">Caption</text>
+    <script>alert(1)</script>
+    <rect x="0" y="0" width="10" height="10" fill="#f00">
+      <animate attributeName="x" from="0" to="100" dur="1s"/>
+    </rect>
+  </g>
+</svg>

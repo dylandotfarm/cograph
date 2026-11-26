@@ -15,6 +15,8 @@ library/
     skill.json    what cograph reads
     scripts/      tested scripts: Python, Node, JSX
     tests/        fixtures and tests for the scripts
+    requirements.txt   the Python packages of the scripts
+    package.json       the Node packages of the scripts
 ```
 
 The `name` in the frontmatter of `SKILL.md` must be the name of the folder. Keep the `description` on one line. The finder reads it to choose a skill.
@@ -38,6 +40,15 @@ The `name` in the frontmatter of `SKILL.md` must be the name of the folder. Keep
 - `os`: the operating systems that the skill needs. An empty list means any.
 - `appVersions`: the versions of the app that the skill supports. This field is optional.
 - `source`: where the skill came from. A skill that came from a public skill names the URL, the commit and the license.
+
+## The tests
+
+`npm run test:library` runs the tests of each skill. `npm run test:library -- <name>` runs the tests of one skill.
+
+- A skill with `requirements.txt` has Python tests: `tests/test_*.py`, with `unittest`. The runner makes a venv in `.venv` of the skill folder, installs the requirements, and runs `python -m unittest discover -s tests`.
+- A skill with `package.json` has Node tests: `tests/*.test.mjs`, with `node:test`. The runner runs `npm install` and `node --test "tests/**/*.test.mjs"`.
+
+A skill must have one of the two files. When a test needs an app that the machine does not have, the test skips and says which app. Do not make a test pass without the app. The tests that write and read files must run on each machine.
 
 ## The catalog
 

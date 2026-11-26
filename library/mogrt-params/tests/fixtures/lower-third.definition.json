@@ -1,0 +1,398 @@
+{
+  "aelibCompliantVersion": "201710",
+  "apiVersion": "1.9",
+  "authorApp": "aefx",
+  "authorID": "",
+  "capsuleID": "5a1e4b6c-77d2-4f0e-a3b9-0c8d9e2f4a10",
+  "capsuleName": "Lower Third",
+  "capsuleNameLocalized": {
+    "strDB": [
+      {
+        "localeString": "en_US",
+        "str": "Lower Third"
+      }
+    ]
+  },
+  "capsuleTags": [],
+  "clientControls": [
+    {
+      "canAnimate": true,
+      "id": "0d6e3a52-8f1c-4b8e-9a51-3c2f7d1e0a01",
+      "type": 6,
+      "uiName": {
+        "strDB": [
+          {
+            "localeString": "en_US",
+            "str": "Name"
+          }
+        ]
+      },
+      "uiSuffix": {
+        "strDB": []
+      },
+      "uiToolTip": {
+        "strDB": []
+      },
+      "alternateRectInfo": {
+        "compId": -1,
+        "isEnabled": false,
+        "layerId": -1
+      },
+      "fonteditinfo": {
+        "capPropFontEdit": true,
+        "capPropFontFauxStyleEdit": false,
+        "capPropFontSizeEdit": true,
+        "fontEditValue": "Inter-Bold",
+        "fontFSAllCapsValue": false,
+        "fontFSBoldValue": false,
+        "fontFSItalicValue": false,
+        "fontFSSmallCapsValue": false,
+        "fontSizeEditValue": 64
+      },
+      "value": {
+        "strDB": [
+          {
+            "localeString": "en_US",
+            "str": "Ada Lovelace"
+          }
+        ]
+      }
+    },
+    {
+      "canAnimate": true,
+      "id": "0d6e3a52-8f1c-4b8e-9a51-3c2f7d1e0a02",
+      "type": 6,
+      "uiName": {
+        "strDB": [
+          {
+            "localeString": "en_US",
+            "str": "Role"
+          }
+        ]
+      },
+      "uiSuffix": {
+        "strDB": []
+      },
+      "uiToolTip": {
+        "strDB": []
+      },
+      "alternateRectInfo": {
+        "compId": -1,
+        "isEnabled": false,
+        "layerId": -1
+      },
+      "fonteditinfo": {
+        "capPropFontEdit": false,
+        "capPropFontFauxStyleEdit": false,
+        "capPropFontSizeEdit": false,
+        "fontEditValue": "Inter-Regular",
+        "fontFSAllCapsValue": false,
+        "fontFSBoldValue": false,
+        "fontFSItalicValue": false,
+        "fontFSSmallCapsValue": false,
+        "fontSizeEditValue": 36
+      },
+      "value": {
+        "strDB": [
+          {
+            "localeString": "en_US",
+            "str": "Mathematician"
+          }
+        ]
+      }
+    },
+    {
+      "canAnimate": true,
+      "id": "0d6e3a52-8f1c-4b8e-9a51-3c2f7d1e0a03",
+      "type": 4,
+      "uiName": {
+        "strDB": [
+          {
+            "localeString": "en_US",
+            "str": "Accent Color"
+          }
+        ]
+      },
+      "uiSuffix": {
+        "strDB": []
+      },
+      "uiToolTip": {
+        "strDB": []
+      },
+      "value": [
+        0.0,
+        0.478,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "canAnimate": true,
+      "id": "0d6e3a52-8f1c-4b8e-9a51-3c2f7d1e0a04",
+      "type": 2,
+      "uiName": {
+        "strDB": [
+          {
+            "localeString": "en_US",
+            "str": "Bar Width"
+          }
+        ]
+      },
+      "uiSuffix": {
+        "strDB": []
+      },
+      "uiToolTip": {
+        "strDB": []
+      },
+      "min": 0,
+      "max": 1920,
+      "value": 640
+    },
+    {
+      "canAnimate": true,
+      "id": "0d6e3a52-8f1c-4b8e-9a51-3c2f7d1e0a05",
+      "type": 3,
+      "uiName": {
+        "strDB": [
+          {
+            "localeString": "en_US",
+            "str": "Bar Tilt"
+          }
+        ]
+      },
+      "uiSuffix": {
+        "strDB": []
+      },
+      "uiToolTip": {
+        "strDB": []
+      },
+      "value": 0
+    },
+    {
+      "canAnimate": true,
+      "id": "0d6e3a52-8f1c-4b8e-9a51-3c2f7d1e0a06",
+      "type": 13,
+      "uiName": {
+        "strDB": [
+          {
+            "localeString": "en_US",
+            "str": "Style"
+          }
+        ]
+      },
+      "uiSuffix": {
+        "strDB": []
+      },
+      "uiToolTip": {
+        "strDB": []
+      },
+      "menucontent": [
+        {
+          "strDB": [
+            {
+              "localeString": "en_US",
+              "str": "Flat"
+            }
+          ]
+        },
+        {
+          "strDB": [
+            {
+              "localeString": "en_US",
+              "str": "Gradient"
+            }
+          ]
+        },
+        {
+          "strDB": [
+            {
+              "localeString": "en_US",
+              "str": "Outline"
+            }
+          ]
+        }
+      ],
+      "value": 1
+    },
+    {
+      "canAnimate": true,
+      "id": "0d6e3a52-8f1c-4b8e-9a51-3c2f7d1e0a07",
+      "type": 1,
+      "uiName": {
+        "strDB": [
+          {
+            "localeString": "en_US",
+            "str": "Show Logo"
+          }
+        ]
+      },
+      "uiSuffix": {
+        "strDB": []
+      },
+      "uiToolTip": {
+        "strDB": []
+      },
+      "value": true
+    },
+    {
+      "canAnimate": true,
+      "id": "0d6e3a52-8f1c-4b8e-9a51-3c2f7d1e0a08",
+      "type": 10,
+      "uiName": {
+        "strDB": [
+          {
+            "localeString": "en_US",
+            "str": "Logo"
+          }
+        ]
+      },
+      "uiSuffix": {
+        "strDB": []
+      },
+      "uiToolTip": {
+        "strDB": []
+      },
+      "groupexpanded": true,
+      "value": [
+        "0d6e3a52-8f1c-4b8e-9a51-3c2f7d1e0a09",
+        "0d6e3a52-8f1c-4b8e-9a51-3c2f7d1e0a10",
+        "0d6e3a52-8f1c-4b8e-9a51-3c2f7d1e0a11"
+      ]
+    },
+    {
+      "canAnimate": true,
+      "id": "0d6e3a52-8f1c-4b8e-9a51-3c2f7d1e0a09",
+      "type": 14,
+      "uiName": {
+        "strDB": [
+          {
+            "localeString": "en_US",
+            "str": "Logo Image"
+          }
+        ]
+      },
+      "uiSuffix": {
+        "strDB": []
+      },
+      "uiToolTip": {
+        "strDB": []
+      },
+      "cacheID": "00000000-0000-0000-0000-000000000000",
+      "endtime": 254016000000,
+      "height": 256,
+      "isExpanded": true,
+      "scale": 1,
+      "starttime": 0,
+      "thumbnail": "7b1f0c9e-2d4a-4c55-8e60-1f2a3b4c5d6e.png",
+      "timescale": 25,
+      "width": 256
+    },
+    {
+      "canAnimate": true,
+      "id": "0d6e3a52-8f1c-4b8e-9a51-3c2f7d1e0a10",
+      "type": 5,
+      "uiName": {
+        "strDB": [
+          {
+            "localeString": "en_US",
+            "str": "Logo Position"
+          }
+        ]
+      },
+      "uiSuffix": {
+        "strDB": []
+      },
+      "uiToolTip": {
+        "strDB": []
+      },
+      "value": {
+        "x": 1700,
+        "y": 880
+      }
+    },
+    {
+      "canAnimate": true,
+      "id": "0d6e3a52-8f1c-4b8e-9a51-3c2f7d1e0a11",
+      "type": 9,
+      "uiName": {
+        "strDB": [
+          {
+            "localeString": "en_US",
+            "str": "Logo Scale"
+          }
+        ]
+      },
+      "uiSuffix": {
+        "strDB": []
+      },
+      "uiToolTip": {
+        "strDB": []
+      },
+      "dimensions": 2,
+      "linked": true,
+      "value": [
+        100,
+        100,
+        100
+      ]
+    }
+  ],
+  "description": "Name and role, with a logo.",
+  "internalEffectsOnlyVersion": "0",
+  "licenseID": "",
+  "mobileCompatibilityVersion": "201904",
+  "platformSupport": [
+    "ppro"
+  ],
+  "responsiveDesignVersion": "0",
+  "sourceInfoLocalized": {
+    "en_US": {
+      "alphachanneltype": 1,
+      "duration": {
+        "scale": 1,
+        "value": 5
+      },
+      "framerate": {
+        "ticksperframe": 10160640000
+      },
+      "framesize": {
+        "size": {
+          "x": 1920,
+          "y": 1080
+        },
+        "topleft": {
+          "x": 0,
+          "y": 0
+        }
+      },
+      "hasaudio": false,
+      "hasvideo": true,
+      "id": "00000001-0000-0000-0000-000000000000",
+      "name": "Lower Third Main",
+      "pixelaspectratio": {
+        "denominator": 1,
+        "numerator": 1
+      }
+    }
+  },
+  "typekitOnlyVersion": "0",
+  "usedCompRenderers": [
+    "ADBE Advanced 3d"
+  ],
+  "usedEffects": [
+    "ADBE Angle Control",
+    "ADBE Checkbox Control",
+    "ADBE Color Control",
+    "ADBE Point Control",
+    "ADBE Slider Control"
+  ],
+  "usedFileTypes": [
+    ".png"
+  ],
+  "usedFontsLocalized": {
+    "en_US": [
+      "Inter-Bold",
+      "Inter-Regular"
+    ]
+  }
+}

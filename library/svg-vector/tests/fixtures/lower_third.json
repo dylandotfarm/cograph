@@ -1,0 +1,31 @@
+{
+  "title": "Lower third: Ana Ruiz",
+  "width": 1920,
+  "height": 1080,
+  "gradients": [
+    {"id": "barFade", "type": "linear", "x1": 0, "y1": 0, "x2": 1, "y2": 0,
+     "stops": [{"offset": 0, "color": "#E4572E"}, {"offset": 1, "color": "rgba(228, 87, 46, 0)"}]}
+  ],
+  "layers": [
+    {"name": "Guides", "hidden": true, "locked": true, "children": [
+      {"type": "rect", "name": "Title safe", "x": 192, "y": 108, "width": 1536, "height": 864,
+       "fill": "none", "stroke": "cyan", "strokeWidth": 2, "dash": [12, 8]}
+    ]},
+    {"name": "Bar", "children": [
+      {"type": "rect", "name": "Bar fill", "x": 160, "y": 800, "width": 900, "height": 140, "rx": 6,
+       "fill": "url(#barFade)"},
+      {"type": "path", "name": "Accent", "d": "M160 800 L180 800 L180 940 L160 940 Z", "fill": "#fff"}
+    ]},
+    {"name": "Text", "opacity": 0.95, "children": [
+      {"type": "group", "name": "Name & role", "children": [
+        {"type": "text", "name": "Name", "x": 210, "y": 860, "text": "Ana Ruiz",
+         "fontFamily": "Inter", "fontSize": 56, "fontWeight": 700, "fill": "#FFFFFF"},
+        {"type": "text", "name": "Role", "x": 210, "y": 905, "text": ["Director of Photography", "Studio Norte"],
+         "fontFamily": "Inter", "fontSize": 28, "lineHeight": 1.25, "fill": "#ffffffcc"}
+      ]}
+    ]},
+    {"name": "Bar", "children": [
+      {"type": "circle", "name": "Dot", "cx": 1040, "cy": 870, "r": 12, "fill": "rgb(255, 255, 255)"}
+    ]}
+  ]
+}

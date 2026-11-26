@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE fcpxml>
+
+<fcpxml version="1.10">
+    <resources>
+        <format id="r1" name="FFVideoFormat1080p25" frameDuration="100/2500s" width="1920" height="1080" colorSpace="1-1-1 (Rec. 709)"/>
+        <asset id="r2" name="Interview_CamA" uid="5B1C0A3E2F6D4E0B9A1C7D2E3F4A5B6C" start="0s" duration="1500s" hasVideo="1" format="r1" hasAudio="1" videoSources="1" audioSources="1" audioChannels="2" audioRate="48000">
+            <media-rep kind="original-media" sig="5B1C0A3E2F6D4E0B9A1C7D2E3F4A5B6C" src="file:///Users/edit/Movies/Interview%20Shoot/Interview_CamA.mov"/>
+        </asset>
+        <asset id="r3" name="Broll_Street" uid="8D2E3F4A5B6C7D8E9F0A1B2C3D4E5F60" start="0s" duration="120s" hasVideo="1" format="r1" videoSources="1">
+            <media-rep kind="original-media" sig="8D2E3F4A5B6C7D8E9F0A1B2C3D4E5F60" src="file:///Users/edit/Movies/Interview%20Shoot/Broll_Street.mov"/>
+        </asset>
+        <asset id="r4" name="Music_Bed" uid="1A2B3C4D5E6F708192A3B4C5D6E7F801" start="0s" duration="180s" hasAudio="1" audioSources="1" audioChannels="2" audioRate="48000">
+            <media-rep kind="original-media" sig="1A2B3C4D5E6F708192A3B4C5D6E7F801" src="file:///Users/edit/Music/Music_Bed.wav"/>
+        </asset>
+        <effect id="r5" name="Cross Dissolve" uid="FxPlug:4731E73A-8DAC-4113-9A30-AE85B1761265"/>
+    </resources>
+    <library location="file:///Users/edit/Movies/Interview.fcpbundle/">
+        <event name="Interview">
+            <project name="Interview cut 2" uid="0E6F7A8B-9C0D-4E1F-8A2B-3C4D5E6F7A8B" modDate="2026-11-20 10:15:00 +0000">
+                <sequence format="r1" duration="30s" tcStart="3600s" tcFormat="NDF" audioLayout="stereo" audioRate="48k">
+                    <spine>
+                        <asset-clip ref="r2" offset="3600s" name="Interview_CamA" start="120s" duration="12s" format="r1" tcFormat="NDF" audioRole="dialogue">
+                            <asset-clip ref="r3" lane="1" offset="124s" name="Broll_Street" start="10s" duration="4s" format="r1" tcFormat="NDF">
+                                <marker start="11s" duration="100/2500s" value="Street sign"/>
+                            </asset-clip>
+                            <asset-clip ref="r4" lane="-1" offset="120s" name="Music_Bed" start="0s" duration="30s" audioRole="music"/>
+                            <marker start="121s" duration="100/2500s" value="Good answer" note="use for the trailer"/>
+                            <chapter-marker start="120s" duration="100/2500s" value="Part one" posterOffset="0s"/>
+                        </asset-clip>
+                        <transition name="Cross Dissolve" offset="3611s" duration="2s">
+                            <filter-video ref="r5" name="Cross Dissolve"/>
+                        </transition>
+                        <clip name="Interview_CamA 2" offset="3612s" start="300s" duration="18s" format="r1" tcFormat="NDF">
+                            <video ref="r2" offset="0s" start="0s" duration="1500s"/>
+                            <spine lane="1" offset="305s" format="r1">
+                                <asset-clip ref="r3" offset="0s" name="Broll_Street 2" start="40s" duration="3s" format="r1"/>
+                                <asset-clip ref="r3" offset="3s" name="Broll_Street 3" start="60s" duration="2s" format="r1"/>
+                            </spine>
+                            <marker start="310s" duration="100/2500s" value="Check sync" completed="0"/>
+                        </clip>
+                    </spine>
+                </sequence>
+            </project>
+        </event>
+    </library>
+</fcpxml>

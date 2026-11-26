@@ -1,0 +1,10 @@
+{
+  "apps": ["com.avid.MediaComposer"],
+  "routes": ["file"],
+  "runsOn": "server",
+  "os": [],
+  "source": {
+    "kind": "cograph",
+    "notes": "Uses pyaaf2 (https://github.com/markreidvfx/pyaaf2, MIT) and pyavb (https://github.com/markreidvfx/pyavb, MIT). The bin fixture of tests/test_avb.py follows create_mastermob() in the tests of pyavb (MIT, copyright 2022 Mark Reid). The ALE and EDL code has no dependency."
+  }
+}

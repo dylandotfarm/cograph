@@ -1,0 +1,10 @@
+{
+  "apps": ["com.adobe.AfterEffects", "com.adobe.PremierePro"],
+  "routes": ["file"],
+  "runsOn": "server",
+  "os": [],
+  "source": {
+    "kind": "cograph",
+    "notes": "The definition.json fields and the job schema come from nexrender (https://github.com/inlife/nexrender, commit f17a178, MIT; packages/nexrender-action-mogrt is AGPL-3.0). No code is copied."
+  }
+}

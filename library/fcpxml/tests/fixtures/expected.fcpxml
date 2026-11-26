@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE fcpxml>
+
+<fcpxml version="1.15">
+    <resources>
+        <format id="r1" name="FFVideoFormat1080p2997" frameDuration="1001/30000s" width="1920" height="1080" colorSpace="1-1-1 (Rec. 709)" />
+        <asset id="r2" name="A001_C003" start="1519518000/30000s" duration="390390/30000s" hasVideo="1" format="r1" hasAudio="1" audioSources="1" audioChannels="2" audioRate="48000">
+            <media-rep kind="original-media" src="file:///Volumes/Media/Day%201/A001_C003.mov" />
+        </asset>
+        <asset id="r3" name="B002_C001" start="0s" duration="168168/30000s" hasVideo="1" format="r1" hasAudio="1" audioSources="1" audioChannels="2" audioRate="48000">
+            <media-rep kind="original-media" src="file:///Volumes/Media/Day%201/B002_C001.mov" />
+        </asset>
+        <effect id="r4" name="Basic Title" uid=".../Titles.localized/Bumper:Opener.localized/Basic Title.localized/Basic Title.moti" />
+    </resources>
+    <library>
+        <event name="Spring campaign">
+            <project name="Promo v3">
+                <sequence format="r1" duration="395395/30000s" tcStart="108108000/30000s" tcFormat="NDF" audioLayout="stereo" audioRate="48k">
+                    <spine>
+                        <title ref="r4" offset="108108000/30000s" name="Opener" start="0s" duration="60060/30000s">
+                            <text>
+                                <text-style ref="ts1">Spring 2026</text-style>
+                            </text>
+                            <text-style-def id="ts1">
+                                <text-style font="Helvetica" fontSize="63" fontColor="1 1 1 1" alignment="center" />
+                            </text-style-def>
+                            <chapter-marker start="0s" duration="1001/30000s" value="Intro" posterOffset="0s" />
+                        </title>
+                        <asset-clip ref="r2" offset="108168060/30000s" name="A001_C003" start="1519588070/30000s" duration="110110/30000s" format="r1">
+                            <marker start="1519603085/30000s" duration="1001/30000s" value="Logo reveal" note="hold one beat" />
+                        </asset-clip>
+                        <gap offset="108278170/30000s" name="Gap" start="0s" duration="15015/30000s" />
+                        <asset-clip ref="r3" offset="108293185/30000s" name="Wide" start="48048/30000s" duration="120120/30000s" format="r1">
+                            <marker start="48048/30000s" duration="1001/30000s" value="Grade" completed="0" />
+                            <chapter-marker start="63063/30000s" duration="1001/30000s" value="Product" posterOffset="0s" />
+                        </asset-clip>
+                        <asset-clip ref="r2" offset="108413305/30000s" name="A001_C003" start="1519818300/30000s" duration="90090/30000s" format="r1">
+                            <marker start="1519893375/30000s" duration="1001/30000s" value="Music out" completed="1" />
+                        </asset-clip>
+                    </spine>
+                </sequence>
+            </project>
+        </event>
+    </library>
+</fcpxml>

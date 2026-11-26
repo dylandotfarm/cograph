@@ -1,0 +1,13 @@
+{
+  "apps": [
+    "org.blenderfoundation.blender",
+    "com.maxon.cinema4d",
+    "com.sidefx.houdini",
+    "com.autodesk.maya",
+    "com.epicgames.UnrealEditor"
+  ],
+  "routes": ["file"],
+  "runsOn": "server",
+  "os": [],
+  "source": { "kind": "cograph" }
+}

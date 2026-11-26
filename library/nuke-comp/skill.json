@@ -1,0 +1,7 @@
+{
+  "apps": ["com.foundry.Nuke"],
+  "routes": ["file", "headless"],
+  "runsOn": "server",
+  "os": [],
+  "source": { "kind": "cograph" }
+}

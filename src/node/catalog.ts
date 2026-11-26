@@ -108,12 +108,15 @@ export function writeCatalog(dir: string): Catalog {
   return c;
 }
 
-/** Each file of a skill, relative to its folder. A hidden file and the bytecode that Python writes are not part of the skill. */
+/** The folders that the test runner makes in a skill: installed packages and caches, not files of the skill. */
+const NOT_SKILL = new Set(["node_modules", "__pycache__"]);
+
+/** Each file of a skill, relative to its folder. */
 export function skillFiles(dir: string): string[] {
   const out: string[] = [];
   const walk = (d: string) => {
     for (const e of readdirSync(d, { withFileTypes: true })) {
-      if (e.name.startsWith(".") || e.name === "__pycache__") continue;
+      if (e.name.startsWith(".") || NOT_SKILL.has(e.name)) continue;
       const p = join(d, e.name);
       if (e.isDirectory()) walk(p);
       else out.push(relative(dir, p));
