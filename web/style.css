@@ -115,6 +115,8 @@ input[type=checkbox] { min-height: 0; }
 .sidebar .chip-thread.settleable:hover .settle { display: inline-block; }
 .sidebar .row.sub { padding-left: calc(4px + 2ch); }
 .sidebar .row.sub.deep { padding-left: calc(4px + 4ch); }
+/* A group row of the sidebar does not take the margin of a group in the log. */
+.sidebar .row.group { margin: 0; }
 .sidebar .row.group .name { color: var(--muted); }
 .sidebar .row .caret { cursor: pointer; }
 .sidebar .row .caret:hover { color: var(--accent); }
