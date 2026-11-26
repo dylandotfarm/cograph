@@ -2,14 +2,15 @@
  * The cograph client. The layout is a terminal UI in a browser window: panels
  * of monospace cells with box-drawing borders. On the left are the projects
  * and the threads; in the middle is the conversation of the open thread; on
- * the right is the space of that thread, where its work is reviewed. Media
- * get pixel panes inside the cells.
+ * the right are the tabs of that thread, with the space where its work is
+ * reviewed. When no thread is open, the right column has the tabs of the
+ * project. Media get pixel panes inside the cells.
  */
 import * as z from "zod/mini";
 import { setToken, get, getToken, api, ApiError } from "./api.js";
 import { h, clear, act } from "./dom.js";
 import { post } from "./api.js";
-import { state, connect, refreshProjects, refreshThreads, threadsByProject, onEvent, writeHash, readHash, currentThread, currentProject, emitLocal, type Me, type Pane } from "./state.js";
+import { state, connect, refreshProjects, refreshThreads, threadsByProject, onEvent, writeHash, readHash, currentProject, emitLocal, panesOf, paneFor, rememberPane, fitPane, type Me, type Pane } from "./state.js";
 import { Client, Item, Joined, Me as ApiMe, Ok, Thread } from "../api/types.js";
 import { errorMessage, errorStatus } from "../node/errors.js";
 import { renderSidebar, openProject } from "./sidebar.js";
@@ -18,15 +19,8 @@ import { mountSpace } from "./space.js";
 import { mountMain } from "./mainview.js";
 import { mountChanges, mountAssets, mountMerge, mountArtifacts } from "./panels.js";
 import { mountFleet } from "./fleet.js";
-
-export const PROJECT_PANES: { id: Pane; label: string }[] = [
-  { id: "main", label: "main" },
-  { id: "changes", label: "changes" },
-  { id: "merge", label: "merge queue" },
-  { id: "assets", label: "assets" },
-  { id: "artifacts", label: "artifacts" },
-  { id: "fleet", label: "fleet" },
-];
+import { mountOverview } from "./overview.js";
+import { hasPane } from "./panes.js";
 
 let sidebarEl: HTMLElement, threadEl: HTMLElement, statusEl: HTMLElement, paneEl: HTMLElement, paneHead: HTMLElement;
 let unmountPane: (() => void) | null = null;
@@ -52,15 +46,19 @@ function layout() {
   clear(app, h("div.frame", null, h("div.cols", null, sidebarEl, threadEl, resizer, mediaEl), statusEl));
 }
 
+/** Open the project view: the chat of the project, and the tabs of the project on the right. */
 export function selectProject(id: string | null) {
-  if (state.projectId === id) return;
+  if (state.projectId === id) {
+    if (state.threadId) selectThread(null);
+    return;
+  }
   state.projectId = id;
   state.threadId = null;
   state.items = [];
   state.renderId = null;
   state.boardId = null;
   state.threads = (id && threadsByProject.get(id)) || [];
-  state.pane = "main";
+  state.pane = paneFor(null);
   refreshThreads();
   rerender();
 }
@@ -68,7 +66,7 @@ export function selectProject(id: string | null) {
 export async function selectThread(id: string | null) {
   state.threadId = id;
   state.items = [];
-  state.pane = id ? "space" : "main";
+  state.pane = paneFor(id);
   rerender();
   if (id) {
     const items = await get(`/api/threads/${id}/items`, z.array(Item));
@@ -79,8 +77,14 @@ export async function selectThread(id: string | null) {
   }
 }
 
+/** Show a tab. A tab that only the project view has opens the project view. */
 export function selectPane(pane: Pane) {
+  if (!hasPane(state.threadId, pane)) {
+    state.threadId = null;
+    state.items = [];
+  }
   state.pane = pane;
+  rememberPane(state.threadId, pane);
   rerender();
 }
 
@@ -91,22 +95,23 @@ export function openRender(renderId: string) {
   emitLocal({ type: "focus-render", renderId });
 }
 
-/** The views of the right column: the space of the open thread, then the views of the project. */
+/** The tabs of the right column: the tabs of the thread view, or the tabs of the project view. */
 function renderPaneHead() {
   const p = currentProject();
   paneHead.hidden = !p;
   if (!p) return;
   const tab = (id: Pane, label: string) => h(`button.link${state.pane === id ? ".on" : ""}`, { onclick: () => selectPane(id) }, label);
   clear(paneHead,
-    h("div.pviews", null, currentThread() ? tab("space", "space") : null, PROJECT_PANES.map((v) => tab(v.id, v.label))),
+    h("div.pviews", null, panesOf(state.threadId).map((v) => tab(v.id, v.label))),
     h("span.spacer"),
-    h("button.link.dim", {
+    state.threadId ? null : h("button.link.dim", {
       title: p.archived ? "show the project in the list again" : "move the project to the archived projects; it keeps its threads and its files",
       onclick: () => act(() => post(`/api/projects/${p.id}/archive`, Ok, { archived: !p.archived })),
     }, p.archived ? "unarchive project" : "archive project"));
 }
 
 function renderPane() {
+  state.pane = fitPane(state.threadId, state.pane);
   const key = `${state.projectId}|${state.threadId}|${state.pane}`;
   if (key === paneKey) return;
   paneKey = key;
@@ -117,8 +122,7 @@ function renderPane() {
     paneEl.append(h("div.empty", null, "Pick a project on the left, or make one."));
     return;
   }
-  if (state.pane === "space" && !state.threadId) state.pane = "main";
-  const m = { space: mountSpace, main: mountMain, changes: mountChanges, assets: mountAssets, merge: mountMerge, fleet: mountFleet, artifacts: mountArtifacts }[state.pane];
+  const m = { space: mountSpace, overview: mountOverview, main: mountMain, changes: mountChanges, assets: mountAssets, merge: mountMerge, fleet: mountFleet, artifacts: mountArtifacts }[state.pane];
   unmountPane = m(paneEl) ?? null;
 }
 
@@ -206,7 +210,8 @@ async function start() {
   if (!isPerson(me)) { setToken(null); return login("Use a person token, not a thread token."); }
   state.me = me;
   layout();
-  Object.assign(state, readHash());
+  const hash = readHash();
+  Object.assign(state, hash);
   await refreshProjects();
   // Open the first live project; an archived project opens only when a person picks it.
   const first = (state.projects.find((p) => !p.archived) ?? state.projects[0])?.id ?? null;
@@ -218,7 +223,7 @@ async function start() {
     openProject(state.projectId);
   }
   if (state.threadId) state.items = await act(() => get(`/api/threads/${state.threadId}/items`, z.array(Item))) ?? [];
-  if (!state.threadId && state.pane === "space") state.pane = "main";
+  state.pane = hash.pane ? fitPane(state.threadId, hash.pane) : paneFor(state.threadId);
   connect();
   onEvent((e) => {
     if (["threads", "projects", "connection"].includes(e.type)) rerender();
