@@ -8,10 +8,8 @@ import { api, get, post, upload, mediaUrl } from "./api.js";
 import { state, onEvent, currentThread } from "./state.js";
 import { selectThread } from "./main.js";
 import { colorDiff } from "./review.js";
-import { listTargets } from "../format/timeline.js";
-import { targetLabel } from "../format/types.js";
 import { errorMessage } from "../node/errors.js";
-import { Approved, Artifact, Change, Merge, Ok, ProjectSource, StoreAsset, type Thread, ThreadDiff, Uploaded } from "../api/types.js";
+import { Approved, Artifact, Change, Merge, Ok, StoreAsset, type Thread, ThreadDiff, Uploaded } from "../api/types.js";
 
 function size(n: number): string {
   if (n < 1024) return `${n} B`;
@@ -155,24 +153,16 @@ export function mountArtifacts(el: HTMLElement): () => void {
 async function loadArtifacts(v: ArtifactsView) {
   const t = currentThread();
   const q = t ? `?thread=${t.id}` : "";
-  const [artifacts, approved, src] = await Promise.all([
+  const [artifacts, approved] = await Promise.all([
     get(`/api/projects/${state.projectId}/artifacts${q}`, z.array(Artifact)),
     get(`/api/projects/${state.projectId}/approved${q}`, z.array(Approved)),
-    get(`/api/projects/${state.projectId}/source${q}`, ProjectSource),
   ]);
   if (v.disposed) return;
   const d: ArtifactsData = { t, artifacts, approved };
   clear(v.el, h("div.scroll", null,
-    box(t ? `artifacts of the thread "${t.title}"` : "artifacts of the project", [
-      h("p.dim", null, "An artifact is a file in any format that you ask an agent for: a PSD, an SVG, a zip of an After Effects collect, p5.js code, a script as text. It can deliver an approved item in another form: you approve a PNG, and the artifact is a layered PSD."),
-      artifactTable(d),
-    ]),
+    box(t ? `artifacts of the thread "${t.title}"` : "artifacts of the project", artifactTable(d)),
     t ? askBox(v, t, approved) : null,
     box("approved", approvedTable(v, d)),
-    box("built-in converters", [
-      h("p.dim", null, "The agent can use these converters to make an artifact, and so can you. Lottie plays a shot on the web and in apps. OpenTimelineIO (OTIO) opens a sequence or the edit in an editor. Review notes export from the review tab, as OTIO markers."),
-      converters(t, src),
-    ]),
   ));
 }
 
@@ -203,8 +193,8 @@ function askBox(v: ArtifactsView, t: Thread, approved: Approved[]): HTMLElement 
   ]);
 }
 
-function artifactTable({ t, artifacts }: ArtifactsData): HTMLElement {
-  if (!artifacts.length) return h("div.dim", null, t ? "This thread has no artifacts yet. Ask its agent for one below." : "No artifacts yet. Open a thread to ask its agent for one.");
+function artifactTable({ t, artifacts }: ArtifactsData): HTMLElement | null {
+  if (!artifacts.length) return null;
   return h("table.log", null,
     h("tr", null, h("th", null, "file"), h("th", null, "of"), h("th", null, "asked for"), t ? null : h("th", null, "thread"), h("th", null, "by"), h("th", null, "")),
     artifacts.map((a) => h("tr", null,
@@ -233,13 +223,4 @@ function approvedTable(v: ArtifactsView, { t, artifacts, approved }: ArtifactsDa
         h("td", null, forOf(of).length ? forOf(of).map((x) => h("div", null, h("a", { href: mediaUrl(`/api/artifacts/${x.id}/file`) }, `⇩ ${x.name}`))) : h("span.dim", null, "none")),
         h("td", null, t && a.thread_id === t.id && of ? h("button.small", { onclick: () => { v.draftOf = of; loadArtifacts(v); } }, "ask for an artifact") : null));
     }));
-}
-
-function converters(t: Thread | null, src: ProjectSource): HTMLElement {
-  const link = (kind: string, target: string, label: string) => h("a.button.small", { href: mediaUrl(`/api/projects/${state.projectId}/export?kind=${kind}&target=${encodeURIComponent(target)}${t ? `&thread=${t.id}` : ""}`) }, label);
-  return h("table.log", null, listTargets(src.project).map((x) => {
-    const l = targetLabel(x);
-    return h("tr", null, h("td", null, l), h("td", null,
-      x.kind === "shot" ? link("lottie", l, "⇩ Lottie") : [link("otio", l, "⇩ OTIO"), " ", link("edl", l, "⇩ EDL")]));
-  }));
 }
