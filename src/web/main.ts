@@ -23,7 +23,7 @@ import { mountFleet } from "./fleet.js";
 import { mountOverview } from "./overview.js";
 import { hasPane } from "./panes.js";
 
-let sidebarEl: HTMLElement, threadEl: HTMLElement, statusEl: HTMLElement, paneEl: HTMLElement, paneHead: HTMLElement;
+let sidebarEl: HTMLElement, threadEl: HTMLElement, paneEl: HTMLElement, paneHead: HTMLElement;
 let unmountPane: (() => void) | null = null;
 let paneKey = "";
 
@@ -34,7 +34,6 @@ function layout() {
   paneHead = h("div.pane-head");
   paneEl = h("div.pane");
   const mediaEl = h("section.col.media", null, paneHead, paneEl);
-  statusEl = h("footer.status");
   const resizer = h("div.resizer", { title: "drag to resize" });
   let dragging = false;
   resizer.addEventListener("pointerdown", (e) => { dragging = true; resizer.setPointerCapture(e.pointerId); });
@@ -44,7 +43,7 @@ function layout() {
     document.documentElement.style.setProperty("--thread-w", `${w}px`);
   });
   resizer.addEventListener("pointerup", () => { dragging = false; });
-  clear(app, h("div.frame", null, h("div.cols", null, sidebarEl, threadEl, resizer, mediaEl), statusEl));
+  clear(app, h("div.frame", null, h("div.cols", null, sidebarEl, threadEl, resizer, mediaEl)));
 }
 
 /** Open the project view: the chat of the project, and the tabs of the project on the right. */
@@ -127,17 +126,11 @@ function renderPane() {
   unmountPane = m(paneEl) ?? null;
 }
 
-function renderStatus() {
-  clear(statusEl,
-    h(`span.conn.${state.connected ? "ok" : "bad"}`, null, state.connected ? "● connected" : "○ offline"),
-    h("button.link.me", { title: `${state.me?.host ? `this client is the host ${state.me.host}. ` : ""}Click to change your name; your past work shows the new name.`, onclick: rename }, state.me?.name ?? ""));
-}
-
 export async function rename() {
   const name = prompt("Your name in the fleet:", state.me?.name ?? "")?.trim();
   if (!name || name === state.me?.name) return;
   const u = await act(() => post("/api/me/name", Client, { name }), `you are ${name} now`);
-  if (u && state.me) { state.me.name = u.name; renderStatus(); }
+  if (u && state.me) { state.me.name = u.name; rerender(); }
 }
 
 export function rerender() {
@@ -146,7 +139,6 @@ export function rerender() {
   renderThread(threadEl);
   renderPane();
   renderPaneHead();
-  renderStatus();
   writeHash();
 }
 
@@ -230,7 +222,6 @@ async function start() {
     if (["threads", "projects", "connection"].includes(e.type)) rerender();
     if (e.type === "item" && e.threadId === state.threadId) renderThread(threadEl, e.item);
     if (e.type === "project-chat" || e.type === "project-chat-busy") projectChatEvent(e);
-    if (e.type === "thread" && e.threadId === state.threadId) renderStatus();
     if (e.type === "rename") {
       // The rows of past work now show the new name.
       if (state.me && state.me.name === e.from) state.me.name = e.to;

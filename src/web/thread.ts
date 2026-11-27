@@ -95,7 +95,7 @@ function syncButton(t: Thread): HTMLElement {
 }
 
 function composer(t: Thread): HTMLElement {
-  const ta = h("textarea.input", { rows: 3, placeholder: "Message the agent, @ for a frame or a file" }) as HTMLTextAreaElement;
+  const ta = h("textarea.input", { rows: 3, placeholder: "Message the agent" }) as HTMLTextAreaElement;
   ta.value = drafts.get(t.id) ?? "";
   ta.addEventListener("input", () => drafts.set(t.id, ta.value));
   const mentions = attachMentions(ta, t.id);
@@ -112,8 +112,6 @@ function composer(t: Thread): HTMLElement {
   };
   paintAttachments = showFiles;
   showFiles();
-  const fileInput = h("input", { type: "file", multiple: true, style: { display: "none" } }) as HTMLInputElement;
-  fileInput.addEventListener("change", () => { pending.push(...Array.from(fileInput.files ?? [])); showFiles(); });
   const send = async () => {
     const text = ta.value.trim();
     const list = chips.get(t.id) ?? [];
@@ -145,8 +143,7 @@ function composer(t: Thread): HTMLElement {
     pending.push(...namePasted(files));
     showFiles();
   });
-  const wrap = h("div.composer", null, files, mentions.el, h("div.composer-row", null, ta, h("div.btns", null,
-    h("button", { onclick: () => fileInput.click() }, "+ file"), fileInput)));
+  const wrap = h("div.composer", null, files, mentions.el, h("div.composer-row", null, ta));
   wrap.addEventListener("dragover", (e) => { e.preventDefault(); wrap.classList.add("drop"); });
   wrap.addEventListener("dragleave", () => wrap.classList.remove("drop"));
   wrap.addEventListener("drop", (e) => {
