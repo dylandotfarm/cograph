@@ -95,7 +95,7 @@ function syncButton(t: Thread): HTMLElement {
 }
 
 function composer(t: Thread): HTMLElement {
-  const ta = h("textarea.input", { rows: 3, placeholder: "Message the agent, @ for a frame or a file" }) as HTMLTextAreaElement;
+  const ta = h("textarea.input", { rows: 3, placeholder: "Message the agent" }) as HTMLTextAreaElement;
   ta.value = drafts.get(t.id) ?? "";
   ta.addEventListener("input", () => drafts.set(t.id, ta.value));
   const mentions = attachMentions(ta, t.id);
