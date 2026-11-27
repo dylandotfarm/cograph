@@ -46,6 +46,7 @@ export function mountMain(el: HTMLElement): () => void {
     else if (st.kind === "busy") status = [h("span.dim", null, st.text)];
     else if (st.kind === "stale") status = [h("button.small", { onclick: renderMain, title: "main changed after this render: render main again" }, "sync with main")];
     else if (st.kind === "none") status = [h("button.small", { onclick: renderMain }, "render")];
+    // st.kind is "ok": the render of main is on the screen, so the bar shows no status.
     clear(bar,
       h("span.rtitle", null, "main "),
       h("select.input", { onchange: (e: Event) => { target = (e.target as HTMLSelectElement).value; paint(); } },
