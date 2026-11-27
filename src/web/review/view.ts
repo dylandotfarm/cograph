@@ -17,6 +17,8 @@ export interface ReviewOptions {
   itemId?: string;
   /** A video or sound file that a person or an agent put in the space, not a render. */
   fileItem?: boolean;
+  /** True when the screen has no head: no version menu and no compare. The main tab uses it. */
+  noHead?: boolean;
 }
 
 export interface Audio {

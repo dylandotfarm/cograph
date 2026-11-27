@@ -223,6 +223,7 @@ input[type=checkbox] { min-height: 0; }
 .review-head { display: flex; gap: 8px; align-items: center; padding: 4px 8px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 .review-head select.input, select.small-select { width: auto; max-width: 320px; }
 .review-head .rtitle { color: var(--accent); }
+.review-head[hidden] { display: none; }
 .review-state { padding: 0 6px; border: 1px solid var(--border); font-size: 12px; }
 .review-state.approved { color: var(--success); border-color: var(--success); }
 .review-state.ready, .review-state.pending { color: var(--info); border-color: var(--info); }

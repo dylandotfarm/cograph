@@ -41,6 +41,7 @@ function compareOption(v: ReviewView, r: Render): HTMLElement {
 export function paintHead(v: ReviewView) {
   const render = v.render;
   if (!render) return;
+  if (v.opts.noHead) { v.head.hidden = true; return; }
   const sel = h("select.input", { onchange: (e: Event) => { state.renderId = (e.target as HTMLSelectElement).value; open(v, state.renderId!); } },
     v.renders.map((r) => renderOption(r, render)));
   // Any other render or file of the thread can be the other side: an earlier version, or a reference video.
