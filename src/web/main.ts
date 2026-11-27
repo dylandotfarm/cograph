@@ -22,7 +22,7 @@ import { mountAssets, mountArtifacts } from "./panels.js";
 import { mountFleet } from "./fleet.js";
 import { mountMachine } from "./machine.js";
 import { mountOverview } from "./overview.js";
-import { hasPane } from "./panes.js";
+import { hasPane, paneView } from "./panes.js";
 
 let sidebarEl: HTMLElement, threadEl: HTMLElement, paneEl: HTMLElement, paneHead: HTMLElement;
 let unmountPane: (() => void) | null = null;
@@ -67,6 +67,7 @@ export function selectProject(id: string | null) {
 
 export async function selectThread(id: string | null) {
   state.threadId = id;
+  state.machine = null;
   state.items = [];
   state.pane = paneFor(id);
   rerender();
@@ -131,12 +132,12 @@ function renderPane() {
   unmountPane?.();
   unmountPane = null;
   paneEl.replaceChildren();
-  if (!state.projectId) {
+  const view = paneView(state);
+  if (view === "machine" && state.machine) { unmountPane = mountMachine(paneEl, state.machine); return; }
+  if (view === "empty") {
     paneEl.append(h("div.empty", null, "Pick a project on the left, or make one."));
     return;
   }
-  const machine = state.machine;
-  if (state.pane === "fleet" && machine) { unmountPane = mountMachine(paneEl, machine); return; }
   const m = { space: mountSpace, overview: mountOverview, main: mountMain, assets: mountAssets, fleet: mountFleet, artifacts: mountArtifacts }[state.pane];
   unmountPane = m(paneEl) ?? null;
 }

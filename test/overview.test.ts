@@ -1,7 +1,7 @@
 /** The tabs of the right column, and what the overview tab of a project shows. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fitPaneOf, hasPane, isPane, panesOf } from "../src/web/panes.ts";
+import { fitPaneOf, hasPane, isPane, paneView, panesOf } from "../src/web/panes.ts";
 import { mainRenders, queueRows, threadCounts } from "../src/web/overviewdata.ts";
 import type { MainView, Merge, Render, Thread } from "../src/api/types.ts";
 
@@ -66,4 +66,12 @@ test("the overview shows the render of the head of main, or else the last approv
     ],
   } as unknown as MainView;
   assert.deepEqual(mainRenders(view).map((x) => [x.target, x.render.id]), [["shot:a", "a2"], ["shot:b", "b1"]]);
+});
+
+test("the page of a machine shows in the fleet tab, also when no project is open", () => {
+  assert.equal(paneView({ projectId: null, pane: "fleet", machine: "studio" }), "machine");
+  assert.equal(paneView({ projectId: "p1", pane: "fleet", machine: "studio" }), "machine");
+  assert.equal(paneView({ projectId: "p1", pane: "fleet", machine: null }), "pane");
+  assert.equal(paneView({ projectId: null, pane: "fleet", machine: null }), "empty");
+  assert.equal(paneView({ projectId: "p1", pane: "overview", machine: "studio" }), "pane");
 });

@@ -39,3 +39,13 @@ export function isPane(v: unknown): v is Pane {
 export function fitPaneOf(threadId: string | null, pane: Pane, last: { thread: Pane; project: Pane }): Pane {
   return hasPane(threadId, pane) ? pane : threadId ? last.thread : last.project;
 }
+
+/**
+ * What the right column shows: the page of a machine, the empty text when no
+ * project is open, or the tab. The page of a machine does not use the project,
+ * so it shows also when no project is open.
+ */
+export function paneView(s: { projectId: string | null; pane: Pane; machine: string | null }): "machine" | "empty" | "pane" {
+  if (s.pane === "fleet" && s.machine) return "machine";
+  return s.projectId ? "pane" : "empty";
+}
