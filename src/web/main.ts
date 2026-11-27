@@ -20,6 +20,7 @@ import { mountSpace } from "./space.js";
 import { mountMain } from "./mainview.js";
 import { mountAssets, mountArtifacts } from "./panels.js";
 import { mountFleet } from "./fleet.js";
+import { mountMachine } from "./machine.js";
 import { mountOverview } from "./overview.js";
 import { hasPane } from "./panes.js";
 
@@ -54,6 +55,7 @@ export function selectProject(id: string | null) {
   }
   state.projectId = id;
   state.threadId = null;
+  state.machine = null;
   state.items = [];
   state.renderId = null;
   state.boardId = null;
@@ -79,12 +81,23 @@ export async function selectThread(id: string | null) {
 
 /** Show a tab. A tab that only the project view has opens the project view. */
 export function selectPane(pane: Pane) {
+  state.machine = null;
   if (!hasPane(state.threadId, pane)) {
     state.threadId = null;
     state.items = [];
   }
   state.pane = pane;
   rememberPane(state.threadId, pane);
+  rerender();
+}
+
+/** Open the page of a machine of the fleet, in the fleet tab of the project view. */
+export function openMachine(key: string) {
+  state.threadId = null;
+  state.items = [];
+  state.pane = "fleet";
+  rememberPane(null, "fleet");
+  state.machine = key;
   rerender();
 }
 
@@ -112,7 +125,7 @@ function renderPaneHead() {
 
 function renderPane() {
   state.pane = fitPane(state.threadId, state.pane);
-  const key = `${state.projectId}|${state.threadId}|${state.pane}`;
+  const key = `${state.projectId}|${state.threadId}|${state.pane}|${state.machine}`;
   if (key === paneKey) return;
   paneKey = key;
   unmountPane?.();
@@ -122,6 +135,8 @@ function renderPane() {
     paneEl.append(h("div.empty", null, "Pick a project on the left, or make one."));
     return;
   }
+  const machine = state.machine;
+  if (state.pane === "fleet" && machine) { unmountPane = mountMachine(paneEl, machine); return; }
   const m = { space: mountSpace, overview: mountOverview, main: mountMain, assets: mountAssets, fleet: mountFleet, artifacts: mountArtifacts }[state.pane];
   unmountPane = m(paneEl) ?? null;
 }

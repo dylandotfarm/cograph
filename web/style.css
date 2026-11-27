@@ -119,7 +119,7 @@ input[type=checkbox] { min-height: 0; }
 .sidebar .row .caret:hover { color: var(--accent); }
 .sidebar .row .add { border: none; background: none; padding: 0 2px; min-height: 0; color: var(--subtle); }
 .sidebar .row .add:hover { color: var(--accent); }
-.sidebar .row.machine { cursor: default; }
+.sidebar .row.machine { cursor: pointer; }
 .sidebar .row.machine .glyph.ok { color: var(--success); }
 .sidebar .row.machine .glyph.off { color: var(--faint); }
 .sidebar .form { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
@@ -399,6 +399,8 @@ details summary { cursor: pointer; color: var(--muted); }
 .fleet .invite-body p, .fleet .box-body > p, .fleet details p { margin: 6px 0 0; }
 .fleet .btns.seg { display: flex; gap: 0; margin-bottom: 6px; }
 .fleet .btns.seg button + button { border-left: none; }
+.machine-page > .link { align-self: flex-start; margin: 8px 6px 0; }
+.machine-page .ok { color: var(--success); }
 .fleet .cmd-line { display: flex; gap: 6px; align-items: flex-start; background: #100e15; border: 1px solid var(--line); padding: 2px 6px; }
 .fleet .cmd-line code { flex: 1; word-break: break-all; }
 .fleet .mode-row { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }
