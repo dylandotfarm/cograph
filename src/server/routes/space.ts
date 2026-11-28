@@ -118,7 +118,7 @@ export const spaceRoutes: Route[] = [
     inProject(c.s.app, c.actor, it.project_id);
     if (it.kind !== "media" || !it.ref || !c.s.app.store.has(it.ref)) throw new HttpError(404, "the item has no file");
     const meta = publicItem(it).meta;
-    return serveFile(c.req, c.res, c.s.app.store.pathOf(it.ref), { cache: true, download: c.url.searchParams.get("download") ? meta.name : undefined, type: meta.mime });
+    return serveFile(c.req, c.res, c.s.app.store.pathOf(it.ref), { cache: true, download: c.url.searchParams.get("download") ? meta.name : undefined, name: meta.name, type: meta.mime });
   }],
   // A small copy of an image, for the card on the canvas. An image that is already small comes back as it is.
   ["GET", "/api/space/:i/thumb", async (c) => {

@@ -385,6 +385,7 @@ details summary { cursor: pointer; color: var(--muted); }
 .card-play { display: none; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font-size: 28px; line-height: 1; padding: 10px 16px; background: rgba(0,0,0,.6); border: 1px solid var(--accent); }
 .card.big .card-play { display: block; }
 .card-media video { width: 100%; display: block; }
+.card-media .card-audio { position: absolute; left: 6px; right: 6px; bottom: 6px; width: calc(100% - 12px); }
 .pane-head button.link.dim { color: var(--subtle); }
 .pane-head button.link.dim:hover { color: var(--accent); }
 .note-form .add-chat { flex: 1; border-top: none; padding: 0; }
