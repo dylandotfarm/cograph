@@ -143,15 +143,6 @@ export async function recordAsset(app: App, projectId: string, file: string, nam
 }
 
 /**
- * Serve a file, with HTTP range requests for media.
- *
- * A file is untrusted unless the caller says otherwise: an agent or a person
- * wrote it, so an HTML page or an SVG in it could run a script on the cograph
- * origin and read a login token. An untrusted file goes out with a sandbox
- * policy (no script, no origin) and with no type sniffing. An <img> or a
- * <video> tag still shows it. Only the files of the client itself are trusted.
- */
-/**
  * The content-disposition header: the browser saves the file under this name. The store keeps a file
  * under its hash, so with no name a download is a file called "sha256-…". filename* keeps a name
  * that is not ASCII; filename is the copy for an old browser.
@@ -161,6 +152,15 @@ export function disposition(kind: "attachment" | "inline", name: string): string
   return `${kind}; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)}`;
 }
 
+/**
+ * Serve a file, with HTTP range requests for media.
+ *
+ * A file is untrusted unless the caller says otherwise: an agent or a person
+ * wrote it, so an HTML page or an SVG in it could run a script on the cograph
+ * origin and read a login token. An untrusted file goes out with a sandbox
+ * policy (no script, no origin) and with no type sniffing. An <img> or a
+ * <video> tag still shows it. Only the files of the client itself are trusted.
+ */
 export function serveFile(req: IncomingMessage, res: ServerResponse, file: string, opts: { download?: string; name?: string; cache?: boolean; type?: string; trusted?: boolean; headers?: Record<string, string> } = {}) {
   if (!existsSync(file) || !statSync(file).isFile()) throw new HttpError(404, "no such file");
   const size = statSync(file).size;
