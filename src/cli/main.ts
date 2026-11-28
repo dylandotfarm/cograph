@@ -31,6 +31,7 @@ import { cmdSkills } from "./skills.js";
 import { cmdExt } from "./ext.js";
 import { cmdEnv } from "./env.js";
 import { cmdTranscribe } from "./transcribe.js";
+import { cmdMigrate } from "./migrate.js";
 import { Artifact, Change, Drawover, FleetInfo, Materialized, Note, Ok, Render, RenderWait, SpaceCard, SpaceItem, Thread, Uploaded, WorkerJob } from "../api/types.js";
 
 const HELP = `cograph — motion-graphics work with many agents and many people
@@ -47,6 +48,11 @@ For people:
                                    It sends the inventory of \`cograph probe\` at the start and each hour
   cograph probe [--fresh]          find the creative apps, plug-ins, fonts, licenses and capacity of this machine,
                                    and print them as JSON. --fresh does not use the cache of system_profiler (macOS)
+  cograph migrate to <ssh host> [--remote-home DIR] [--remote-cograph CMD] [--force]
+                                   move the server of this machine to another machine: the projects, threads, renders,
+                                   assets, secrets and the agent sessions. Stop the server first. The data here stays
+  cograph migrate pack [-o file.tar], cograph migrate unpack <file.tar | -> [--force]
+                                   the same move in two steps, through a file
 
 In a project directory (also for agents):
   cograph files                    everything in the project, to find a file that a person names: the notes of the
@@ -155,7 +161,7 @@ function parseArgs(argv: string[]): Args {
     if (a === "--") { out.rest = argv.slice(i + 1); break; }
     if (a.startsWith("--")) {
       const [k, v] = a.slice(2).split("=", 2);
-      const takesValue = v === undefined && i + 1 < argv.length && !argv[i + 1].startsWith("-") && !["draft", "check", "all", "no-wait", "no-agents", "no-review", "demo", "force", "quiet", "fresh", "json", "replace"].includes(k);
+      const takesValue = v === undefined && i + 1 < argv.length && !argv[i + 1].startsWith("-") && !["draft", "check", "all", "no-wait", "no-agents", "no-review", "demo", "force", "quiet", "fresh", "json", "replace", "live"].includes(k);
       const val = v ?? (takesValue ? argv[++i] : true);
       if (multi.has(k)) out.flags[k] = [...((out.flags[k] as string[]) ?? []), String(val)];
       else out.flags[k] = val;
@@ -836,6 +842,7 @@ export async function main(argv: string[]): Promise<number> {
     case "skills": return cmdSkills({ words: a._.slice(1), app: str(a.flags.app), scope: str(a.flags.scope), description: str(a.flags.description), message: str(a.flags.m), project: str(a.flags.project) });
     case "ext": return cmdExt({ words: a._.slice(1), flags: a.flags });
     case "env": return cmdEnv(a._.slice(1), a.flags, a.rest);
+    case "migrate": return cmdMigrate({ words: a._.slice(1), flags: a.flags });
     case "transcribe": return cmdTranscribe(a._[1], str(a.flags.o), str(a.flags.model));
     default: die(`unknown command "${cmd}". Run \`cograph help\`.`);
   }
