@@ -1,0 +1,1 @@
+# The tests need only the standard library. Deploying needs the Modal client: pip install modal

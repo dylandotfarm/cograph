@@ -459,3 +459,5 @@ details summary { cursor: pointer; color: var(--muted); }
 .ext-desc { padding-left: 3ch; white-space: normal; }
 .ext-log { margin: 4px 0 4px 3ch; padding: 4px 6px; background: var(--sunken); font-size: 12px; max-height: 40vh; overflow: auto; white-space: pre-wrap; }
 .ext-problems { padding: 0 10px; }
+.secret-row { display: flex; gap: 6px; align-items: baseline; padding: 2px 0; border-bottom: 1px solid var(--line); }
+.secret-form { display: grid; grid-template-columns: 1fr 1fr 1fr auto; gap: 4px; margin-top: 6px; }

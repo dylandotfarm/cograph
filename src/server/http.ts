@@ -30,6 +30,7 @@ import { roomUpgrade } from "./ext/roomws.js";
 import { serveSiteFile } from "./ext/sites.js";
 import { roomRoutes } from "./routes/rooms.js";
 import { extChatRoutes } from "./routes/extchat.js";
+import { secretRoutes } from "./routes/secrets.js";
 
 export type { Services };
 export { publicThread } from "./app.js";
@@ -164,7 +165,7 @@ function makeListener(port: number, handler: ReturnType<typeof makeHandler>, onU
 
 export async function startHttp(s: Services, hosts: string[]): Promise<Listener> {
   const routes = compile([
-    ...fleetRoutes, ...projectRoutes, ...threadRoutes, ...spaceRoutes, ...renderRoutes, ...reviewRoutes, ...changeRoutes, ...workerRoutes, ...skillRoutes, ...extensionRoutes, ...roomRoutes, ...extChatRoutes,
+    ...fleetRoutes, ...projectRoutes, ...threadRoutes, ...spaceRoutes, ...renderRoutes, ...reviewRoutes, ...changeRoutes, ...workerRoutes, ...skillRoutes, ...extensionRoutes, ...roomRoutes, ...extChatRoutes, ...secretRoutes,
   ]);
   watchHome(s.app);
   const listener = makeListener(s.app.config.port, makeHandler(s, routes), makeUpgrade(s));

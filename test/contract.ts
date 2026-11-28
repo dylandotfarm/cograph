@@ -120,6 +120,10 @@ const ROUTES: [string, string, z.ZodMiniType][] = [
   ["POST", "/api/extensions/:id/items", z.array(E.ExtItemIn)],
   ["DELETE", "/api/extensions/:id/items/:id", T.Ok],
   ["GET", "/api/projects/:id/ext-items", z.array(E.ExtItem)],
+  ["GET", "/api/secrets", z.array(T.SecretInfo)],
+  ["POST", "/api/secrets", T.Ok],
+  ["POST", "/api/secrets/delete", T.Ok],
+  ["GET", "/api/secrets/env", z.record(z.string(), z.string())],
   ["GET", "/api/artifacts/:id/site", z.object({ url: z.string(), entry: z.nullable(z.string()) })],
 ];
 

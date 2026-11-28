@@ -21,6 +21,7 @@ import { findClaude, inputField } from "./claude.js";
 import type { CoreServices } from "./routes/common.js";
 import * as ops from "./projectops.js";
 import { extensionPrompt, extensionTools } from "./ext/agenttools.js";
+import { redact, secretEnv } from "./secrets.js";
 
 const TOOL_PREFIX = "mcp__project__";
 
@@ -42,6 +43,7 @@ function prompt(s: CoreServices, projectId: string): string {
     "",
     `Your working directory is the main checkout of the project. Read it, but do not change it and do not commit: work reaches main only through the merge queue. To change the project, make a thread or write to one. Write the files that you make in ${ops.scratchDir(s.app, projectId)}, and deliver them with deliver_artifact.`,
     "Do not run a command that needs a password or a browser login. Tell the person which command to run instead, for example `sudo tailscale up`.",
+    "Secrets (API keys) are in your environment by name: read $NAME in a command, and never print a value. A person sets a secret in the secrets box of the fleet tab, for the fleet, the project or one thread. When a key is missing, say which name to set there; never ask a person to paste a key into the chat.",
     "Keep the answers short. Messages start with the name of the person who wrote them.",
     ...extensionPrompt(),
   ].join("\n");
@@ -181,7 +183,7 @@ export class ProjectAgents {
     const ctx: ops.OpsCtx = { s: this.s, projectId, asker: m.actor };
     const extCtx = { app, projectId, asker: m.actor, scratch: ops.scratchDir(app, projectId) };
     const tools = [...fleetTools(ctx), ...threadTools(ctx), ...workTools(ctx), ...extensionTools(extCtx, answer)];
-    const env: Record<string, string> = { ...(process.env as Record<string, string>) };
+    const env: Record<string, string> = { ...(process.env as Record<string, string>), ...secretEnv(app, { projectId, threadId: null }) };
     delete env.NODE_ENV;
     env.COGRAPH_YJS = join(PKG_ROOT, "node_modules", "yjs", "dist", "yjs.mjs");
     const q = query({
@@ -218,9 +220,9 @@ export class ProjectAgents {
       this.s.app.db.run("UPDATE projects SET agent_session = ? WHERE id = ?", m.session_id, projectId);
     } else if (m.type === "assistant") {
       for (const b of m.message?.content ?? []) {
-        if (b.type === "text" && b.text?.trim()) this.add(projectId, "assistant", ops.PROJECT_AGENT.name, { text: b.text });
+        if (b.type === "text" && b.text?.trim()) this.add(projectId, "assistant", ops.PROJECT_AGENT.name, { text: redact(this.s.app, b.text) });
         // ToolSearch only loads the schemas of the project tools; a person has nothing to read in it.
-        else if (b.type === "tool_use" && b.name !== "ToolSearch") this.add(projectId, "tool", ops.PROJECT_AGENT.name, { name: String(b.name).replace(TOOL_PREFIX, ""), summary: toolSummary(b.name, b.input) });
+        else if (b.type === "tool_use" && b.name !== "ToolSearch") this.add(projectId, "tool", ops.PROJECT_AGENT.name, { name: String(b.name).replace(TOOL_PREFIX, ""), summary: redact(this.s.app, toolSummary(b.name, b.input)) });
       }
     } else if (m.type === "result" && m.subtype !== "success") {
       this.add(projectId, "error", null, { text: `the turn stopped: ${m.subtype}` });

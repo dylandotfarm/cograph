@@ -1,6 +1,6 @@
 /**
- * The fleet view: an invite for a new machine, the machines that joined, and
- * the network settings. The project agent changes the settings too, when a
+ * The fleet view: an invite for a new machine, the machines that joined, the
+ * network settings, and the secrets. The project agent changes the settings too, when a
  * person asks it in words.
  */
 import * as z from "zod/mini";
@@ -9,6 +9,7 @@ import { h, clear, act, toast, box, ago } from "./dom.js";
 import { get, post } from "./api.js";
 import { onEvent } from "./state.js";
 import { openMachine } from "./main.js";
+import { secretsBox } from "./secrets.js";
 import { errorMessage } from "../node/errors.js";
 import { Client, FleetInfo } from "../api/types.js";
 import { Machine } from "../api/inventory.js";
@@ -82,6 +83,7 @@ async function load(v: FleetView) {
       box("invite a machine", invite(v, f)),
       box(`machines · ${list.length}`, machines(list, clients)),
       box("network", network(v, f)),
+      box("secrets", secretsBox()),
     ),
   ));
 }

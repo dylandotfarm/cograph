@@ -29,6 +29,7 @@ import { api, clientConfig, die, download, joinFleet } from "./api.js";
 import { InventoryFeed, cmdProbe, cmdTools } from "./tools.js";
 import { cmdSkills } from "./skills.js";
 import { cmdExt } from "./ext.js";
+import { cmdEnv } from "./env.js";
 import { cmdTranscribe } from "./transcribe.js";
 import { Artifact, Change, Drawover, FleetInfo, Materialized, Note, Ok, Render, RenderWait, SpaceCard, SpaceItem, Thread, Uploaded, WorkerJob } from "../api/types.js";
 
@@ -115,6 +116,11 @@ Make a skill (agents): read "Make a skill" in the cograph skill first.
   cograph skills scout "<what the skill does>"
                                    a subagent that reads the web and runs no code finds public skills and
                                    scripts: the URL, the license and a note for each
+
+Secrets (agents): API keys that people keep on the server, for the fleet, a project or a thread.
+  cograph env                      the names of the secrets that this thread gets. Read $NAME; never print a value
+  cograph env exec -- <command>    run a command with the secrets (for a secret set after this session started)
+  cograph env set <NAME> --scope fleet|project|thread    (people) the value comes on stdin
 
 Extensions (agents): panels, actions, skills and themes that people add to cograph. Read \`cograph ext guide\` first.
   cograph ext list [--all]         the extensions that this thread sees, or each one of the server
@@ -815,6 +821,7 @@ export async function main(argv: string[]): Promise<number> {
     case "ask": return cmdAsk(a);
     case "skills": return cmdSkills({ words: a._.slice(1), app: str(a.flags.app), scope: str(a.flags.scope), description: str(a.flags.description), message: str(a.flags.m), project: str(a.flags.project) });
     case "ext": return cmdExt({ words: a._.slice(1), flags: a.flags });
+    case "env": return cmdEnv(a._.slice(1), a.flags, a.rest);
     case "transcribe": return cmdTranscribe(a._[1], str(a.flags.o), str(a.flags.model));
     default: die(`unknown command "${cmd}". Run \`cograph help\`.`);
   }

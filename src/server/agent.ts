@@ -15,6 +15,7 @@ import { errorMessage } from "../node/errors.js";
 import { findClaude, imageBlock, inputField, type UserContent } from "./claude.js";
 import { summarizeTurn } from "./summary.js";
 import { recountBehind } from "./behind.js";
+import { redact, secretEnv } from "./secrets.js";
 
 interface Queued {
   text: string;
@@ -60,6 +61,7 @@ export function preamble(t: ThreadRow): string {
     "Messages start with the name of the person who wrote them. Several people can write to this thread.",
     "When you need an answer from a person before you can continue, run `cograph ask \"<question>\"`, then stop the turn. Do not use it for a turn that only reports what you did.",
     "Never merge a branch and never push. An approval by a person puts the branch into the merge queue.",
+    "Secrets (API keys) are in your environment by name: `cograph env` lists the names. Read $NAME in a command or a script, and never print a value. When a key is missing, say which name a person must set in the secrets box of the fleet tab; never ask a person to paste a key into the chat.",
   ].join("\n");
 }
 
@@ -155,6 +157,8 @@ class Session {
     const binDir = join(PKG_ROOT, "bin");
     const env: Record<string, string> = {
       ...(process.env as Record<string, string>),
+      // The secrets of the fleet, the project and the thread. The variables of cograph go after them, so a secret cannot take their place.
+      ...secretEnv(app, { projectId: t.project_id, threadId: t.id }),
       COGRAPH_URL: `http://127.0.0.1:${app.config.port}`,
       COGRAPH_TOKEN: t.token,
       COGRAPH_THREAD_ID: t.id,
@@ -225,9 +229,9 @@ class Session {
         // The work of a subagent goes under the tool call that started it.
         const parent = m.parent_tool_use_id ? this.toolItems.get(m.parent_tool_use_id) : undefined;
         for (const b of m.message?.content ?? []) {
-          if (b.type === "text" && b.text?.trim()) app.addItem(tid, "assistant", "agent", { text: b.text, parent });
+          if (b.type === "text" && b.text?.trim()) app.addItem(tid, "assistant", "agent", { text: redact(app, b.text), parent });
           else if (b.type === "tool_use") {
-            const row = app.addItem(tid, "tool", "agent", { name: b.name, summary: summarize(b.name, b.input, cwd), status: "running", parent });
+            const row = app.addItem(tid, "tool", "agent", { name: b.name, summary: redact(app, summarize(b.name, b.input, cwd)), status: "running", parent });
             this.toolItems.set(b.id, row.id);
           }
         }
@@ -240,7 +244,7 @@ class Session {
           if (b.type !== "tool_result") continue;
           const itemId = this.toolItems.get(b.tool_use_id);
           if (!itemId) continue;
-          const text = resultText(b.content);
+          const text = redact(app, resultText(b.content));
           app.updateItem(itemId, { status: b.is_error ? "error" : "done", output: text.length > 4000 ? text.slice(0, 4000) + "\n…" : text });
           this.toolItems.delete(b.tool_use_id);
         }

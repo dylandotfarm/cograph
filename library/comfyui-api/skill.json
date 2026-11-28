@@ -1,0 +1,7 @@
+{
+  "apps": ["comfyui"],
+  "routes": ["headless"],
+  "runsOn": "server",
+  "os": [],
+  "source": { "kind": "cograph" }
+}

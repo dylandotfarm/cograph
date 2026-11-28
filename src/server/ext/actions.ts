@@ -19,6 +19,7 @@ import type { ExtRun } from "../../api/extensions.js";
 import { readExtManifest, type ExtLoc } from "./registry.js";
 import { addLog } from "./logs.js";
 import { findChrome } from "../../node/panelshot.js";
+import { redact, secretEnv } from "../secrets.js";
 
 const DEFAULT_TIMEOUT = 300;
 const MAX_OUTPUT = 1024 * 1024;
@@ -62,7 +63,7 @@ function filesIn(dir: string): string[] {
 
 /** The variables of the process: the address of the server, the token, the project, the thread and the folders. */
 function envOf(app: App, loc: ExtLoc, ctx: RunContext, out: string): Record<string, string> {
-  const env: Record<string, string> = { ...(process.env as Record<string, string>) };
+  const env: Record<string, string> = { ...(process.env as Record<string, string>), ...secretEnv(app, { projectId: ctx.projectId, threadId: ctx.threadId }) };
   delete env.NODE_ENV;
   const t = ctx.threadId ? app.thread(ctx.threadId) : null;
   const root = t?.worktree ?? (ctx.projectId ? app.project(ctx.projectId).repo : "");
@@ -112,7 +113,7 @@ export async function runAction(app: App, loc: ExtLoc, actionId: string, input: 
   const started = Date.now();
   const r = await runProcess(spec.run, loc.dir, env, stdin, spec.timeout ?? DEFAULT_TIMEOUT);
   const ok = r.code === 0 && !r.timedOut;
-  const log = `${r.stdout.slice(-3000)}${r.stderr ? `\n--- stderr\n${r.stderr.slice(-3000)}` : ""}${r.timedOut ? `\nthe action took more than ${spec.timeout ?? DEFAULT_TIMEOUT} s and was stopped` : ""}`.trim();
+  const log = redact(app, `${r.stdout.slice(-3000)}${r.stderr ? `\n--- stderr\n${r.stderr.slice(-3000)}` : ""}${r.timedOut ? `\nthe action took more than ${spec.timeout ?? DEFAULT_TIMEOUT} s and was stopped` : ""}`.trim());
   addLog(loc, { level: ok ? "info" : "error", from: `action:${actionId}`, by: actor.name, text: ok ? `done in ${Date.now() - started} ms` : `failed (exit ${r.code}): ${log.slice(-1500)}` });
-  return { id, action: actionId, ok, result: ok ? resultOf(r.stdout) : null, log, files: filesIn(out), dir: out, base: `/api/extension-runs/${id}/`, ms: Date.now() - started };
+  return { id, action: actionId, ok, result: ok ? resultOf(redact(app, r.stdout)) : null, log, files: filesIn(out), dir: out, base: `/api/extension-runs/${id}/`, ms: Date.now() - started };
 }

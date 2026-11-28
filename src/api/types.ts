@@ -801,3 +801,14 @@ export type ScoutSource = z.infer<typeof ScoutSource>;
 /** POST /api/skills/scout: what the scout found, and the scratch folder that holds its notes. */
 export const ScoutFound = z.object({ sources: z.array(ScoutSource), scratch: str });
 export type ScoutFound = z.infer<typeof ScoutFound>;
+
+/** GET /api/secrets: one secret that a view sees, by name. The value never leaves the server in an answer. */
+export const SecretInfo = z.object({
+  name: str,
+  scope: z.enum(["fleet", "project", "thread"]),
+  set_by: str,
+  updated: str,
+  /** True when a secret of a narrower scope has the same name, so this value is not the one that agents get. */
+  hidden: bool,
+});
+export type SecretInfo = z.infer<typeof SecretInfo>;

@@ -1,0 +1,9 @@
+{
+  "app": "cograph-comfyui",
+  "gpu": "L40S",
+  "idle": 300,
+  "nodes": [],
+  "models": [
+    { "repo": "Comfy-Org/flux1-schnell", "file": "flux1-schnell-fp8.safetensors", "dir": "checkpoints" }
+  ]
+}
