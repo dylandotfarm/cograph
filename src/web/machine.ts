@@ -86,10 +86,22 @@ function software(m: Machine): HTMLElement {
   if (!m.apps.length) return h("p.dim", null, m.capacity ? "The probe found no apps." : "No probe yet.");
   return h("table.log", null,
     h("tr", null, h("th", null, "app"), h("th", null, "version"), h("th", null, "plug-ins")),
-    m.apps.map((a) => h("tr", { title: a.path ?? "" },
-      h("td", null, a.name),
-      h("td.dim", null, [a.version ?? "?", a.edition].filter(Boolean).join(" ")),
-      h("td.dim", null, a.plugins.length ? h("details.plugins", null,
-        h("summary", null, String(a.plugins.length)),
-        h("ul", null, a.plugins.map((p) => h("li", null, p)))) : ""))));
+    m.apps.flatMap(appRows));
+}
+
+/** The row of an app. When the app has plug-ins, a twirl left of the name shows or hides a row with the list. */
+function appRows(a: Machine["apps"][number]): HTMLElement[] {
+  const list = h("tr.plugins", { hidden: true }, h("td", { colspan: "3" },
+    h("ul", null, a.plugins.map((p) => h("li", null, p)))));
+  const twirl = h("button.icon.twirl", { "aria-label": "plug-ins", "aria-expanded": "false" }, "▶");
+  twirl.onclick = () => {
+    list.hidden = !list.hidden;
+    twirl.textContent = list.hidden ? "▶" : "▼";
+    twirl.setAttribute("aria-expanded", String(!list.hidden));
+  };
+  const row = h("tr", { title: a.path ?? "" },
+    h("td", null, a.plugins.length ? twirl : h("span.twirl"), a.name),
+    h("td.dim", null, [a.version ?? "?", a.edition].filter(Boolean).join(" ")),
+    h("td.dim", null, a.plugins.length ? String(a.plugins.length) : ""));
+  return a.plugins.length ? [row, list] : [row];
 }
