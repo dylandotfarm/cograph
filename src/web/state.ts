@@ -75,11 +75,13 @@ export interface State {
   /** A card to show in the space when the space has loaded. */
   highlightId: string | null;
   connected: boolean;
+  /** The key of the machine whose page the fleet tab shows, or null for the fleet itself. */
+  machine: string | null;
 }
 
 export const state: State = {
   me: null, projects: [], projectId: null, threads: [], threadId: null, items: [],
-  pane: "space", renderId: null, boardId: null, highlightId: null, connected: false,
+  pane: "space", renderId: null, boardId: null, highlightId: null, connected: false, machine: null,
 };
 
 type Listener = (e: ClientEvent) => void;

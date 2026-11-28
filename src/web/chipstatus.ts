@@ -1,10 +1,10 @@
 /**
  * The status corner of a thread chip in the sidebar, the summary of a folded
- * project, and the short names of the apps of a machine. This module uses no
+ * project, and the lines of a machine. This module uses no
  * DOM, so the tests can call it.
  */
 import type { Thread } from "../api/types.js";
-import type { ToolRow } from "../api/inventory.js";
+import type { Machine } from "../api/inventory.js";
 
 export type Corner = "working" | "done" | "question" | "error" | "settling" | "idle";
 
@@ -46,28 +46,12 @@ export function projectSummary(threads: Pick<Thread, "status" | "state">[]): str
   return parts.join(" · ");
 }
 
-const SHORT_APP: Record<string, string> = {
-  "After Effects": "AE", "Premiere Pro": "Premiere", "Media Encoder": "AME", "Cinema 4D": "C4D",
-  "DaVinci Resolve": "Resolve", "Unreal Editor": "Unreal", "Substance 3D Painter": "Substance",
-};
-
-/**
- * The key of a machine name, with the rule of cleanName in src/server/app.ts.
- * The server keeps its own row under the clean host name, and /api/me gives the raw host name.
- */
-export function machineKey(name: string): string {
-  return name.split(".")[0].replace(/[^A-Za-z0-9_-]/g, "-").replace(/^-+|-+$/g, "").slice(0, 32).toLowerCase();
+/** What a machine does, for the title of its row in the sidebar: for example "server, client". */
+export function rolesLine(m: Pick<Machine, "roles">): string {
+  return m.roles.map((r) => r.online ? r.role : `${r.role} (offline)`).join(", ");
 }
 
-/** The short names of the apps that the probe found on each machine, by machineKey. */
-export function appsByMachine(tools: Pick<ToolRow, "machine" | "name">[]): Map<string, string[]> {
-  const out = new Map<string, string[]>();
-  for (const t of tools) {
-    const key = machineKey(t.machine);
-    const list = out.get(key) ?? [];
-    const name = SHORT_APP[t.name] ?? t.name;
-    if (!list.includes(name)) list.push(name);
-    out.set(key, list);
-  }
-  return out;
+/** A size in bytes as GB, for the capacity of a machine. */
+export function gigabytes(bytes: number): string {
+  return `${(bytes / 1e9).toFixed(bytes < 10e9 ? 1 : 0)} GB`;
 }

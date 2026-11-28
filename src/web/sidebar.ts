@@ -5,11 +5,11 @@
 import * as z from "zod/mini";
 import { h, clear, box, act, ago } from "./dom.js";
 import { get, post } from "./api.js";
-import { state, refreshProjects, refreshThreads, threadsByProject } from "./state.js";
-import { selectProject, selectThread, rerender } from "./main.js";
-import { Merging, ProjectInfo, Thread, Worker } from "../api/types.js";
-import { ToolRow } from "../api/inventory.js";
-import { CORNER_MARK, appsByMachine, canSettle, chipLine, cornerOf, machineKey, projectSummary } from "./chipstatus.js";
+import { state, refreshProjects, refreshThreads, threadsByProject, onEvent } from "./state.js";
+import { selectProject, selectThread, rerender, openMachine } from "./main.js";
+import { Merging, ProjectInfo, Thread } from "../api/types.js";
+import { Machine } from "../api/inventory.js";
+import { CORNER_MARK, canSettle, chipLine, cornerOf, projectSummary, rolesLine } from "./chipstatus.js";
 
 let showNewProject = false;
 
@@ -87,41 +87,36 @@ function settle(t: Thread) {
 
 // ------------------------------------------------------------ machines
 
-/** The remote render workers, read again each half minute. The server itself is always the first machine. */
-let workers: Worker[] = [];
-/** The short names of the apps that the probe found, by machine. */
-let apps = new Map<string, string[]>();
-let workersAt = 0;
+/** The machines of the fleet, read again each half minute and when a client comes or goes. */
+let machines: Machine[] = [];
+let machinesAt = 0;
 const machinesEl = h("div");
 
+function loadMachines() {
+  machinesAt = Date.now();
+  get("/api/machines", z.array(Machine)).then((m) => { machines = m; paintMachines(); }).catch(() => {});
+}
+
 function machinesBox(): HTMLElement {
-  if (Date.now() - workersAt > 30_000) {
-    workersAt = Date.now();
-    get("/api/workers", z.array(Worker)).then((w) => { workers = w; paintMachines(); }).catch(() => {});
-    get("/api/tools", z.array(ToolRow)).then((t) => { apps = appsByMachine(t); paintMachines(); }).catch(() => {});
-  }
+  if (Date.now() - machinesAt > 30_000) loadMachines();
   paintMachines();
   return box("machines", machinesEl, "machines");
 }
 
+/** A row for each machine: the status and the name. A click opens the page of the machine. */
 function paintMachines() {
-  const row = (name: string, status: string, ok: boolean, title = "") => {
-    const found = apps.get(machineKey(name));
-    return h("div.row.machine", { title }, h(`span.glyph.${ok ? "ok" : "off"}`, null, ok ? "●" : "○"), h("span.name", null, name),
-      h("span.meta", null, found?.length ? `${status} · ${found.join(", ")}` : status));
-  };
-  const host = state.me?.server.host ?? "server";
-  clear(machinesEl,
-    row(host, state.connected ? "server" : "server · offline", state.connected, "the server: it runs the agents, and renders when no worker does"),
-    workers.map((w) => {
-      // An idle worker asks for a job every 3 seconds, so a worker not seen for a minute is gone or busy with a long render.
-      const fresh = Date.now() - new Date(w.last_seen).getTime() < 60_000;
-      return row(w.name.replace(/^worker:/, ""), fresh ? "worker" : `worker · seen ${ago(w.last_seen)} ago`, fresh,
-        `${w.info?.cpus ?? "?"} CPUs · ${w.info?.platform ?? "?"}`);
-    }));
+  // The server answers this page, so it is online while the page is connected, also before the first answer.
+  const list = machines.length ? machines : [{ key: "", name: state.me?.server.host ?? "server", online: true, roles: [{ role: "server" as const, online: true, seen: null, names: [] }] }];
+  clear(machinesEl, list.map((m) => {
+    const ok = m.online && (state.connected || !m.roles.some((r) => r.role === "server"));
+    const on = state.machine === m.key && state.pane === "fleet" && !state.threadId;
+    return h(`div.row.machine${on ? ".on" : ""}`, { title: rolesLine(m), onclick: () => { if (m.key) openMachine(m.key); } },
+      h(`span.glyph.${ok ? "ok" : "off"}`, null, ok ? "●" : "○"), h("span.name", null, m.name));
+  }));
 }
 
-setInterval(() => { if (state.me) { workersAt = 0; machinesBox(); } }, 30_000);
+setInterval(() => { if (state.me) loadMachines(); }, 30_000);
+onEvent((e) => { if (e.type === "clients" || e.type === "rename") loadMachines(); });
 
 // ------------------------------------------------------------ new things
 

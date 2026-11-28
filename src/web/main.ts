@@ -20,8 +20,9 @@ import { mountSpace } from "./space.js";
 import { mountMain } from "./mainview.js";
 import { mountAssets, mountArtifacts } from "./panels.js";
 import { mountFleet } from "./fleet.js";
+import { mountMachine } from "./machine.js";
 import { mountOverview } from "./overview.js";
-import { hasPane } from "./panes.js";
+import { hasPane, paneView } from "./panes.js";
 
 let sidebarEl: HTMLElement, threadEl: HTMLElement, paneEl: HTMLElement, paneHead: HTMLElement;
 let unmountPane: (() => void) | null = null;
@@ -54,6 +55,7 @@ export function selectProject(id: string | null) {
   }
   state.projectId = id;
   state.threadId = null;
+  state.machine = null;
   state.items = [];
   state.renderId = null;
   state.boardId = null;
@@ -65,6 +67,7 @@ export function selectProject(id: string | null) {
 
 export async function selectThread(id: string | null) {
   state.threadId = id;
+  state.machine = null;
   state.items = [];
   state.pane = paneFor(id);
   rerender();
@@ -79,12 +82,23 @@ export async function selectThread(id: string | null) {
 
 /** Show a tab. A tab that only the project view has opens the project view. */
 export function selectPane(pane: Pane) {
+  state.machine = null;
   if (!hasPane(state.threadId, pane)) {
     state.threadId = null;
     state.items = [];
   }
   state.pane = pane;
   rememberPane(state.threadId, pane);
+  rerender();
+}
+
+/** Open the page of a machine of the fleet, in the fleet tab of the project view. */
+export function openMachine(key: string) {
+  state.threadId = null;
+  state.items = [];
+  state.pane = "fleet";
+  rememberPane(null, "fleet");
+  state.machine = key;
   rerender();
 }
 
@@ -112,13 +126,15 @@ function renderPaneHead() {
 
 function renderPane() {
   state.pane = fitPane(state.threadId, state.pane);
-  const key = `${state.projectId}|${state.threadId}|${state.pane}`;
+  const key = `${state.projectId}|${state.threadId}|${state.pane}|${state.machine}`;
   if (key === paneKey) return;
   paneKey = key;
   unmountPane?.();
   unmountPane = null;
   paneEl.replaceChildren();
-  if (!state.projectId) {
+  const view = paneView(state);
+  if (view === "machine" && state.machine) { unmountPane = mountMachine(paneEl, state.machine); return; }
+  if (view === "empty") {
     paneEl.append(h("div.empty", null, "Pick a project on the left, or make one."));
     return;
   }

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { appsByMachine, canSettle, chipLine, cornerOf, machineKey, projectSummary } from "../src/web/chipstatus.ts";
+import { canSettle, chipLine, cornerOf, gigabytes, projectSummary, rolesLine } from "../src/web/chipstatus.ts";
 
 test("the status corner of a thread chip", () => {
   assert.equal(cornerOf({ status: "running", state: "active" }), "working");
@@ -32,10 +32,9 @@ test("a folded project counts its threads, and the threads that work or wait", (
   assert.equal(projectSummary([]), "0 threads");
 });
 
-test("the machines show the short names of the apps that the probe found", () => {
-  const apps = appsByMachine([
-    { machine: "dylan-mbp", name: "After Effects" }, { machine: "dylan-mbp", name: "Blender" }, { machine: "dylan-mbp", name: "After Effects" },
-  ]);
-  assert.deepEqual(apps.get(machineKey("dylan-mbp")), ["AE", "Blender"]);
-  assert.equal(machineKey("Studio.local"), machineKey("studio"));
+test("the title of a machine row names each role, and a size reads as GB", () => {
+  const roles = [{ role: "server" as const, online: true, seen: null, names: [] }, { role: "client" as const, online: false, seen: null, names: ["dylan"] }];
+  assert.equal(rolesLine({ roles }), "server, client (offline)");
+  assert.equal(gigabytes(64e9), "64 GB");
+  assert.equal(gigabytes(8.5e9), "8.5 GB");
 });

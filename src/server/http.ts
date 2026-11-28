@@ -10,6 +10,7 @@ import { existsSync, readdirSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
 import { WebSocketServer, type WebSocket } from "ws";
 import { HttpError, PKG_ROOT } from "./app.js";
+import { clientClose, clientOpen } from "./machines.js";
 import type { Listener } from "./fleet.js";
 import { errorMessage, errorStatus } from "../node/errors.js";
 import type { HelloEvent } from "../api/types.js";
@@ -104,7 +105,9 @@ function makeUpgrade(s: Services) {
     wss.handleUpgrade(req, socket, head, (ws: WebSocket) => {
       const off = s.app.hub.subscribe((e) => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(e)); });
       const ping = setInterval(() => { if (ws.readyState === ws.OPEN) ws.ping(); }, 20_000);
-      ws.on("close", () => { off(); clearInterval(ping); });
+      const userId = actor.userId;
+      if (userId) clientOpen(s.app, userId);
+      ws.on("close", () => { off(); clearInterval(ping); if (userId) clientClose(s.app, userId); });
       const hello: HelloEvent = { type: "hello", actor };
       ws.send(JSON.stringify(hello));
     });
