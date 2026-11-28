@@ -200,10 +200,12 @@ function git(args: string[], cwd: string, env: Record<string, string> = {}): str
 
 // ------------------------------------------------------------ local commands
 
-function cmdValidate(): number {
+async function cmdValidate(): Promise<number> {
   const root = projectRoot();
   const { project, problems } = loadProject(root);
-  const all = validateProject(project, problems);
+  const { videoLengths } = await import("../node/videoframes.js");
+  const lengths = await videoLengths(project, (p) => (existsSync(join(root, p)) ? join(root, p) : null));
+  const all = validateProject(project, problems, { videoFrames: (a) => lengths.get(a) ?? null });
   const errors = all.filter((p) => p.level === "error");
   for (const p of all) console.log(`${p.level === "error" ? "error" : "warning"}: ${p.file}: ${p.message}`);
   const n = Object.keys(project.shots).length;
@@ -809,7 +811,7 @@ export async function main(argv: string[]): Promise<number> {
     case "worker": return cmdWorker(a);
     case "probe": return cmdProbe(a.flags.fresh === true);
     case "tools": return cmdTools(str(a.flags.app), a.flags.json === true);
-    case "validate": return cmdValidate();
+    case "validate": return await cmdValidate();
     case "fmt": return cmdFmt(a);
     case "still": return cmdStill(a);
     case "export": return cmdExport(a);

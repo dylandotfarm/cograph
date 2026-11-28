@@ -1,6 +1,6 @@
 ---
 name: cograph-format
-description: Reference for the cograph project format — shots, layers, keyframes, easing, text, shapes, particles, mattes, sound cues, sequences, the edit, boards and the asset manifest. Read it before you write or change any project JSON file.
+description: Reference for the cograph project format — shots, layers, keyframes, easing, text, shapes, images, video clips, particles, mattes, sound cues, sequences, the edit, boards and the asset manifest. Read it before you write or change any project JSON file.
 ---
 
 # The cograph project format
@@ -152,6 +152,21 @@ Shape style props (rect, ellipse, polygon, path): `fill` (paint or `null`), `str
 - Check that text fits the frame: a 120 px bold DejaVu Sans character is about 75 px wide.
 
 **image** — `"props": { "asset": "assets/images/logo.png", "size": [400, 200], "fit": "contain" }`. The asset must be in `assets.json`. `fit`: fill (stretch), contain, cover. Without `size`, the image draws at its own size.
+
+**video** — a video file in a shot, for example a clip from ComfyUI, a screen recording or stock footage:
+
+```json
+"props": { "asset": "assets/video/fox.mp4", "offset": 0, "speed": 1, "size": [1920, 1080], "fit": "cover", "audio": true, "loop": false }
+```
+
+- The asset must be a video file (`.mp4`, `.mov`, `.webm`, `.mkv` or `.m4v`) in `assets.json`. Bring it in with `cograph import`.
+- The layer shows the video from its `in` frame. `offset` is the frame of the video at `in`, counted at the frame rate of the project. `speed` 2 plays at double speed, 0.5 at half speed.
+- A video at another frame rate shows its nearest frame: a 30 fps clip in a 24 fps project plays at its real speed.
+- After the last frame, the last frame holds. Set `loop: true` to start the video again. `cograph validate` warns when the layer is longer than the rest of the video.
+- `size` and `fit` work as for an image. Without `size`, the video draws at its own size. Put a full-frame clip at the centre: `"transform": { "position": [960, 540] }`.
+- The sound of the video goes into the mix of the render. Set `audio: false` to mute it. A speed that is not 1 changes the pitch of the sound. At a crossfade of a sequence, the sound crossfades too.
+- To cut a clip, use the `in` and `out` of the layer and its `offset`, or the `in` and `out` of the clip in the sequence.
+- Lottie cannot hold a video, so the Lottie export leaves the layer out. OTIO puts the video file on a media track, and an EDL names it in a `SOURCE FILE` comment.
 
 **particles** — seeded and repeatable:
 

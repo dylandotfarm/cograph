@@ -16,9 +16,11 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, extname, join } from "node:path";
 import { createCanvas, GlobalFonts, loadImage, type Image } from "@napi-rs/canvas";
-import type { Project, RenderTarget, Rate, Layer, AudioPlacement } from "../format/types.js";
+import type { Project, RenderTarget, Rate, Layer } from "../format/types.js";
 import { targetLabel } from "../format/types.js";
-import { buildTarget } from "../format/timeline.js";
+import { buildTarget, type Built } from "../format/timeline.js";
+import { videoSounds } from "../format/video.js";
+import { VideoFrames, defaultVideoCache } from "./videoframes.js";
 import { renderTimelineFrame, type RenderEnv, type Timeline, type Ctx } from "../format/render.js";
 import { mixTimeline, peaksPerFrame, encodeWav, type Stereo } from "../format/audio.js";
 import { timecode } from "../format/animate.js";
@@ -54,6 +56,8 @@ export interface RenderOptions {
   signal?: AbortSignal;
   /** Information to write into the manifest. */
   info?: Record<string, unknown>;
+  /** The directory of the decoded frames of videos. The default is defaultVideoCache(). */
+  videoCache?: string;
 }
 
 export interface RenderResult {
@@ -138,8 +142,12 @@ function packageSize(pf: Project["project"], scale: number): PackageSize {
   return { W, H, pw, ph };
 }
 
-/** Decode the sound files of the cues and mix the target. A missing sound file goes into `missing`. */
-async function mixSound(project: Project, audio: AudioPlacement[], total: number, resolveAsset: (p: string) => string | null, missing: string[]): Promise<Stereo | null> {
+/**
+ * Decode the sound files of the cues and mix the target, with the sound of
+ * its videos. A missing sound file goes into `missing`.
+ */
+async function mixSound(project: Project, built: Built, videos: VideoFrames, resolveAsset: (p: string) => string | null, missing: string[]): Promise<Stereo | null> {
+  const { audio, timeline } = built;
   const decoded = new Map<string, Stereo>();
   for (const p of audio) {
     const cue = project.sound[p.cue];
@@ -149,7 +157,8 @@ async function mixSound(project: Project, audio: AudioPlacement[], total: number
       else missing.push(cue.asset);
     }
   }
-  return mixTimeline(audio, project.sound, total, project.project.rate, (cue) => decoded.get(cue.asset));
+  const fromVideos = await videos.samples(videoSounds(timeline));
+  return mixTimeline(audio, project.sound, timeline.duration, project.project.rate, (cue) => decoded.get(cue.asset), fromVideos);
 }
 
 /** The ffmpeg arguments: raw frames on stdin go to video.mp4 and to the proxy JPEGs. */
@@ -170,7 +179,7 @@ function encoderArgs(out: string, size: PackageSize, rate: Rate, draft: boolean,
  * Draw each frame, measure it, and give it to ffmpeg. The function returns
  * when ffmpeg has written all files, and throws when ffmpeg fails.
  */
-async function encodeFrames(args: string[], size: PackageSize, total: number, draw: (ctx: Ctx, frame: number) => void, opts: RenderOptions): Promise<{ stats: FrameStats; means: number[] }> {
+async function encodeFrames(args: string[], size: PackageSize, total: number, draw: (ctx: Ctx, frame: number) => Promise<void>, opts: RenderOptions): Promise<{ stats: FrameStats; means: number[] }> {
   const ff = spawn(FFMPEG, args, { stdio: ["pipe", "ignore", "pipe"] });
   let ffErr = "";
   ff.stderr.on("data", (d) => { ffErr += d; });
@@ -187,11 +196,7 @@ async function encodeFrames(args: string[], size: PackageSize, total: number, dr
   try {
     for (let f = 0; f < total; f++) {
       if (opts.signal?.aborted) throw new Error("the render was cancelled");
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.globalAlpha = 1;
-      ctx.globalCompositeOperation = "source-over";
-      ctx.filter = "none";
-      draw(ctx, f);
+      await draw(ctx, f);
       const data = canvas.data();
       const g = brightnessGrid(data, size.W, size.H);
       stats.frames.push(g.grid);
@@ -210,6 +215,23 @@ async function encodeFrames(args: string[], size: PackageSize, total: number, dr
   return { stats, means };
 }
 
+/** Put the state of a context back to the start, before a frame draws on it. */
+function resetContext(ctx: Ctx) {
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = "source-over";
+  ctx.filter = "none";
+}
+
+/** The render environment, with the images and the videos of the target. */
+function renderEnv(images: Map<string, Image>, videos: VideoFrames): RenderEnv {
+  return {
+    createCanvas: (w, h) => createCanvas(w, h),
+    image: (a) => images.get(a) ?? null,
+    video: (a) => videos.source(a),
+  };
+}
+
 /** The values that `pick` gives for the layers of all clips of a timeline. Null is no value. */
 function usedByLayers(timeline: Timeline, pick: (l: Layer) => string | null): Set<string> {
   const used = new Set<string>();
@@ -226,25 +248,25 @@ export async function renderPackage(project: Project, target: RenderTarget, out:
   const scale = opts.scale ?? 1;
   const size = packageSize(pf, scale);
   const { W, H, pw, ph } = size;
-  const { timeline, audio } = buildTarget(project, target);
+  const built = buildTarget(project, target);
+  const { timeline } = built;
   const total = timeline.duration;
 
   const { images, missing } = await loadAssets(project, opts.resolveAsset);
   const usedImages = usedByLayers(timeline, (l) => (l.type === "image" ? l.props.asset : null));
-  const missingUsed = [...usedImages].filter((a) => !images.has(a));
-  const env: RenderEnv = {
-    createCanvas: (w, h) => createCanvas(w, h),
-    image: (a) => images.get(a) ?? null,
-  };
+  const usedVideos = usedByLayers(timeline, (l) => (l.type === "video" ? l.props.asset : null));
+  const videos = await VideoFrames.open(project, usedVideos, opts.resolveAsset, opts.videoCache ?? defaultVideoCache(), pf.rate);
+  const missingUsed = [...usedImages].filter((a) => !images.has(a)).concat([...usedVideos].filter((a) => !videos.source(a)));
+  const env = renderEnv(images, videos);
 
-  const mix = await mixSound(project, audio, total, opts.resolveAsset, missing);
+  const mix = await mixSound(project, built, videos, opts.resolveAsset, missing);
   const wav = join(out, "audio.wav");
   if (mix) writeFileSync(wav, encodeWav(mix));
   writeFileSync(join(out, "peaks.json"), JSON.stringify(mix ? peaksPerFrame(mix, total, pf.rate) : []));
 
   const args = encoderArgs(out, size, pf.rate, scale < 1, mix ? wav : null);
   const log = [`${FFMPEG} ${args.join(" ")}`];
-  const { stats, means } = await encodeFrames(args, size, total, (ctx, f) => renderTimelineFrame(ctx, pf, timeline, f, env, W / pf.width), opts);
+  const { stats, means } = await encodeFrames(args, size, total, (ctx, f) => videos.draw(() => { resetContext(ctx); renderTimelineFrame(ctx, pf, timeline, f, env, W / pf.width); }), opts);
   writeFileSync(join(out, "stats.json"), JSON.stringify(stats));
 
   // The contact sheet: twelve frames, four in each row, with the frame number.
@@ -306,18 +328,19 @@ async function contactSheet(out: string, total: number, rate: Rate, pw: number, 
 }
 
 /** Render one frame of a target to a PNG, for a still or a board frame. */
-export async function renderStill(project: Project, target: RenderTarget, frame: number, file: string, opts: { scale?: number; resolveAsset: (p: string) => string | null }) {
+export async function renderStill(project: Project, target: RenderTarget, frame: number, file: string, opts: { scale?: number; resolveAsset: (p: string) => string | null; videoCache?: string }) {
   registerSystemFonts();
   const pf = project.project;
   const scale = opts.scale ?? 0.5;
   const W = Math.round(pf.width * scale), H = Math.round(pf.height * scale);
   const { images } = await loadAssets(project, opts.resolveAsset);
   const { timeline } = buildTarget(project, target);
+  const usedVideos = usedByLayers(timeline, (l) => (l.type === "video" ? l.props.asset : null));
+  const videos = await VideoFrames.open(project, usedVideos, opts.resolveAsset, opts.videoCache ?? defaultVideoCache(), pf.rate);
   const c = createCanvas(W, H);
-  renderTimelineFrame(c.getContext("2d"), pf, timeline, Math.max(0, Math.min(timeline.duration - 1, frame)), {
-    createCanvas: (w, h) => createCanvas(w, h),
-    image: (a) => images.get(a) ?? null,
-  }, scale);
+  const ctx = c.getContext("2d");
+  const f = Math.max(0, Math.min(timeline.duration - 1, frame));
+  await videos.draw(() => { resetContext(ctx); renderTimelineFrame(ctx, pf, timeline, f, renderEnv(images, videos), scale); });
   writeFileSync(file, c.toBuffer("image/png"));
 }
 

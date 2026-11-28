@@ -17,7 +17,7 @@ const KEY_ORDER = [
   "duration", "background", "in", "out", "parent", "hidden", "blend",
   "shot", "board", "frame", "x", "y", "w", "h",
   "transform", "position", "anchor", "scale", "rotation", "opacity", "wiggle",
-  "props", "text", "asset", "font", "size", "weight", "italic", "radius", "innerRadius", "sides",
+  "props", "text", "asset", "offset", "speed", "font", "size", "weight", "italic", "radius", "innerRadius", "sides",
   "points", "closed", "color", "colors", "fill", "stroke", "strokeWidth", "trim",
   "align", "tracking", "lineHeight", "reveal", "revealStyle",
   "effects", "matte", "layers", "frames", "items", "clips", "sequences", "audio",

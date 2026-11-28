@@ -1,17 +1,20 @@
 /**
  * Exporters from the cograph format to open formats:
  *
- * - Lottie (bodymovin JSON) for a shot. Particles and repeaters have no
- *   Lottie form here; the exporter leaves them out and says so.
+ * - Lottie (bodymovin JSON) for a shot. Particles, repeaters and videos have
+ *   no Lottie form here; the exporter leaves them out and says so.
  * - OpenTimelineIO (OTIO) JSON for a sequence or the edit, with a video track
  *   and sound tracks. The OTIO adapters convert it to FCPXML, AAF or EDL.
+ *   The media of each video layer is on a video track under the renders.
  * - CMX 3600 EDL for a sequence or the edit, for an editor that reads only EDL.
+ *   The media of each video layer is a "SOURCE FILE" comment of its event.
  * - Review notes as OTIO markers, with the drawing in the marker metadata.
  */
 import type { Project, Layer, Animatable, Easing, Paint, Vec2, RenderTarget, AudioPlacement, SoundCue } from "./types.js";
 import { isKeyed, parseColor, fps, timecode } from "./animate.js";
 import { buildTarget } from "./timeline.js";
 import type { Shape } from "./annotate.js";
+import type { Timeline } from "./render.js";
 
 export interface ExportResult<T = unknown> {
   data: T;
@@ -238,6 +241,9 @@ function lottieLayer(l: Layer, base: LottieLayerBase, assets: LottieAsset[], war
       assets.push({ id: aid, w: 0, h: 0, u: "", p: l.props.asset, e: 0 });
       return { ...base, ty: 2, refId: aid };
     }
+    case "video":
+      warnings.push(`layer ${l.id}: Lottie cannot hold a video, so the video layer was left out`);
+      return null;
     case "particles":
     case "repeater":
       warnings.push(`layer ${l.id}: a ${l.type} layer has no Lottie form here and was left out`);
@@ -299,6 +305,8 @@ export interface OtioClip {
   markers?: OtioMarker[];
   media_references: { DEFAULT_MEDIA: { OTIO_SCHEMA: "ExternalReference.1"; target_url: string; available_range: OtioRange } };
   active_media_reference_key: "DEFAULT_MEDIA";
+  /** A LinearTimeWarp plays the source range at `time_scalar` times its speed. */
+  effects?: { OTIO_SCHEMA: "LinearTimeWarp.1"; name: string; time_scalar: number }[];
   metadata?: { cograph: Record<string, unknown> };
 }
 
@@ -360,6 +368,58 @@ function audioTracks(audio: AudioPlacement[], project: Project, rate: number): O
   return tracks.map((t, i) => ({ OTIO_SCHEMA: "Track.1", name: `Sound ${i + 1}`, kind: "Audio", children: t.children }));
 }
 
+/**
+ * A video layer of a clip of the timeline, as a part of its media. `at` and
+ * `frames` are in the timeline. `from` and `sourceFrames` are in the video: at
+ * a speed of 2, the layer uses two frames of the video for each frame.
+ */
+export interface VideoUse { clip: string; layer: string; asset: string; at: number; frames: number; from: number; sourceFrames: number; speed: number; loop: boolean }
+
+/** The parts of the videos that show in a timeline, in the order of the clips. */
+export function videoUses(timeline: Timeline): VideoUse[] {
+  const out: VideoUse[] = [];
+  for (const c of timeline.clips) {
+    for (const id of c.shot.layers) {
+      const l = c.shot.layerMap[id];
+      if (l?.type !== "video" || l.hidden) continue;
+      const a = Math.max(l.in ?? 0, c.srcIn), b = Math.min(l.out ?? c.shot.duration, c.srcIn + c.length);
+      if (b <= a) continue;
+      const speed = l.props.speed ?? 1;
+      out.push({
+        clip: c.shot.id, layer: id, asset: l.props.asset, at: c.start + a - c.srcIn, frames: b - a,
+        from: Math.round((l.props.offset ?? 0) + (a - (l.in ?? 0)) * speed), sourceFrames: Math.max(1, Math.round((b - a) * speed)),
+        speed, loop: !!l.props.loop,
+      });
+    }
+  }
+  return out;
+}
+
+/** A video that loops shows the start again, but the export names one pass of the source range. */
+function loopWarning(u: VideoUse, warnings: string[]) {
+  if (u.loop) warnings.push(`layer ${u.layer} of shot ${u.clip}: the video loops, but the export shows only the first pass of ${u.asset}`);
+}
+
+/** The media of the video layers, as video tracks. A use that overlaps another goes on a new track. */
+function mediaTracks(uses: VideoUse[], rate: number, warnings: string[]): OtioTrack[] {
+  const tracks: { end: number; children: (OtioClip | OtioGap)[] }[] = [];
+  for (const u of [...uses].sort((a, b) => a.at - b.at)) {
+    let tr = tracks.find((t) => t.end <= u.at);
+    if (!tr) { tr = { end: 0, children: [] }; tracks.push(tr); }
+    if (u.at > tr.end) tr.children.push({ OTIO_SCHEMA: "Gap.1", name: "", source_range: range(0, u.at - tr.end, rate) });
+    tr.children.push({
+      OTIO_SCHEMA: "Clip.2", name: u.asset.split("/").pop() ?? u.asset, source_range: range(u.from, u.sourceFrames, rate),
+      media_references: { DEFAULT_MEDIA: { OTIO_SCHEMA: "ExternalReference.1", target_url: u.asset, available_range: range(0, u.from + u.sourceFrames, rate) } },
+      active_media_reference_key: "DEFAULT_MEDIA",
+      ...(u.speed !== 1 ? { effects: [{ OTIO_SCHEMA: "LinearTimeWarp.1" as const, name: "speed", time_scalar: u.speed }] } : {}),
+      metadata: { cograph: { shot: u.clip, layer: u.layer } },
+    });
+    tr.end = u.at + u.frames;
+    loopWarning(u, warnings);
+  }
+  return tracks.map((t, i) => ({ OTIO_SCHEMA: "Track.1", name: `Media ${i + 1}`, kind: "Video", children: t.children }));
+}
+
 export function exportOtio(project: Project, target: RenderTarget, mediaUrl: (shot: string) => string = (s) => `renders/${s}.mp4`): ExportResult<OtioTimeline> {
   if (target.kind === "shot") throw new Error("export a sequence or the edit to OTIO");
   const warnings: string[] = [];
@@ -390,7 +450,8 @@ export function exportOtio(project: Project, target: RenderTarget, mediaUrl: (sh
     data: {
       OTIO_SCHEMA: "Timeline.1", name, global_start_time: rt(0, rate),
       metadata: { cograph: { project: project.project.name, target: target.kind === "edit" ? "edit" : `${target.kind}:${target.id}` } },
-      tracks: { OTIO_SCHEMA: "Stack.1", name: "tracks", children: [{ OTIO_SCHEMA: "Track.1", name: "Video 1", kind: "Video", children }, ...audioTracks(audio, project, rate)] },
+      // The media of the video layers is under the renders of the shots, so an editor can relink to the source files.
+      tracks: { OTIO_SCHEMA: "Stack.1", name: "tracks", children: [...mediaTracks(videoUses(timeline), rate, warnings), { OTIO_SCHEMA: "Track.1", name: "Video 1", kind: "Video", children }, ...audioTracks(audio, project, rate)] },
     },
     warnings,
   };
@@ -401,6 +462,7 @@ export function exportEdl(project: Project, target: RenderTarget): ExportResult<
   const { timeline } = buildTarget(project, target);
   const rate = project.project.rate;
   const warnings: string[] = [];
+  const uses = videoUses(timeline);
   const lines = [`TITLE: ${(target.kind === "edit" ? project.edit?.name : project.sequences[target.id]?.name) ?? "cograph"}`, "FCM: NON-DROP FRAME", ""];
   timeline.clips.forEach((c, i) => {
     const n = String(i + 1).padStart(3, "0");
@@ -409,6 +471,12 @@ export function exportEdl(project: Project, target: RenderTarget): ExportResult<
     if (c.transition.type === "dip") warnings.push(`clip ${c.shot.id}: a dip to colour exports as a cut`);
     lines.push(`${n}  ${reel.padEnd(8)} V     ${kind} ${timecode(c.srcIn, rate)} ${timecode(c.srcIn + c.length, rate)} ${timecode(c.start, rate)} ${timecode(c.start + c.length, rate)}`);
     lines.push(`* FROM CLIP NAME: ${c.shot.id}.mp4`);
+    // A video layer of the shot: the source file and its timecode, as a comment that an editor reads to relink.
+    for (const u of uses.filter((x) => x.clip === c.shot.id && x.at >= c.start && x.at < c.start + c.length)) {
+      lines.push(`* SOURCE FILE: ${u.asset} ${timecode(u.from, rate)} ${timecode(u.from + u.sourceFrames, rate)} AT ${timecode(u.at, rate)}`);
+      if (u.speed !== 1) warnings.push(`layer ${u.layer} of shot ${u.clip}: the video plays at speed ${u.speed}, and an EDL comment cannot hold a speed`);
+      loopWarning(u, warnings);
+    }
   });
   return { data: lines.join("\n") + "\n", warnings };
 }

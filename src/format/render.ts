@@ -9,14 +9,18 @@ import type {
   Layer, Shot, Paint, Vec2, Transform, Effect, Rate, ShapeStyle, BoardFrame, ProjectFile, BlendMode,
 } from "./types.js";
 import { valueAt, paintAt, noise1, rng, hashUnit, fps, parseColor, formatColor } from "./animate.js";
-import { context2d, type Ctx, type CanvasLike, type GradientLike } from "./canvas.js";
+import { context2d, type Ctx, type CanvasLike, type GradientLike, type ImageLike } from "./canvas.js";
+import { videoFrameAt, type VideoSource } from "./video.js";
 
 export type { Ctx, CanvasLike } from "./canvas.js";
+export type { VideoSource } from "./video.js";
 
 export interface RenderEnv {
   createCanvas(w: number, h: number): CanvasLike;
   /** An image that the caller loaded before the render, by its asset path. */
   image(asset: string): { width: number; height: number } | null;
+  /** A video by its asset path. An environment with no videos leaves it out, and a video layer draws a magenta box. */
+  video?(asset: string): VideoSource | null;
 }
 
 /** The layer of one type. */
@@ -386,21 +390,14 @@ function drawPath(ctx: Ctx, layer: LayerOf<"path">, frame: number) {
   }, () => pathPoly(points, closed), !closed);
 }
 
-function drawImageLayer(fc: FrameContext, ctx: Ctx, layer: LayerOf<"image">, frame: number) {
-  const img = fc.env.image(layer.props.asset);
-  if (!img) {
-    // A missing image draws a magenta box, so a check or a reviewer sees it.
-    ctx.fillStyle = "#ff00ff";
-    ctx.fillRect(-50, -50, 100, 100);
-    return;
-  }
-  const [w, h] = valueAt<Vec2>(layer.props.size, frame, [img.width, img.height]);
-  const fit = layer.props.fit ?? "fill";
+/** Draw a picture of `iw` by `ih` pixels in a box of `size`, centred on the origin, with `fit`. */
+function drawFitted(ctx: Ctx, img: ImageLike, iw: number, ih: number, size: [number, number], fit: "fill" | "contain" | "cover") {
+  const [w, h] = size;
   let dw = w, dh = h;
   if (fit !== "fill") {
-    const k = fit === "contain" ? Math.min(w / img.width, h / img.height) : Math.max(w / img.width, h / img.height);
-    dw = img.width * k;
-    dh = img.height * k;
+    const k = fit === "contain" ? Math.min(w / iw, h / ih) : Math.max(w / iw, h / ih);
+    dw = iw * k;
+    dh = ih * k;
   }
   if (fit === "cover") {
     ctx.save();
@@ -410,6 +407,27 @@ function drawImageLayer(fc: FrameContext, ctx: Ctx, layer: LayerOf<"image">, fra
     ctx.drawImage(img, -dw / 2, -dh / 2, dw, dh);
     ctx.restore();
   } else ctx.drawImage(img, -dw / 2, -dh / 2, dw, dh);
+}
+
+/** A missing image or video draws a magenta box, so a check or a reviewer sees it. */
+function drawMissing(ctx: Ctx) {
+  ctx.fillStyle = "#ff00ff";
+  ctx.fillRect(-50, -50, 100, 100);
+}
+
+function drawImageLayer(fc: FrameContext, ctx: Ctx, layer: LayerOf<"image">, frame: number) {
+  const img = fc.env.image(layer.props.asset);
+  if (!img) return drawMissing(ctx);
+  drawFitted(ctx, img, img.width, img.height, valueAt<Vec2>(layer.props.size, frame, [img.width, img.height]), layer.props.fit ?? "fill");
+}
+
+/** A video draws the frame of the video at this frame of the shot. A frame that is not ready yet draws nothing. */
+function drawVideoLayer(fc: FrameContext, ctx: Ctx, layer: LayerOf<"video">, frame: number) {
+  const v = fc.env.video?.(layer.props.asset);
+  if (!v) return drawMissing(ctx);
+  const pic = v.frame(videoFrameAt(layer, frame, v.frames));
+  if (!pic) return;
+  drawFitted(ctx, pic, v.width, v.height, valueAt<Vec2>(layer.props.size, frame, [v.width, v.height]), layer.props.fit ?? "fill");
 }
 
 function drawBody(fc: FrameContext, ctx: Ctx, layer: Layer, frame: number) {
@@ -424,6 +442,7 @@ function drawBody(fc: FrameContext, ctx: Ctx, layer: Layer, frame: number) {
     case "path": return drawPath(ctx, layer, frame);
     case "text": return drawText(ctx, layer, frame);
     case "image": return drawImageLayer(fc, ctx, layer, frame);
+    case "video": return drawVideoLayer(fc, ctx, layer, frame);
     case "particles": return drawParticles(ctx, layer, frame, fc.project.rate);
   }
 }

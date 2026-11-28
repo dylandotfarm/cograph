@@ -3,7 +3,7 @@
  * store, the system fonts, the converters, and the chat of the project agent.
  */
 import { existsSync, readFileSync, rmSync, statSync } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, extname, join } from "node:path";
 import type { App } from "../app.js";
 import { HttpError, publicThread } from "../app.js";
 import type { ArtifactRow, AssetRow } from "../db.js";
@@ -20,7 +20,7 @@ import { validateProject } from "../../format/validate.js";
 import { fps } from "../../format/animate.js";
 import type { AssetEntry } from "../../format/types.js";
 import type { FontFace, Ok, ProjectChatLog, ProjectDetail, ProjectInfo, ProjectSource, RenderInfo, StoreAsset, Uploaded } from "../../api/types.js";
-import { inProject, inside, json, list, person, receiveFile, recordAsset, serveFile, type Ctx, type Route, type Services } from "./common.js";
+import { MIME, inProject, inside, json, list, person, receiveFile, recordAsset, serveFile, type Ctx, type Route, type Services } from "./common.js";
 
 /** The asset manifest of a commit, or none. */
 export async function manifestAt(repo: string, commit: string): Promise<Record<string, AssetEntry>> {
@@ -76,7 +76,8 @@ function asset(c: Ctx) {
   const path = c.url.searchParams.get("path") ?? "";
   const m = readManifest(root);
   const e = m.assets[path];
-  if (e && app.store.has(e.hash)) return serveFile(c.req, c.res, app.store.pathOf(e.hash), { cache: true });
+  // A file of the store has no extension, so the type comes from the path. A <video> of a board scene needs it.
+  if (e && app.store.has(e.hash)) return serveFile(c.req, c.res, app.store.pathOf(e.hash), { cache: true, type: MIME[extname(path).toLowerCase()] });
   const local = inside(root, path);
   if (existsSync(local)) return serveFile(c.req, c.res, local);
   throw new HttpError(404, `no asset "${path}"`);

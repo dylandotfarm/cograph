@@ -2,8 +2,9 @@
  * Checks of a project against the format rules. Each problem names the file
  * and says what is wrong, so an agent can fix it.
  */
-import type { Project, Layer, Paint, Shot, SequenceFile, Board } from "./types.js";
+import type { Project, Layer, Paint, Shot, SequenceFile, Board, VideoLayer } from "./types.js";
 import { isKeyed, isColor, EASING_NAMES } from "./animate.js";
+import { fileKind } from "./filekind.js";
 
 export interface Problem {
   file: string;
@@ -12,7 +13,7 @@ export interface Problem {
 }
 
 const ID = /^[A-Za-z0-9_-]+$/;
-const LAYER_TYPES = ["solid", "null", "rect", "ellipse", "polygon", "path", "text", "image", "particles", "repeater"];
+const LAYER_TYPES = ["solid", "null", "rect", "ellipse", "polygon", "path", "text", "image", "video", "particles", "repeater"];
 
 function isGradient(v: unknown): boolean {
   if (!v || typeof v !== "object") return false;
@@ -89,6 +90,13 @@ function checkLayer(file: string, l: Layer, ids: Set<string>, duration: number, 
     case "image":
       if (typeof p.asset !== "string") err(`props.asset must be a path in assets.json`);
       break;
+    case "video":
+      if (typeof p.asset !== "string") err(`props.asset must be a path in assets.json`);
+      else if (fileKind(p.asset) !== "video") err(`props.asset "${p.asset}" is not a video. Use a video file (.mp4, .mov, .webm, .mkv or .m4v), or an image layer for a picture`);
+      if (p.offset !== undefined && !(Number.isInteger(p.offset) && (p.offset as number) >= 0)) err(`props.offset must be a whole number of frames, 0 or more`);
+      if (p.speed !== undefined && !(typeof p.speed === "number" && p.speed > 0)) err(`props.speed must be a number more than 0`);
+      checkAnim(file, "props.size", p.size, "vec2", out);
+      break;
     case "particles":
       if (typeof p.rate !== "number" || typeof p.life !== "number") err(`props.rate and props.life must be numbers`);
       break;
@@ -117,7 +125,25 @@ function checkProjectFile(p: Project["project"], out: Problem[]) {
   if (p.width % 2 || p.height % 2) out.push({ file: pf, level: "error", message: `"width" and "height" must be even numbers for video` });
 }
 
-function checkShot(pr: Project, id: string, shot: Shot, out: Problem[]) {
+/** What validation knows of the media files. A caller that cannot read the files gives nothing. */
+export interface MediaInfo {
+  /** The number of frames of a video asset at the frame rate of the project, or null when it is not known. */
+  videoFrames?: (asset: string) => number | null;
+}
+
+/** A warning when a video layer that does not loop shows past the last frame of its video. */
+function checkVideoLength(file: string, l: VideoLayer, duration: number, media: MediaInfo, out: Problem[]) {
+  const frames = media.videoFrames?.(l.props.asset) ?? null;
+  if (frames === null || l.props.loop) return;
+  const len = (l.out ?? duration) - (l.in ?? 0);
+  // The last frame that shows is offset + floor((len - 1) * speed), as in videoFrameAt.
+  const end = (l.props.offset ?? 0) + Math.floor((len - 1) * (l.props.speed ?? 1) + 1e-6) + 1;
+  if (end > frames) {
+    out.push({ file, level: "warning", message: `the video has ${frames} frames, but "offset" and the length of the layer need ${end}. The last frame holds. Make the layer shorter, set "loop", or use a lower "offset"` });
+  }
+}
+
+function checkShot(pr: Project, id: string, shot: Shot, media: MediaInfo, out: Problem[]) {
   const sf = `shots/${id}/shot.json`;
   if (!ID.test(id)) out.push({ file: sf, level: "error", message: `the shot ID "${id}" may use only letters, digits, "-" and "_"` });
   if (shot.id !== id) out.push({ file: sf, level: "error", message: `"id" is "${shot.id}" but the directory is "${id}"` });
@@ -131,9 +157,10 @@ function checkShot(pr: Project, id: string, shot: Shot, out: Problem[]) {
     if (!layer) { out.push({ file: sf, level: "error", message: `"layers" names "${lid}", but ${lf} does not exist` }); continue; }
     if (layer.id !== lid) out.push({ file: lf, level: "error", message: `"id" is "${layer.id}" but the file is "${lid}.json"` });
     checkLayer(lf, layer, ids, shot.duration, out);
-    if (layer.type === "image" && layer.props?.asset && !pr.assets.assets[layer.props.asset]) {
+    if ((layer.type === "image" || layer.type === "video") && layer.props?.asset && !pr.assets.assets[layer.props.asset]) {
       out.push({ file: lf, level: "error", message: `asset "${layer.props.asset}" is not in assets.json. Bring the file in with "cograph import"` });
     }
+    if (layer.type === "video") checkVideoLength(lf, layer, shot.duration, media, out);
   }
   for (const lid of Object.keys(shot.layerMap)) {
     if (!ids.has(lid)) out.push({ file: `shots/${id}/layers/${lid}.json`, level: "warning", message: `the layer is not in "layers" of shot.json, so it is not drawn` });
@@ -174,11 +201,14 @@ function checkBoard(pr: Project, id: string, b: Board, out: Problem[]) {
   }
 }
 
-/** Check a whole project. `parseErrors` are problems that the loader found. */
-export function validateProject(pr: Project, parseErrors: Problem[] = []): Problem[] {
+/**
+ * Check a whole project. `parseErrors` are problems that the loader found.
+ * `media` tells the length of each video, for the warnings about it.
+ */
+export function validateProject(pr: Project, parseErrors: Problem[] = [], media: MediaInfo = {}): Problem[] {
   const out: Problem[] = [...parseErrors];
   checkProjectFile(pr.project, out);
-  for (const [id, shot] of Object.entries(pr.shots)) checkShot(pr, id, shot, out);
+  for (const [id, shot] of Object.entries(pr.shots)) checkShot(pr, id, shot, media, out);
   for (const [id, cue] of Object.entries(pr.sound)) {
     const f = `sound/${id}.json`;
     if (cue.id !== id) out.push({ file: f, level: "error", message: `"id" is "${cue.id}" but the file is "${id}.json"` });

@@ -5,6 +5,7 @@
  */
 import { renderShotFrame, sceneShot } from "../format/render.js";
 import { drawShapes } from "../format/annotate.js";
+import { videoSource } from "./videosource.js";
 import type { Drawing } from "./draw.js";
 import type { Board, BoardFrame, BoardItem, Project } from "../format/types.js";
 import type { Note } from "../api/types.js";
@@ -24,6 +25,8 @@ export interface BoardView {
   /** True when the canvas must paint again. */
   dirty: boolean;
   images: Map<string, HTMLImageElement>;
+  /** The videos of the board scenes, by "frame:asset", so two frames can show one video at two times. */
+  videos: Map<string, HTMLVideoElement>;
   thumbs: Map<string, HTMLCanvasElement>;
   canvas: HTMLCanvasElement;
   ctx: CanvasRenderingContext2D;
@@ -72,7 +75,11 @@ function thumb(v: BoardView, fr: BoardFrame, pw: number): HTMLCanvasElement {
     try {
       renderShotFrame(x, {
         project: project.project, shot: sceneShot(fr), frame: fr.scene.frame ?? 0, scale: q / project.project.width,
-        env: { createCanvas: (w, hh) => Object.assign(document.createElement("canvas"), { width: w, height: hh }), image: (p) => { const i = v.images.get(p); return i?.complete && i.naturalWidth ? i : null; } },
+        env: {
+          createCanvas: (w, hh) => Object.assign(document.createElement("canvas"), { width: w, height: hh }),
+          image: (p) => { const i = v.images.get(p); return i?.complete && i.naturalWidth ? i : null; },
+          video: (p) => { const el = v.videos.get(`${fr.id}:${p}`); return el ? videoSource(el, project.project.rate) : null; },
+        },
       });
     } catch (e) {
       x.fillStyle = "#401010"; x.fillRect(0, 0, c.width, c.height);

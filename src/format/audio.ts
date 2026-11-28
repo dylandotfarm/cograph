@@ -152,14 +152,55 @@ export function renderCue(cue: SoundCue, decoded?: Stereo): Stereo {
   return out;
 }
 
-/** Mix the placements of a timeline. Returns null when nothing plays. */
+/** A part of the sound of a video layer, in a timeline. Each time is in frames of the project. */
+export interface VideoSound {
+  asset: string;
+  /** The frame of the timeline where the sound starts. */
+  at: number;
+  /** The length in the timeline. */
+  frames: number;
+  /** The frame of the video at `at`. */
+  from: number;
+  /** The playback speed. A speed that is not 1 changes the pitch, as a tape does. */
+  speed: number;
+  loop: boolean;
+  /** Frames of linear fade at the start and at the end, for a crossfade. */
+  fadeIn: number;
+  fadeOut: number;
+}
+
+/** Add the sound of a video to `out`. `samples` is the decoded sound of the whole video. */
+export function addVideoSound(out: Stereo, v: VideoSound, samples: Stereo, rate: Rate) {
+  const per = (rate[1] * SAMPLE_RATE) / rate[0];
+  const n = samples.left.length;
+  if (n === 0) return;
+  const start = Math.round(v.at * per), len = Math.round(v.frames * per);
+  const inLen = v.fadeIn * per, outLen = v.fadeOut * per;
+  for (let i = 0; i < len; i++) {
+    const j = start + i;
+    if (j < 0 || j >= out.left.length) continue;
+    let x = v.from * per + i * v.speed;
+    if (v.loop) x = ((x % n) + n) % n;
+    else if (x < 0 || x >= n - 1) continue;
+    const k = Math.floor(x), t = x - k, k1 = (k + 1) % n;
+    let g = 1;
+    if (inLen > 0 && i < inLen) g *= i / inLen;
+    if (outLen > 0 && len - i <= outLen) g *= (len - i) / outLen;
+    out.left[j] += (samples.left[k] * (1 - t) + samples.left[k1] * t) * g;
+    out.right[j] += (samples.right[k] * (1 - t) + samples.right[k1] * t) * g;
+  }
+}
+
+/** Mix the placements and the sound of the videos of a timeline. Returns null when nothing plays. */
 export function mixTimeline(
   placements: AudioPlacement[], cues: Record<string, SoundCue>, frames: number, rate: Rate,
   decodeAsset: (cue: Extract<SoundCue, { type: "asset" }>) => Stereo | undefined,
+  videos: { sound: VideoSound; samples: Stereo }[] = [],
 ): Stereo | null {
-  if (placements.length === 0) return null;
+  if (placements.length === 0 && videos.length === 0) return null;
   const len = Math.ceil((frames * rate[1] * SAMPLE_RATE) / rate[0]);
   const out: Stereo = { left: new Float32Array(len), right: new Float32Array(len) };
+  for (const v of videos) addVideoSound(out, v.sound, v.samples, rate);
   const cache = new Map<string, Stereo>();
   for (const p of placements) {
     const cue = cues[p.cue];
