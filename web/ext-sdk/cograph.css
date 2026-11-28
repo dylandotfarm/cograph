@@ -23,6 +23,8 @@
 }
 
 * { box-sizing: border-box; }
+/* The classes below set display; an element with the hidden attribute stays hidden. */
+[hidden] { display: none !important; }
 html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--text); }
 body { padding: 4px 6px; }
 a { color: var(--accent); text-decoration: none; }
