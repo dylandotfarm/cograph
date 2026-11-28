@@ -67,7 +67,7 @@ def main(argv=None):
     elif a.cmd == "models":
         print(modal(["run", "comfy_modal.py::download_models"], a.config)[-2000:])
     elif a.cmd == "down":
-        print(modal(["app", "stop", cfg["app"]], a.config)[-2000:])
+        print(modal(["app", "stop", cfg["app"], "--yes"], a.config)[-2000:])
     else:
         print(modal(["app", "list"], a.config)[-3000:])
 

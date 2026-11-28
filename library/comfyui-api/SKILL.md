@@ -22,6 +22,24 @@ python scripts/comfy.py run     workflows/img2vid_api.json --server "$COMFY_URL"
 - The last line of the output is JSON: `{"runs": [...], "files": [the local paths]}`. Progress goes to stderr.
 - A login of the host goes in headers: `--header "Modal-Key: $MODAL_KEY"`, or `COMFY_HEADERS` with one `Name: value` on each line.
 
+## The standard workflows
+
+`workflows/` of this skill holds three workflows in the API format. Each one was checked against a live ComfyUI with its models. Copy them into `workflows/` of the project:
+
+| File | What it makes | Inputs to change |
+| --- | --- | --- |
+| `flux_schnell_t2i_api.json` | an image from words (Flux schnell, 4 steps, about 20 s on an L40S) | `Positive.text`, `Sampler.seed`, `Size.width`/`height` |
+| `flux_kontext_refs_api.json` | an image from three reference images and words (Flux Kontext): a character, an outfit, a place | `--image 10=` / `11=` / `12=`, `Positive.text`, `Sampler.seed` |
+| `wan22_i2v_api.json` | a clip from a start image (Wan 2.2 5B, 1280×704 at 24 fps) | `--image 10=`, `Positive.text`, `Video.length` (4n+1 frames: 73 is 3 s), `Sampler.seed` |
+
+The models of these workflows are in `scripts/comfy.example.json` of the `modal-comfyui` skill.
+
+What works well:
+- **Three references at once:** the identity of a person can slip, and words about the size of the shot ("medium shot") are often ignored. Make two or more per request and pick. To change only the framing, do a second pass from the picture that worked, with only that picture as the reference.
+- **With fewer than three references:** give the same image more than once.
+- **Two clips that start from the same image:** they jump at the cut. To continue a motion, start the next clip from the last frame of the one before it.
+- **A clip in a sequence:** a sequence of cograph places shots, not video files. Make a shot of the frames of the clip.
+
 ## Workflows
 
 A workflow must be in the **API format**: in ComfyUI, Workflow > Export (API). The format of the editor (`nodes` and `links`) is refused. Keep the workflows of the project in `workflows/` of the project, and commit them with `cograph change`. Run `inputs` on a new workflow first, and write in `docs/` which node is the prompt, the seed and the reference image of each workflow, so the next agent does not look again.
