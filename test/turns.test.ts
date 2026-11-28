@@ -179,8 +179,8 @@ test("a file name with spaces keeps its folder in the line of the imports", () =
 });
 
 test("the preamble tells the agent that a person reads only its last message", () => {
-  const thread = { id: "abcdef0123", title: "Logo sting", kind: "shot", branch: "shot/logo" } as Parameters<typeof preamble>[1];
-  const text = preamble({} as Parameters<typeof preamble>[0], thread);
+  const thread = { id: "abcdef0123", title: "Logo sting", kind: "shot", branch: "shot/logo" } as Parameters<typeof preamble>[0];
+  const text = preamble(thread);
   assert.match(text, /shows only your last message/);
   assert.match(text, /Make the last message complete/);
 });

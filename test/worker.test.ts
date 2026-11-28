@@ -100,6 +100,26 @@ test("a worker sends its inventory with a claim, the server keeps it, and GET /a
   assert.ok(!(await call("GET", "/api/workers")).some((x: any) => x.id.startsWith("server:")), "the server is not a worker, so the sidebar does not show it two times");
 });
 
+test("GET /api/machines puts the server, the clients and the workers of one host on one machine, and a WebSocket makes a client online", async () => {
+  const { token } = await call("GET", "/api/fleet");
+  const joined = await (await fetch(`${base}/api/join`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify({ host: "Studio.local" }) })).json();
+  await call("POST", "/api/worker/claim", { name: "studio", info: { cpus: 8, platform: "linux" } });
+  const machine = async () => (await call("GET", "/api/machines")).find((m: any) => m.key === "studio");
+  let m = await machine();
+  assert.deepEqual(m.roles.map((r: any) => [r.role, r.online]), [["worker", true], ["client", false]]);
+  assert.equal(m.platform, "linux");
+  const list = await call("GET", "/api/machines");
+  assert.ok(list[0].roles.some((r: any) => r.role === "server" && r.online), "the server is the first machine, and it is online");
+  assert.equal(list.filter((x: any) => x.roles.some((r: any) => r.role === "server")).length, 1, "the server row of the workers table joins the server machine");
+  const ws = new WebSocket(`${base.replace("http", "ws")}/ws?token=${joined.token}`);
+  await new Promise((r) => ws.addEventListener("message", r, { once: true }));
+  m = await machine();
+  assert.equal(m.roles.find((r: any) => r.role === "client").online, true);
+  ws.close();
+  for (let i = 0; i < 50 && (await machine()).roles.find((r: any) => r.role === "client").online; i++) await new Promise((r) => setTimeout(r, 50));
+  assert.equal((await machine()).roles.find((r: any) => r.role === "client").online, false, "a client with no open WebSocket is offline");
+});
+
 test("the cograph worker renders a job, and the next job of the target compares with the approved render", RENDERS, async () => {
   const [p] = await call("GET", "/api/projects");
   const log: string[] = [];

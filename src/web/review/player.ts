@@ -12,8 +12,7 @@ function now(v: ReviewView): number {
 export function play(v: ReviewView) {
   if (!v.render || v.render.status !== "done") return;
   if (v.playing) return;
-  const end = v.loopOut ?? total(v) - 1;
-  if (v.frame >= end) v.frame = v.loopIn ?? 0;
+  if (v.frame >= v.workOut || v.frame < v.workIn) v.frame = v.workIn;
   v.playing = true;
   const audio = v.audio;
   if (audio?.buf) {
@@ -57,10 +56,11 @@ export function loop(v: ReviewView) {
   v.raf = requestAnimationFrame(() => loop(v));
   if (v.playing) {
     let f = Math.floor(now(v));
-    const end = v.loopOut ?? total(v) - 1;
-    if (f > end) {
-      if (v.loopIn !== null || v.loopOut !== null) { stop(v); v.frame = v.loopIn ?? 0; play(v); f = v.frame; }
-      else { stop(v); f = end; }
+    if (f > v.workOut) {
+      // At the out handle, the loop starts the work area again. With no loop, play stops there.
+      stop(v);
+      if (v.loop) { v.frame = v.workIn; play(v); f = v.frame; }
+      else f = v.workOut;
     }
     if (f !== v.frame) { v.frame = f; v.dirty = true; }
   }

@@ -1,6 +1,6 @@
 /**
  * The routes of projects: the list, the source and its files, the asset
- * store, the system fonts, and the converters.
+ * store, the system fonts, the converters, and the chat of the project agent.
  */
 import { existsSync, readFileSync, rmSync, statSync } from "node:fs";
 import { basename } from "node:path";
@@ -17,8 +17,8 @@ import { canonicalJson } from "../../format/canonical.js";
 import { validateProject } from "../../format/validate.js";
 import { fps } from "../../format/animate.js";
 import type { AssetEntry } from "../../format/types.js";
-import type { FontFace, Ok, ProjectDetail, ProjectInfo, ProjectSource, RenderInfo, StoreAsset, Uploaded } from "../../api/types.js";
-import { inProject, inside, json, list, person, receiveFile, recordAsset, serveFile, type Ctx, type Route } from "./common.js";
+import type { FontFace, Ok, ProjectChatLog, ProjectDetail, ProjectInfo, ProjectSource, RenderInfo, StoreAsset, Uploaded } from "../../api/types.js";
+import { inProject, inside, json, list, person, receiveFile, recordAsset, serveFile, type Ctx, type Route, type Services } from "./common.js";
 
 /** The asset manifest of a commit, or none. */
 export async function manifestAt(repo: string, commit: string): Promise<Record<string, AssetEntry>> {
@@ -28,7 +28,7 @@ export async function manifestAt(repo: string, commit: string): Promise<Record<s
 }
 
 /** Each asset of the project store, with its size and the live branches that use it. */
-async function assetExplorer(app: App, pid: string): Promise<StoreAsset[]> {
+export async function assetExplorer(app: App, pid: string): Promise<StoreAsset[]> {
   const p = app.project(pid);
   const branches = (await gitOk(p.repo, ["for-each-ref", "--format=%(refname:short)", "refs/heads"])).split("\n").filter(Boolean);
   const live = new Set(app.threads(pid).filter((t) => t.state === "active" || t.state === "approved").map((t) => t.branch));
@@ -106,15 +106,18 @@ async function upload(c: Ctx): Promise<Uploaded> {
 }
 
 async function cleanup(c: Ctx): Promise<{ removed: string[] }> {
-  const { app } = c.s;
   person(c.actor);
-  const pid = c.params[0];
   const b = await json(c);
+  return { removed: await removeUnusedAssets(c.s.app, c.params[0], list(b.hashes).filter((h): h is string => typeof h === "string")) };
+}
+
+/** Remove files from the store of a project. A file that main or a live branch uses stays. The answer is the hashes that went. */
+export async function removeUnusedAssets(app: App, pid: string, hashes: string[]): Promise<string[]> {
   const explorer = await assetExplorer(app, pid);
   const unused = new Set(explorer.filter((a) => a.branches.length === 0).map((a) => a.hash));
   const removed: string[] = [];
-  for (const h of list(b.hashes)) {
-    if (typeof h !== "string" || !unused.has(h)) continue;
+  for (const h of hashes) {
+    if (!unused.has(h)) continue;
     app.db.run("DELETE FROM project_assets WHERE project_id = ? AND hash = ?", pid, h);
     if (!app.db.get("SELECT 1 FROM project_assets WHERE hash = ?", h)) {
       app.store.remove(h);
@@ -123,39 +126,61 @@ async function cleanup(c: Ctx): Promise<{ removed: string[] }> {
     removed.push(h);
   }
   app.hub.emit({ type: "assets", projectId: pid });
-  return { removed };
+  return removed;
 }
 
-/** A converter: Lottie, OTIO, EDL, or the notes of a render as OTIO. The answer is a download. */
-function exportProject(c: Ctx) {
-  const { app, review } = c.s;
-  const pid = c.params[0];
-  inProject(app, c.actor, pid);
-  const q = c.url.searchParams;
-  const kind = q.get("kind");
-  const { project } = app.source(pid, q.get("thread"));
+/** What a converter asks for: the kind, and the target or the render. */
+export interface ExportRequest {
+  kind: string | null;
+  target: string | null;
+  render: string | null;
+  thread: string | null;
+}
+
+/** The file of a converter: Lottie, OTIO, EDL, or the notes of a render as OTIO. */
+export function exportFile(s: Pick<Services, "app" | "review">, pid: string, q: ExportRequest): { text: string; name: string; type: string; warnings: string[] } {
+  const { app, review } = s;
+  const { project } = app.source(pid, q.thread);
   let data: unknown, warnings: string[] = [], name: string, type = "application/json";
-  if (kind === "lottie") {
-    const t = parseTarget(q.get("target") ?? "");
+  if (q.kind === "lottie") {
+    const t = parseTarget(q.target ?? "");
     if (t?.kind !== "shot") throw new HttpError(400, "Lottie needs a shot target");
     ({ data, warnings } = exportLottie(project, t.id));
     name = `${t.id}.lottie.json`;
-  } else if (kind === "otio" || kind === "edl") {
-    const t = parseTarget(q.get("target") ?? "");
-    if (!t || t.kind === "shot") throw new HttpError(400, `${kind} needs a sequence or the edit`);
-    ({ data, warnings } = kind === "otio" ? exportOtio(project, t) : exportEdl(project, t));
-    name = `${t.kind === "edit" ? "edit" : t.id}.${kind}`;
-    if (kind === "edl") type = "text/plain; charset=utf-8";
-  } else if (kind === "notes") {
-    const r = renderRow(app, q.get("render") ?? "");
+  } else if (q.kind === "otio" || q.kind === "edl") {
+    const t = parseTarget(q.target ?? "");
+    if (!t || t.kind === "shot") throw new HttpError(400, `${q.kind} needs a sequence or the edit`);
+    ({ data, warnings } = q.kind === "otio" ? exportOtio(project, t) : exportEdl(project, t));
+    name = `${t.kind === "edit" ? "edit" : t.id}.${q.kind}`;
+    if (q.kind === "edl") type = "text/plain; charset=utf-8";
+  } else if (q.kind === "notes") {
+    const r = renderRow(app, q.render ?? "");
     const info: Partial<RenderInfo> = JSON.parse(r.info ?? "{}");
     const notes = review.notes(pid, { renderId: r.id }).filter((n) => !n.parent_id);
     ({ data, warnings } = exportNotesOtio(`${r.target} v${r.version}`, info.frames ?? 0, fps(info.rate ?? [30, 1]), `video.mp4`, notes));
     name = `${r.target.replace(":", "-")}-v${r.version}-notes.otio`;
   } else throw new HttpError(400, "kind must be lottie, otio, edl or notes");
-  const text = typeof data === "string" ? data : canonicalJson(data);
-  c.res.writeHead(200, { "content-type": type, "content-disposition": `attachment; filename="${name}"`, "x-cograph-warnings": encodeURIComponent(JSON.stringify(warnings)) });
-  c.res.end(text);
+  return { text: typeof data === "string" ? data : canonicalJson(data), name, type, warnings };
+}
+
+/** A converter, as a download. */
+function exportProject(c: Ctx) {
+  const pid = c.params[0];
+  inProject(c.s.app, c.actor, pid);
+  const q = c.url.searchParams;
+  const f = exportFile(c.s, pid, { kind: q.get("kind"), target: q.get("target"), render: q.get("render"), thread: q.get("thread") });
+  c.res.writeHead(200, { "content-type": f.type, "content-disposition": `attachment; filename="${f.name}"`, "x-cograph-warnings": encodeURIComponent(JSON.stringify(f.warnings)) });
+  c.res.end(f.text);
+}
+
+/** A person writes to the project agent. */
+async function agentMessage(c: Ctx): Promise<Ok> {
+  person(c.actor);
+  const b = await json(c);
+  const text = String(b.text ?? "").trim();
+  if (!text) throw new HttpError(400, "write a message");
+  c.s.projectAgents.send(c.params[0], text, c.actor);
+  return { ok: true };
 }
 
 /** The faces of a system font family. The renderer draws with these, and the browser loads them from here, so the preview draws the same faces as the render. */
@@ -212,4 +237,11 @@ export const projectRoutes: Route[] = [
     return serveFile(c.req, c.res, f.path, { cache: true, type: /\.otf$/i.test(f.path) ? "font/otf" : "font/ttf" });
   }],
   ["GET", "/api/projects/:p/export", exportProject],
+  ["GET", "/api/projects/:p/agent", (c): ProjectChatLog => {
+    person(c.actor);
+    c.s.app.project(c.params[0]);
+    return { messages: c.s.projectAgents.messages(c.params[0]), busy: c.s.projectAgents.busy(c.params[0]) };
+  }],
+  ["POST", "/api/projects/:p/agent", agentMessage],
+  ["POST", "/api/projects/:p/agent/interrupt", async (c): Promise<Ok> => { person(c.actor); await c.s.projectAgents.interrupt(c.params[0]); return { ok: true }; }],
 ];

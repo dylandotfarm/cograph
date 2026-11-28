@@ -73,3 +73,30 @@ export const ToolRow = z.object({
   last_seen: str,
 });
 export type ToolRow = z.infer<typeof ToolRow>;
+
+/** What a machine does in the fleet. A machine can do more than one thing. */
+export const MachineRole = z.enum(["server", "client", "worker"]);
+export type MachineRole = z.infer<typeof MachineRole>;
+
+/** One machine of the fleet, from GET /api/machines: the server, the clients and the workers on one host. */
+export const Machine = z.object({
+  /** The host name in lower case, with the rule of cleanName in src/server/app.ts. */
+  key: str,
+  name: str,
+  /** True when one role of the machine is online. */
+  online: z.boolean(),
+  roles: z.array(z.object({
+    role: MachineRole,
+    online: z.boolean(),
+    /** When the server last had news of a worker. Null for the server and for a client. */
+    seen: strOrNull,
+    /** The names of the clients on the machine, for the client role. */
+    names: z.array(str),
+  })),
+  platform: strOrNull,
+  /** When the machine last sent its inventory. */
+  probed: strOrNull,
+  capacity: z.nullable(Capacity),
+  apps: z.array(InventoryApp),
+});
+export type Machine = z.infer<typeof Machine>;

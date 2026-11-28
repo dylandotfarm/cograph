@@ -17,6 +17,8 @@ export interface ReviewOptions {
   itemId?: string;
   /** A video or sound file that a person or an agent put in the space, not a render. */
   fileItem?: boolean;
+  /** True when the screen has no head: no version menu and no compare. The main tab uses it. */
+  noHead?: boolean;
 }
 
 export interface Audio {
@@ -41,8 +43,11 @@ export interface ReviewView {
   peaks: [number, number][];
   frame: number;
   playing: boolean;
-  loopIn: number | null;
-  loopOut: number | null;
+  /** The work area: the frames from the in handle to the out handle. Play plays these frames. */
+  workIn: number;
+  workOut: number;
+  /** True when play starts the work area again at its end. */
+  loop: boolean;
   selectedNote: string | null;
   /** True when the frame and the timeline need a new paint. */
   dirty: boolean;
@@ -62,6 +67,8 @@ export interface ReviewView {
   wiping: boolean;
   pressed: boolean;
   scrubbing: boolean;
+  /** The handle of the work area that the pointer moves, if any. */
+  dragging: "in" | "out" | null;
   frameLabel: HTMLElement | null;
 
   ink: Drawing;
@@ -103,16 +110,20 @@ export function createView(el: HTMLElement, opts: ReviewOptions): ReviewView {
   const v: ReviewView = {
     ...els, el, opts, root,
     disposed: false, renders: [], render: null, frames: null, cmpRender: null, cmpFrames: null,
-    compare: "off", wipe: 0.5, notes: [], peaks: [], frame: 0, playing: false, loopIn: null, loopOut: null,
+    compare: "off", wipe: 0.5, notes: [], peaks: [], frame: 0, playing: false,
+    workIn: 0, workOut: 0, loop: localStorage.getItem("cograph-review-loop") === "1",
     selectedNote: null, dirty: true, audio: null, muted: false, clock: { t0: 0, f0: 0, audio: false },
     bottomTab: "checks", showDetails: localStorage.getItem("cograph-review-details") === "1", changesData: null,
-    sheet: null, alertsOpen: false, raf: 0, lastFrame: -1, wiping: false, pressed: false, scrubbing: false, frameLabel: null,
+    sheet: null, alertsOpen: false, raf: 0, lastFrame: -1, wiping: false, pressed: false, scrubbing: false, dragging: null, frameLabel: null,
   };
   return v;
 }
 
 export const fps = (v: ReviewView) => (v.render?.info?.rate ? v.render.info.rate[0] / v.render.info.rate[1] : 30);
 export const total = (v: ReviewView) => v.render?.info?.frames ?? 0;
+
+/** True when the work area is all the frames of the render. */
+export const workIsAll = (v: ReviewView) => v.workIn <= 0 && v.workOut >= total(v) - 1;
 
 /** True when the render has frames to show. */
 export function isDone(v: ReviewView): v is ReviewView & { render: Render } {

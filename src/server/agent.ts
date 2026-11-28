@@ -23,7 +23,7 @@ interface Queued {
   itemId: string;
 }
 
-export function preamble(app: App, t: ThreadRow): string {
+export function preamble(t: ThreadRow): string {
   const kindHint: Record<string, string> = {
     script: "This thread works on the brief, the script and the shot list (brief.md, script.md). Nothing renders here.",
     board: "This thread makes or changes a board in boards/. A person reviews the board in the client, draws on its frames and writes notes. Use `cograph still` to look at a board frame.",
@@ -174,7 +174,7 @@ class Session {
         permissionMode: "bypassPermissions",
         allowDangerouslySkipPermissions: true,
         settingSources: ["project"],
-        systemPrompt: { type: "preset", preset: "claude_code", append: preamble(app, t) },
+        systemPrompt: { type: "preset", preset: "claude_code", append: preamble(t) },
       },
     });
     this.q = q;

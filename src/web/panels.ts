@@ -1,52 +1,19 @@
 /**
- * The smaller tabs: the changes of a thread, the asset store, the merge queue,
- * and artifacts.
+ * The smaller tabs: the asset store and artifacts.
  */
 import * as z from "zod/mini";
 import { h, clear, act, toast, box, ago } from "./dom.js";
 import { api, get, post, upload, mediaUrl } from "./api.js";
 import { state, onEvent, currentThread } from "./state.js";
 import { selectThread } from "./main.js";
-import { colorDiff } from "./review.js";
-import { listTargets } from "../format/timeline.js";
-import { targetLabel } from "../format/types.js";
 import { errorMessage } from "../node/errors.js";
-import { Approved, Artifact, Change, Merge, Ok, ProjectSource, StoreAsset, type Thread, ThreadDiff, Uploaded } from "../api/types.js";
+import { Approved, Artifact, Ok, StoreAsset, type Thread, Uploaded } from "../api/types.js";
 
 function size(n: number): string {
   if (n < 1024) return `${n} B`;
   if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
   if (n < 1024 * 1024 * 1024) return `${(n / 1024 / 1024).toFixed(1)} MB`;
   return `${(n / 1024 / 1024 / 1024).toFixed(2)} GB`;
-}
-
-// ------------------------------------------------------------ changes
-
-export function mountChanges(el: HTMLElement): () => void {
-  let disposed = false;
-  const load = async () => {
-    const t = currentThread();
-    const changes = await get(`/api/projects/${state.projectId}/changes${t ? `?thread=${t.id}` : ""}`, z.array(Change));
-    const diff = t ? await get(`/api/threads/${t.id}/diff`, ThreadDiff).catch(() => null) : null;
-    if (disposed) return;
-    const patch = h("pre.diff", { hidden: true }, diff ? colorDiff(diff.patch) : []);
-    clear(el, h("div.scroll", null,
-      t ? box(`branch ${t.branch} against its base`, diff ? [
-        diff.log ? h("pre.stat", null, diff.log) : h("div.dim", null, "no commits yet"),
-        diff.dirty ? h("div", null, h("b", null, "not committed: "), h("pre.stat", null, diff.dirty)) : null,
-        h("pre.stat", null, diff.stat || "no diff"),
-        diff.patch ? h("button.small", { onclick: () => { patch.hidden = !patch.hidden; } }, "show the diff") : null, patch,
-      ] : h("div.dim", null, "the worktree is gone")) : null,
-      box(t ? "change log of this thread" : "change log of the project", changes.length ? h("table.log", null,
-        h("tr", null, h("th", null, "when"), h("th", null, "who"), h("th", null, "kind"), h("th", null, "why"), h("th", null, "files")),
-        changes.map((c) => h("tr", null,
-          h("td.dim", null, ago(c.created)), h("td", null, c.author), h("td", null, c.kind),
-          h("td", null, c.reason, c.note_id ? h("div.dim", null, `answers ${c.note_id.split(",").map((x) => x.slice(0, 8)).join(", ")}`) : null, c.script ? h("div.dim", null, `script: ${c.script}`) : null),
-          h("td.dim", null, c.files.map((f) => f.path).join(", "))))) : h("div.dim", null, "no change records yet"))));
-  };
-  const off = onEvent((e) => { if (e.type === "change" && e.projectId === state.projectId) load(); });
-  load().catch((e: unknown) => toast(errorMessage(e), "error"));
-  return () => { disposed = true; off(); };
 }
 
 // ------------------------------------------------------------ assets
@@ -74,7 +41,6 @@ export function mountAssets(el: HTMLElement): () => void {
     });
     clear(el, h("div.scroll", null,
       box(`project asset store · ${assets.length} files · ${size(total)}`, [
-        h("p.dim", null, "The store keeps one copy of each binary file by its SHA-256. Git holds only assets.json. cograph never removes a file by itself."),
         h("div.btns", null,
           h("button", { onclick: () => fileInput.click() }, t ? `+ upload and give to "${t.title}"` : "+ upload to the store"), fileInput,
           h("button.danger", { disabled: chosen.size === 0, onclick: () => {
@@ -90,37 +56,10 @@ export function mountAssets(el: HTMLElement): () => void {
             h("td.dim", null, size(a.size)),
             h("td.dim.mono", null, a.hash.slice(7, 19)),
             h("td", null, a.branches.length ? a.branches.map((b) => h("div", null, `${b.branch}: `, h("span.dim", null, b.path))) : h("span.dim", null, "unused")),
-            h("td.dim", null, `${a.supplied_by} · ${ago(a.created)}`)))) : h("div.dim", null, "no assets yet"),
+            h("td.dim", null, `${a.supplied_by} · ${ago(a.created)}`)))) : null,
       ])));
   };
   const off = onEvent((e) => { if (e.type === "assets" && e.projectId === state.projectId) load(); });
-  load().catch((e: unknown) => toast(errorMessage(e), "error"));
-  return () => { disposed = true; off(); };
-}
-
-// ------------------------------------------------------------ the merge queue
-
-export function mountMerge(el: HTMLElement): () => void {
-  let disposed = false;
-  const load = async () => {
-    const merges = await get(`/api/projects/${state.projectId}/merges`, z.array(Merge));
-    if (disposed) return;
-    const title = (id: string) => state.threads.find((t) => t.id === id)?.title ?? id.slice(0, 8);
-    clear(el, h("div.scroll", null, box("merge queue", [
-      h("p.dim", null, "An approval puts a branch here. The queue merges one branch at a time, in the order of approval. A branch that conflicts gets a merge thread that combines the intent of both sides; a person approves its result."),
-      merges.length ? h("table.log", null,
-        h("tr", null, h("th", null, "when"), h("th", null, "thread"), h("th", null, "status"), h("th", null, "approved by"), h("th", null, "")),
-        merges.map((m) => h("tr", null,
-          h("td.dim", null, ago(m.created)),
-          h("td", null, h("a", { href: "#", onclick: (e: Event) => { e.preventDefault(); selectThread(m.thread_id); } }, title(m.thread_id))),
-          h(`td.mstatus.${m.status}`, null, m.status, m.commit_sha ? h("span.dim", null, ` ${m.commit_sha.slice(0, 8)}`) : null, m.message ? h("div.dim", null, m.message) : null),
-          h("td", null, m.approved_by),
-          h("td", null,
-            m.merge_thread_id ? h("button.small", { onclick: () => selectThread(m.merge_thread_id) }, "open merge thread") : null,
-            ["failed", "conflict"].includes(m.status) ? h("button.small", { onclick: () => act(() => post(`/api/merges/${m.id}/retry`, Ok), "queued again") }, "retry") : null)))) : h("div.dim", null, "The queue is empty."),
-    ])));
-  };
-  const off = onEvent((e) => { if ((e.type === "merge" || e.type === "thread") && e.projectId === state.projectId) load(); });
   load().catch((e: unknown) => toast(errorMessage(e), "error"));
   return () => { disposed = true; off(); };
 }
@@ -157,24 +96,16 @@ export function mountArtifacts(el: HTMLElement): () => void {
 async function loadArtifacts(v: ArtifactsView) {
   const t = currentThread();
   const q = t ? `?thread=${t.id}` : "";
-  const [artifacts, approved, src] = await Promise.all([
+  const [artifacts, approved] = await Promise.all([
     get(`/api/projects/${state.projectId}/artifacts${q}`, z.array(Artifact)),
     get(`/api/projects/${state.projectId}/approved${q}`, z.array(Approved)),
-    get(`/api/projects/${state.projectId}/source${q}`, ProjectSource),
   ]);
   if (v.disposed) return;
   const d: ArtifactsData = { t, artifacts, approved };
   clear(v.el, h("div.scroll", null,
-    box(t ? `artifacts of the thread "${t.title}"` : "artifacts of the project", [
-      h("p.dim", null, "An artifact is a file in any format that you ask an agent for: a PSD, an SVG, a zip of an After Effects collect, p5.js code, a script as text. It can deliver an approved item in another form: you approve a PNG, and the artifact is a layered PSD."),
-      artifactTable(d),
-    ]),
+    box(t ? `artifacts of the thread "${t.title}"` : "artifacts of the project", artifactTable(d)),
     t ? askBox(v, t, approved) : null,
     box("approved", approvedTable(v, d)),
-    box("built-in converters", [
-      h("p.dim", null, "The agent can use these converters to make an artifact, and so can you. Lottie plays a shot on the web and in apps. OpenTimelineIO (OTIO) opens a sequence or the edit in an editor. Review notes export from the review tab, as OTIO markers."),
-      converters(t, src),
-    ]),
   ));
 }
 
@@ -205,8 +136,8 @@ function askBox(v: ArtifactsView, t: Thread, approved: Approved[]): HTMLElement 
   ]);
 }
 
-function artifactTable({ t, artifacts }: ArtifactsData): HTMLElement {
-  if (!artifacts.length) return h("div.dim", null, t ? "This thread has no artifacts yet. Ask its agent for one below." : "No artifacts yet. Open a thread to ask its agent for one.");
+function artifactTable({ t, artifacts }: ArtifactsData): HTMLElement | null {
+  if (!artifacts.length) return null;
   return h("table.log", null,
     h("tr", null, h("th", null, "file"), h("th", null, "of"), h("th", null, "asked for"), t ? null : h("th", null, "thread"), h("th", null, "by"), h("th", null, "")),
     artifacts.map((a) => h("tr", null,
@@ -235,13 +166,4 @@ function approvedTable(v: ArtifactsView, { t, artifacts, approved }: ArtifactsDa
         h("td", null, forOf(of).length ? forOf(of).map((x) => h("div", null, h("a", { href: mediaUrl(`/api/artifacts/${x.id}/file`) }, `⇩ ${x.name}`))) : h("span.dim", null, "none")),
         h("td", null, t && a.thread_id === t.id && of ? h("button.small", { onclick: () => { v.draftOf = of; loadArtifacts(v); } }, "ask for an artifact") : null));
     }));
-}
-
-function converters(t: Thread | null, src: ProjectSource): HTMLElement {
-  const link = (kind: string, target: string, label: string) => h("a.button.small", { href: mediaUrl(`/api/projects/${state.projectId}/export?kind=${kind}&target=${encodeURIComponent(target)}${t ? `&thread=${t.id}` : ""}`) }, label);
-  return h("table.log", null, listTargets(src.project).map((x) => {
-    const l = targetLabel(x);
-    return h("tr", null, h("td", null, l), h("td", null,
-      x.kind === "shot" ? link("lottie", l, "⇩ Lottie") : [link("otio", l, "⇩ OTIO"), " ", link("edl", l, "⇩ EDL")]));
-  }));
 }

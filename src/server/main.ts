@@ -6,7 +6,7 @@ import { homedir, hostname } from "node:os";
 import { join, resolve } from "node:path";
 import { App, PKG_ROOT, cleanName, type Config } from "./app.js";
 import { Fleet } from "./fleet.js";
-import { FleetChat } from "./fleetchat.js";
+import { ProjectAgents } from "./projectagent.js";
 import { Agents } from "./agent.js";
 import { Renders } from "./renders.js";
 import { Review } from "./review.js";
@@ -57,8 +57,8 @@ function services(app: App, hostFlag: string | null): Services {
   review.space = space;
   renders.onRequested = (r, actor) => { try { space.addRender(r, actor); } catch (e) { console.error("space:", e); } };
   const fleet = new Fleet(app, hostFlag);
-  const fleetChat = new FleetChat(app, fleet);
-  return { app, agents, renders, review, merges, space, fleet, fleetChat };
+  const core = { app, agents, renders, review, merges, space, fleet };
+  return { ...core, projectAgents: new ProjectAgents(core) };
 }
 
 /** The addresses to listen on for the serve mode of the fleet. */

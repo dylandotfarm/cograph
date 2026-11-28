@@ -8,6 +8,8 @@ import { post, fileToBase64 } from "./api.js";
 import { state, currentThread } from "./state.js";
 import { type Item, Ok, Thread } from "../api/types.js";
 import { makeList, paintList, type ChatList } from "./chat.js";
+import { renderProjectChat } from "./projectchat.js";
+import { attachMentions } from "./mentions.js";
 
 /** A drawover or a card of the space that waits in the composer, to go with the next message. */
 export interface Chip {
@@ -51,11 +53,9 @@ export function resetThreadView() {
 export function renderThread(el: HTMLElement, item?: Item) {
   const t = currentThread();
   if (!t) {
+    // With no thread open, the middle column is the chat of the project agent.
     shownThread = null;
-    clear(el, h("div.empty", null,
-      h("pre.logo", null, "┌──────────────────────────────┐\n│ cograph                      │\n│ many agents · many people    │\n└──────────────────────────────┘"),
-      h("p", null, state.projectId ? "Pick a thread on the left, or start one. A thread is one agent on one branch, for one task." : "Pick or make a project."),
-      state.projectId ? h("p.dim", null, "Each thread has a space on the right. The agent puts its work there: renders, images, videos, a board. You draw on it, write notes, drop in files (each one becomes part of the project), and send the feedback back. On the right now: the renders of main.") : null));
+    renderProjectChat(el);
     return;
   }
   if (shownThread === t.id && list) {
@@ -95,9 +95,10 @@ function syncButton(t: Thread): HTMLElement {
 }
 
 function composer(t: Thread): HTMLElement {
-  const ta = h("textarea.input", { rows: 3, placeholder: "Message the agent…" }) as HTMLTextAreaElement;
+  const ta = h("textarea.input", { rows: 3, placeholder: "Message the agent" }) as HTMLTextAreaElement;
   ta.value = drafts.get(t.id) ?? "";
   ta.addEventListener("input", () => drafts.set(t.id, ta.value));
+  const mentions = attachMentions(ta, t.id);
   const files = h("div.files");
   chipsHost = files;
   composerInput = ta;
@@ -111,21 +112,21 @@ function composer(t: Thread): HTMLElement {
   };
   paintAttachments = showFiles;
   showFiles();
-  const fileInput = h("input", { type: "file", multiple: true, style: { display: "none" } }) as HTMLInputElement;
-  fileInput.addEventListener("change", () => { pending.push(...Array.from(fileInput.files ?? [])); showFiles(); });
   const send = async () => {
     const text = ta.value.trim();
     const list = chips.get(t.id) ?? [];
     if (!text && pending.length === 0 && list.length === 0) return;
     const payload = await Promise.all(pending.map(async (f) => ({ name: f.name, data: await fileToBase64(f) })));
-    const ok = await act(() => post(`/api/threads/${t.id}/messages`, Ok, {
+    const ok = await act(async () => post(`/api/threads/${t.id}/messages`, Ok, {
       text, files: payload,
       drawovers: list.filter((c) => c.kind === "drawover").map((c) => c.id),
       items: list.filter((c) => c.kind === "item").map((c) => c.id),
+      refs: await mentions.refs(text),
     }));
     if (ok) {
       ta.value = "";
       drafts.delete(t.id);
+      mentions.sent();
       pending = [];
       chips.delete(t.id);
       showFiles();
@@ -142,9 +143,7 @@ function composer(t: Thread): HTMLElement {
     pending.push(...namePasted(files));
     showFiles();
   });
-  const wrap = h("div.composer", null, files, ta, h("div.btns", null,
-    h("button", { onclick: () => fileInput.click() }, "+ file"), fileInput,
-    h("button.primary", { onclick: send }, "send ⏎")));
+  const wrap = h("div.composer", null, files, mentions.el, h("div.composer-row", null, ta));
   wrap.addEventListener("dragover", (e) => { e.preventDefault(); wrap.classList.add("drop"); });
   wrap.addEventListener("dragleave", () => wrap.classList.remove("drop"));
   wrap.addEventListener("drop", (e) => {

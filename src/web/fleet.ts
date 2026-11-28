@@ -1,16 +1,16 @@
 /**
- * The fleet view: an invite for a new machine, the machines that joined, the
- * network settings, and a chat with the fleet agent, which changes the
- * settings when a person asks in words.
+ * The fleet view: an invite for a new machine, the machines that joined, and
+ * the network settings. The project agent changes the settings too, when a
+ * person asks it in words.
  */
 import * as z from "zod/mini";
 import qrcode from "qrcode-generator";
-import { h, clear, act, toast, box, ago, md } from "./dom.js";
+import { h, clear, act, toast, box, ago } from "./dom.js";
 import { get, post } from "./api.js";
 import { state, onEvent } from "./state.js";
 import { rename } from "./main.js";
 import { errorMessage } from "../node/errors.js";
-import { Client, FleetChatLog, FleetInfo, type FleetMessage, Ok, Worker } from "../api/types.js";
+import { Client, FleetInfo, Worker } from "../api/types.js";
 
 const MODES: { id: string; label: string; help: string }[] = [
   { id: "localhost", label: "localhost", help: "Only this machine can connect." },
@@ -58,52 +58,17 @@ type Way = (typeof WAYS)[number]["id"];
 interface FleetView {
   el: HTMLElement;
   disposed: boolean;
-  chatLog: HTMLElement;
-  chatEl: HTMLElement;
-  messages: FleetMessage[];
-  busy: boolean;
-  /** The words in the composer. The view paints again on each event, and the words stay. */
-  draft: string;
   /** The way to join that the invite box shows. */
   way: Way;
 }
 
 export function mountFleet(el: HTMLElement): () => void {
-  const v: FleetView = { el, disposed: false, chatLog: h("div.fleet-log"), chatEl: h("div"), messages: [], busy: false, draft: "", way: "web" };
+  const v: FleetView = { el, disposed: false, way: "web" };
   const off = onEvent((e) => {
     if (e.type === "fleet" || e.type === "clients" || e.type === "rename") load(v).catch(() => {});
-    if (e.type === "fleet-chat") { v.messages.push(e.message); paintChat(v); }
-    if (e.type === "fleet-chat-busy") { v.busy = e.busy; paintChat(v); paintComposer(v); }
   });
-  load(v).then(() => loadChat(v)).catch((e: unknown) => toast(errorMessage(e), "error"));
+  load(v).catch((e: unknown) => toast(errorMessage(e), "error"));
   return () => { v.disposed = true; off(); };
-}
-
-function paintChat(v: FleetView) {
-  clear(v.chatLog, v.messages.length ? v.messages.map((m) => {
-    const d = m.data;
-    if (m.kind === "user") return h("div.fmsg.user", null, h("div.who", null, h("span.name", null, m.author), h("span.time", null, ago(m.created))), md(d.text ?? ""));
-    if (m.kind === "assistant") return h("div.fmsg", null, h("div.who", null, h("span.name", null, "fleet agent")), md(d.text ?? ""));
-    if (m.kind === "tool") return h("div.fmsg.tool.dim", null, `▸ ${d.name} `, h("code", null, d.summary));
-    return h("div.fmsg.err", null, d.text);
-  }) : null,
-  v.busy ? h("div.fmsg.dim", null, h("span.spin", null, "◐"), " working…") : null);
-  v.chatLog.scrollTop = v.chatLog.scrollHeight;
-}
-
-function paintComposer(v: FleetView) {
-  if (!state.me?.server.agents) { clear(v.chatEl, h("div.dim", null, "Agents are off on this server, so the fleet agent cannot run.")); return; }
-  const ta = h("textarea.input", { rows: 2, placeholder: "Message the agent…", value: v.draft }) as HTMLTextAreaElement;
-  ta.addEventListener("input", () => { v.draft = ta.value; });
-  const send = async () => {
-    const text = ta.value.trim();
-    if (!text) return;
-    if (await act(() => post("/api/fleet/chat", Ok, { text }))) { v.draft = ""; ta.value = ""; }
-  };
-  ta.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } });
-  clear(v.chatEl, ta, h("div.btns", null,
-    v.busy ? h("button", { onclick: () => act(() => post("/api/fleet/chat/interrupt", Ok)) }, "■ stop") : null,
-    h("button.primary", { onclick: send }, "send")));
 }
 
 async function load(v: FleetView) {
@@ -117,11 +82,7 @@ async function load(v: FleetView) {
       box(`machines · ${clients.length + workers.length}`, machines(clients, workers)),
       box("network", network(v, f)),
     ),
-    // The chat with the fleet agent is the last box, at the bottom of the pane.
-    box("fleet agent", [v.chatLog, v.chatEl], "fleet-agent"),
   ));
-  paintChat(v);
-  paintComposer(v);
 }
 
 /** The QR code and the command for the way to join that the person picks. */
@@ -184,13 +145,4 @@ function network(v: FleetView, f: FleetInfo): HTMLElement[] {
         h("button.small", { onclick: () => { if (confirm("Make a new random join token? The old token stops working for new machines.")) act(() => post("/api/fleet/token", FleetInfo, {}), "the fleet has a new join token").then(() => load(v)); } }, "random")),
       h("p.dim", null, "A new token stops new machines that use the old one. The machines that joined before stay in.")),
   ];
-}
-
-async function loadChat(v: FleetView) {
-  const r = await get("/api/fleet/chat", FleetChatLog);
-  if (v.disposed) return;
-  v.messages = r.messages;
-  v.busy = r.busy;
-  paintChat(v);
-  paintComposer(v);
 }

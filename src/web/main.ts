@@ -2,33 +2,29 @@
  * The cograph client. The layout is a terminal UI in a browser window: panels
  * of monospace cells with box-drawing borders. On the left are the projects
  * and the threads; in the middle is the conversation of the open thread; on
- * the right is the space of that thread, where its work is reviewed. Media
- * get pixel panes inside the cells.
+ * the right are the tabs of that thread, with the space where its work is
+ * reviewed. When no thread is open, the middle is the chat of the project
+ * agent, and the right column has the tabs of the project. Media get pixel panes inside the cells.
  */
 import * as z from "zod/mini";
 import { setToken, get, getToken, api, ApiError } from "./api.js";
 import { h, clear, act } from "./dom.js";
 import { post } from "./api.js";
-import { state, connect, refreshProjects, refreshThreads, threadsByProject, onEvent, writeHash, readHash, currentThread, currentProject, emitLocal, type Me, type Pane } from "./state.js";
+import { state, connect, refreshProjects, refreshThreads, threadsByProject, onEvent, writeHash, readHash, currentProject, emitLocal, panesOf, paneFor, rememberPane, fitPane, type Me, type Pane } from "./state.js";
 import { Client, Item, Joined, Me as ApiMe, Ok, Thread } from "../api/types.js";
 import { errorMessage, errorStatus } from "../node/errors.js";
 import { renderSidebar, openProject } from "./sidebar.js";
 import { renderThread, resetThreadView } from "./thread.js";
+import { projectChatEvent } from "./projectchat.js";
 import { mountSpace } from "./space.js";
 import { mountMain } from "./mainview.js";
-import { mountChanges, mountAssets, mountMerge, mountArtifacts } from "./panels.js";
+import { mountAssets, mountArtifacts } from "./panels.js";
 import { mountFleet } from "./fleet.js";
+import { mountMachine } from "./machine.js";
+import { mountOverview } from "./overview.js";
+import { hasPane, paneView } from "./panes.js";
 
-export const PROJECT_PANES: { id: Pane; label: string }[] = [
-  { id: "main", label: "main" },
-  { id: "changes", label: "changes" },
-  { id: "merge", label: "merge queue" },
-  { id: "assets", label: "assets" },
-  { id: "artifacts", label: "artifacts" },
-  { id: "fleet", label: "fleet" },
-];
-
-let sidebarEl: HTMLElement, threadEl: HTMLElement, statusEl: HTMLElement, paneEl: HTMLElement, paneHead: HTMLElement;
+let sidebarEl: HTMLElement, threadEl: HTMLElement, paneEl: HTMLElement, paneHead: HTMLElement;
 let unmountPane: (() => void) | null = null;
 let paneKey = "";
 
@@ -39,7 +35,6 @@ function layout() {
   paneHead = h("div.pane-head");
   paneEl = h("div.pane");
   const mediaEl = h("section.col.media", null, paneHead, paneEl);
-  statusEl = h("footer.status");
   const resizer = h("div.resizer", { title: "drag to resize" });
   let dragging = false;
   resizer.addEventListener("pointerdown", (e) => { dragging = true; resizer.setPointerCapture(e.pointerId); });
@@ -49,26 +44,32 @@ function layout() {
     document.documentElement.style.setProperty("--thread-w", `${w}px`);
   });
   resizer.addEventListener("pointerup", () => { dragging = false; });
-  clear(app, h("div.frame", null, h("div.cols", null, sidebarEl, threadEl, resizer, mediaEl), statusEl));
+  clear(app, h("div.frame", null, h("div.cols", null, sidebarEl, threadEl, resizer, mediaEl)));
 }
 
+/** Open the project view: the chat of the project, and the tabs of the project on the right. */
 export function selectProject(id: string | null) {
-  if (state.projectId === id) return;
+  if (state.projectId === id) {
+    if (state.threadId) selectThread(null);
+    return;
+  }
   state.projectId = id;
   state.threadId = null;
+  state.machine = null;
   state.items = [];
   state.renderId = null;
   state.boardId = null;
   state.threads = (id && threadsByProject.get(id)) || [];
-  state.pane = "main";
+  state.pane = paneFor(null);
   refreshThreads();
   rerender();
 }
 
 export async function selectThread(id: string | null) {
   state.threadId = id;
+  state.machine = null;
   state.items = [];
-  state.pane = id ? "space" : "main";
+  state.pane = paneFor(id);
   rerender();
   if (id) {
     const items = await get(`/api/threads/${id}/items`, z.array(Item));
@@ -79,8 +80,25 @@ export async function selectThread(id: string | null) {
   }
 }
 
+/** Show a tab. A tab that only the project view has opens the project view. */
 export function selectPane(pane: Pane) {
+  state.machine = null;
+  if (!hasPane(state.threadId, pane)) {
+    state.threadId = null;
+    state.items = [];
+  }
   state.pane = pane;
+  rememberPane(state.threadId, pane);
+  rerender();
+}
+
+/** Open the page of a machine of the fleet, in the fleet tab of the project view. */
+export function openMachine(key: string) {
+  state.threadId = null;
+  state.items = [];
+  state.pane = "fleet";
+  rememberPane(null, "fleet");
+  state.machine = key;
   rerender();
 }
 
@@ -91,48 +109,44 @@ export function openRender(renderId: string) {
   emitLocal({ type: "focus-render", renderId });
 }
 
-/** The views of the right column: the space of the open thread, then the views of the project. */
+/** The tabs of the right column: the tabs of the thread view, or the tabs of the project view. */
 function renderPaneHead() {
   const p = currentProject();
   paneHead.hidden = !p;
   if (!p) return;
   const tab = (id: Pane, label: string) => h(`button.link${state.pane === id ? ".on" : ""}`, { onclick: () => selectPane(id) }, label);
   clear(paneHead,
-    h("div.pviews", null, currentThread() ? tab("space", "space") : null, PROJECT_PANES.map((v) => tab(v.id, v.label))),
+    h("div.pviews", null, panesOf(state.threadId).map((v) => tab(v.id, v.label))),
     h("span.spacer"),
-    h("button.link.dim", {
+    state.threadId ? null : h("button.link.dim", {
       title: p.archived ? "show the project in the list again" : "move the project to the archived projects; it keeps its threads and its files",
       onclick: () => act(() => post(`/api/projects/${p.id}/archive`, Ok, { archived: !p.archived })),
     }, p.archived ? "unarchive project" : "archive project"));
 }
 
 function renderPane() {
-  const key = `${state.projectId}|${state.threadId}|${state.pane}`;
+  state.pane = fitPane(state.threadId, state.pane);
+  const key = `${state.projectId}|${state.threadId}|${state.pane}|${state.machine}`;
   if (key === paneKey) return;
   paneKey = key;
   unmountPane?.();
   unmountPane = null;
   paneEl.replaceChildren();
-  if (!state.projectId) {
+  const view = paneView(state);
+  if (view === "machine" && state.machine) { unmountPane = mountMachine(paneEl, state.machine); return; }
+  if (view === "empty") {
     paneEl.append(h("div.empty", null, "Pick a project on the left, or make one."));
     return;
   }
-  if (state.pane === "space" && !state.threadId) state.pane = "main";
-  const m = { space: mountSpace, main: mountMain, changes: mountChanges, assets: mountAssets, merge: mountMerge, fleet: mountFleet, artifacts: mountArtifacts }[state.pane];
+  const m = { space: mountSpace, overview: mountOverview, main: mountMain, assets: mountAssets, fleet: mountFleet, artifacts: mountArtifacts }[state.pane];
   unmountPane = m(paneEl) ?? null;
-}
-
-function renderStatus() {
-  clear(statusEl,
-    h(`span.conn.${state.connected ? "ok" : "bad"}`, null, state.connected ? "● connected" : "○ offline"),
-    h("button.link.me", { title: `${state.me?.host ? `this client is the host ${state.me.host}. ` : ""}Click to change your name; your past work shows the new name.`, onclick: rename }, state.me?.name ?? ""));
 }
 
 export async function rename() {
   const name = prompt("Your name in the fleet:", state.me?.name ?? "")?.trim();
   if (!name || name === state.me?.name) return;
   const u = await act(() => post("/api/me/name", Client, { name }), `you are ${name} now`);
-  if (u && state.me) { state.me.name = u.name; renderStatus(); }
+  if (u && state.me) { state.me.name = u.name; rerender(); }
 }
 
 export function rerender() {
@@ -141,7 +155,6 @@ export function rerender() {
   renderThread(threadEl);
   renderPane();
   renderPaneHead();
-  renderStatus();
   writeHash();
 }
 
@@ -206,7 +219,8 @@ async function start() {
   if (!isPerson(me)) { setToken(null); return login("Use a person token, not a thread token."); }
   state.me = me;
   layout();
-  Object.assign(state, readHash());
+  const hash = readHash();
+  Object.assign(state, hash);
   await refreshProjects();
   // Open the first live project; an archived project opens only when a person picks it.
   const first = (state.projects.find((p) => !p.archived) ?? state.projects[0])?.id ?? null;
@@ -218,12 +232,12 @@ async function start() {
     openProject(state.projectId);
   }
   if (state.threadId) state.items = await act(() => get(`/api/threads/${state.threadId}/items`, z.array(Item))) ?? [];
-  if (!state.threadId && state.pane === "space") state.pane = "main";
+  state.pane = hash.pane ? fitPane(state.threadId, hash.pane) : paneFor(state.threadId);
   connect();
   onEvent((e) => {
     if (["threads", "projects", "connection"].includes(e.type)) rerender();
     if (e.type === "item" && e.threadId === state.threadId) renderThread(threadEl, e.item);
-    if (e.type === "thread" && e.threadId === state.threadId) renderStatus();
+    if (e.type === "project-chat" || e.type === "project-chat-busy") projectChatEvent(e);
     if (e.type === "rename") {
       // The rows of past work now show the new name.
       if (state.me && state.me.name === e.from) state.me.name = e.to;
