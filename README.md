@@ -75,10 +75,23 @@ cograph demo                         serve, and make the demo project on the fir
 cograph fleet                        the address and the join token of the server on this machine
 cograph join --server URL --token T      join a fleet from a terminal on another machine
 cograph worker --server URL --token T    join a fleet as a render worker
+cograph migrate to <ssh host>        move the server of this machine to another machine
 cograph help                         all commands, also the ones that agents use
 ```
 
 The data goes to `~/.cograph` (or `COGRAPH_HOME`): the database, the project repositories and worktrees, the asset store and the renders.
+
+## Move the server to another machine
+
+`cograph migrate` copies the data directory to another machine and changes each path in it to the new place. The copy holds the projects, the threads and their worktrees, the renders, the asset store, the secrets, the logins and the Claude session of each agent, so each thread continues its conversation on the new machine.
+
+1. Stop the server on the old machine.
+2. Install cograph on the new machine, and make sure that `ssh <host>` works without a password prompt.
+3. On the old machine, run `cograph migrate to <host>`. If `cograph` is not on the PATH of a non-interactive shell there, add `--remote-cograph "node ~/cograph/bin/cograph"`.
+4. On the new machine, run `cograph serve`.
+5. On each other machine, run `cograph join` and `cograph worker` again with the new address. The join token did not change.
+
+The data on the old machine does not change. Do not start the old server again: two servers with one history go apart. Without ssh, use `cograph migrate pack -o server.tar` on the old machine and `cograph migrate unpack server.tar` on the new one. When the new data directory holds projects already, `--force` moves them to a backup folder first. An open library change does not move, because its worktree is in the cograph checkout of the old machine. Approve it or drop it first.
 
 ## Development
 
