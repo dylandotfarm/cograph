@@ -137,6 +137,23 @@ Rules for a panel:
 | `cograph.toast(text)`, `cograph.open.render(id)`, `open.thread(id)`, `open.tab(id)` | The client shows a message, or opens something. |
 | `cograph.log(...)`, `warn(...)`, `error(...)` | Lines for the log of the extension. An error of the page goes there by itself. |
 
+A render, as `cograph.renders.list()` and `GET /api/renders/<id>` give it:
+
+```ts
+{
+  id: string; project_id: string; thread_id: string | null;
+  target: string;            // shot:<id>, sequence:<id>, edit, or file:<name> for a file in a space
+  version: number | null;    // null for a draft
+  draft: boolean;
+  status: "queued" | "rendering" | "done" | "failed" | "cancelled";
+  review: "none" | "pending" | "agent-review" | "agent-changes" | "changes" | "ready" | "approved";
+  info: { frames: number; width: number; height: number; rate: [number, number]; hasAudio: boolean; seconds: number } | null;
+  created: string; finished: string | null;
+}
+```
+
+The files of a done render: `video.mp4` (H.264 with sound), `frames/00000.jpg` and on (one JPEG for each frame, numbered from 0), `contact.png`.
+
 The API paths that a panel uses most:
 
 ```

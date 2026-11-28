@@ -11,6 +11,8 @@ import { join } from "node:path";
 import { execFile } from "node:child_process";
 import { serve } from "../src/server/main.ts";
 import { resultOf } from "../src/server/ext/actions.ts";
+import { findChrome, hostUrl, shootPanel } from "../src/node/panelshot.ts";
+import { loadImage, createCanvas } from "@napi-rs/canvas";
 import { contractProblem, eventProblem } from "./contract.ts";
 
 const home = mkdtempSync(join(tmpdir(), "cograph-ext-test-"));
@@ -224,6 +226,21 @@ test("a panel writes a file in a thread, and with a message it is a commit with 
   assert.equal(r.change.author, s.app.users()[0].name);
   await assert.rejects(call("POST", `/api/threads/${t.id}/files`, { path: "../escape.txt", text: "x" }), status(400));
   await assert.rejects(call("POST", `/api/threads/${t.id}/files`, { path: ".git/config", text: "x" }), status(400));
+});
+
+test("a picture of a panel shows the panel, not an empty page", { skip: !findChrome() && "no Chrome or Chromium on this machine" }, async () => {
+  const dir = join(home, "extensions", "mine");
+  writeFileSync(join(dir, "panel.js"), "(async () => { const c = await cograph.ready; document.documentElement.style.background = '#ffffff'; document.body.style.background = '#ffffff'; document.getElementById('out').textContent = c.project.name; })();\n");
+  for (let i = 0; i < 3; i++) {
+    const out = join(home, `shot-${i}.png`);
+    await shootPanel({ url: hostUrl(base, owner, "h.mine", { project: pid }), out, width: 400, height: 200, waitMs: 1000 });
+    const img = await loadImage(out);
+    const c = createCanvas(img.width, img.height);
+    const x = c.getContext("2d");
+    x.drawImage(img, 0, 0);
+    const px = x.getImageData(img.width - 5, img.height - 5, 1, 1).data;
+    assert.ok(px[0] > 200 && px[1] > 200, `the picture ${i} has the white of the panel`);
+  }
 });
 
 test("each event of the hub matches its schema", () => {

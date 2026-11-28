@@ -41,10 +41,19 @@ const PKG_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
 const str = (v: unknown): string | undefined => (typeof v === "string" ? v : undefined);
 
+/** The view of the command: the project and the thread of the environment. The server uses the thread of an agent itself. */
+function view(): string {
+  const q = new URLSearchParams();
+  if (process.env.COGRAPH_PROJECT_ID) q.set("project", process.env.COGRAPH_PROJECT_ID);
+  if (process.env.COGRAPH_THREAD_ID) q.set("thread", process.env.COGRAPH_THREAD_ID);
+  const s = q.toString();
+  return s ? `?${s}` : "";
+}
+
 /** The extension with the name: the one of this view first (a project extension of this worktree), then any on the server. */
 async function find(name: string | undefined): Promise<ExtInfo> {
   if (!name) die(EXT_USAGE);
-  const mine = await api("GET", "/api/extensions", ExtList);
+  const mine = await api("GET", `/api/extensions${view()}`, ExtList);
   const hit = mine.extensions.find((e) => e.name === name);
   if (hit) return hit;
   const all = await api("GET", "/api/extensions/all", ExtCatalog);
@@ -64,7 +73,7 @@ function line(e: ExtInfo): string {
 }
 
 async function list(all: boolean): Promise<number> {
-  const r = all ? await api("GET", "/api/extensions/all", ExtCatalog) : await api("GET", "/api/extensions", ExtList);
+  const r = all ? await api("GET", "/api/extensions/all", ExtCatalog) : await api("GET", `/api/extensions${view()}`, ExtList);
   if (!r.extensions.length) console.log(all ? "the server has no extensions" : "this thread sees no extensions");
   for (const e of r.extensions) console.log(line(e));
   return 0;

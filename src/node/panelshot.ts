@@ -1,15 +1,16 @@
 /**
  * A picture of an extension panel, so the agent that builds it can look at
  * it: a headless Chrome or Chromium opens the host page of the panel
- * (web/ext-host.html) and takes a screenshot.
+ * (web/ext-host.html), and the DevTools protocol takes the screenshot.
  *
  * The browser is COGRAPH_CHROME, a Chrome or Chromium on the PATH, or the
  * Chromium that Playwright keeps in its cache.
  */
-import { spawn, spawnSync } from "node:child_process";
-import { existsSync, readdirSync, statSync } from "node:fs";
-import { homedir } from "node:os";
+import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { existsSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
+import { WebSocket } from "ws";
 
 const NAMES = ["chromium", "chromium-browser", "google-chrome", "google-chrome-stable", "chrome"];
 const MAC_APPS = ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/Applications/Chromium.app/Contents/MacOS/Chromium"];
@@ -49,27 +50,81 @@ export interface ShotOptions {
   waitMs: number;
 }
 
-/** Take the picture. The promise fails with the error output of the browser. */
-export function shootPanel(o: ShotOptions): Promise<void> {
-  const chrome = findChrome();
-  if (!chrome) return Promise.reject(new Error("no Chrome or Chromium on this machine: install one, or set COGRAPH_CHROME"));
+/** Start the browser with a DevTools port, and give the address of its WebSocket. */
+function launch(chrome: string, profile: string, o: ShotOptions): Promise<{ p: ChildProcess; ws: string }> {
   const args = [
     "--headless=new", "--disable-gpu", "--no-sandbox", "--hide-scrollbars", "--no-first-run", "--mute-audio",
-    // The panel loads its data after the load event, so the picture waits for a time, not for the event.
-    `--window-size=${o.width},${o.height}`, `--timeout=${o.waitMs}`, `--screenshot=${o.out}`, o.url,
+    "--remote-debugging-port=0", `--user-data-dir=${profile}`, `--window-size=${o.width},${o.height}`, "about:blank",
   ];
   return new Promise((resolve_, reject) => {
     const p = spawn(chrome, args, { stdio: ["ignore", "ignore", "pipe"] });
     let err = "";
-    p.stderr.on("data", (d) => { err += String(d); });
-    const timer = setTimeout(() => p.kill("SIGKILL"), o.waitMs + 30_000);
-    p.on("error", (e) => { clearTimeout(timer); reject(e); });
-    p.on("close", (code) => {
-      clearTimeout(timer);
-      if (code === 0 && existsSync(o.out)) resolve_();
-      else reject(new Error(`the browser failed (exit ${code}): ${err.trim().split("\n").slice(-5).join("\n")}`));
+    p.stderr.on("data", (d) => {
+      err += String(d);
+      const m = /DevTools listening on (ws:\/\/\S+)/.exec(err);
+      if (m) resolve_({ p, ws: m[1] });
     });
+    p.on("error", reject);
+    p.on("close", (code) => reject(new Error(`the browser stopped (exit ${code}): ${err.trim().split("\n").slice(-5).join("\n")}`)));
   });
+}
+
+/** A small client of the DevTools protocol: send a command, and wait for its answer or for an event. */
+function devtools(ws: WebSocket) {
+  let id = 0;
+  const waits = new Map<number, (v: unknown) => void>();
+  const events = new Map<string, () => void>();
+  ws.on("message", (raw) => {
+    const m = JSON.parse(String(raw)) as { id?: number; result?: unknown; error?: { message: string }; method?: string };
+    if (m.id !== undefined) waits.get(m.id)?.(m.error ? new Error(m.error.message) : m.result);
+    else if (m.method) events.get(m.method)?.();
+  });
+  return {
+    send(method: string, params: Record<string, unknown> = {}): Promise<unknown> {
+      const n = ++id;
+      return new Promise((resolve_, reject) => {
+        waits.set(n, (v) => (v instanceof Error ? reject(v) : resolve_(v)));
+        ws.send(JSON.stringify({ id: n, method, params }));
+      });
+    },
+    once: (method: string) => new Promise<void>((r) => events.set(method, r)),
+  };
+}
+
+/**
+ * Take the picture. The page loads, the panel gets the time to load its
+ * data, and then the browser draws a new frame for the picture. (The
+ * --screenshot flag of Chrome can take the picture before the frame of the
+ * panel paints, and give an empty page.)
+ */
+export async function shootPanel(o: ShotOptions): Promise<void> {
+  const chrome = findChrome();
+  if (!chrome) throw new Error("no Chrome or Chromium on this machine: install one, or set COGRAPH_CHROME");
+  const profile = mkdtempSync(join(tmpdir(), "cograph-shot-"));
+  const { p, ws: browserWs } = await launch(chrome, profile, o);
+  const timer = setTimeout(() => p.kill("SIGKILL"), o.waitMs + 60_000);
+  try {
+    const port = new URL(browserWs).port;
+    const pages = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json() as { type: string; webSocketDebuggerUrl: string }[];
+    const page = pages.find((x) => x.type === "page");
+    if (!page) throw new Error("the browser has no page");
+    const ws = new WebSocket(page.webSocketDebuggerUrl);
+    await new Promise((r, j) => { ws.once("open", r); ws.once("error", j); });
+    const cdp = devtools(ws);
+    await cdp.send("Page.enable");
+    await cdp.send("Emulation.setDeviceMetricsOverride", { width: o.width, height: o.height, deviceScaleFactor: 1, mobile: false });
+    const loaded = cdp.once("Page.loadEventFired");
+    await cdp.send("Page.navigate", { url: o.url });
+    await loaded;
+    await new Promise((r) => setTimeout(r, o.waitMs));
+    const shot = await cdp.send("Page.captureScreenshot", { format: "png" }) as { data: string };
+    writeFileSync(o.out, Buffer.from(shot.data, "base64"));
+    ws.close();
+  } finally {
+    clearTimeout(timer);
+    p.kill("SIGKILL");
+    rmSync(profile, { recursive: true, force: true });
+  }
 }
 
 /** The address of the host page of a panel. */
