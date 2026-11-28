@@ -12,9 +12,11 @@ import { countBehind } from "../behind.js";
 import { materialize } from "../store.js";
 import { importIntoThread, importedLine } from "../intake.js";
 import { UNTITLED, nameThread } from "../title.js";
-import type { Item, Merging, Ok, Thread, ThreadDetail, ThreadDiff, ThreadKind } from "../../api/types.js";
+import type { Item, Merging, Ok, Thread, ThreadDetail, ThreadDiff, ThreadKind, ThreadWait } from "../../api/types.js";
 import { inProject, isRecord, json, MIME, optString, optText, person, type Ctx, type Route, type Services } from "./common.js";
 import { sendMessage } from "./messages.js";
+import { waitInThread } from "../wake.js";
+import { publicRender, renderRow } from "../renders.js";
 
 function isThreadKind(v: unknown): v is ThreadKind {
   return (THREAD_KINDS as unknown[]).includes(v);
@@ -129,6 +131,27 @@ async function ask(c: Ctx): Promise<Ok> {
   return { ok: true };
 }
 
+/** A render that ended: it waits for nothing more. */
+const ENDED = ["done", "failed", "cancelled"];
+
+/** The wait of the agent of a thread: `cograph wait`. A message to the thread ends it, so the agent can read the message. */
+async function wait(c: Ctx): Promise<ThreadWait> {
+  const { app } = c.s;
+  const t = app.thread(c.params[0]);
+  inProject(app, c.actor, t.project_id);
+  const renderId = c.url.searchParams.get("render");
+  const r0 = renderId ? renderRow(app, renderId) : null;
+  if (r0 && r0.project_id !== t.project_id) throw new HttpError(404, "the render is not in the project of this thread");
+  if (r0 && ENDED.includes(r0.status)) return { reason: "done", render: publicRender(r0) };
+  const reason = await waitInThread(app, c.req, {
+    threadId: t.id,
+    ms: Number(c.url.searchParams.get("ms") ?? 0) || 0,
+    waiting: c.s.agents?.queueLength(t.id) ?? 0,
+    done: (e) => !!renderId && e.type === "render" && e.render?.id === renderId && ENDED.includes(renderRow(app, renderId).status),
+  });
+  return { reason, render: renderId ? publicRender(renderRow(app, renderId)) : null };
+}
+
 export const threadRoutes: Route[] = [
   ["GET", "/api/projects/:p/threads", (c): Thread[] => { inProject(c.s.app, c.actor, c.params[0]); return c.s.app.threads(c.params[0]).map(publicThread); }],
   ["POST", "/api/projects/:p/threads", createThread],
@@ -166,4 +189,5 @@ export const threadRoutes: Route[] = [
   }],
   ["POST", "/api/threads/:t/rename", rename],
   ["POST", "/api/threads/:t/ask", ask],
+  ["GET", "/api/threads/:t/wait", wait],
 ];

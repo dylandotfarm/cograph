@@ -184,3 +184,85 @@ test("the preamble tells the agent that a person reads only its last message", (
   assert.match(text, /shows only your last message/);
   assert.match(text, /Make the last message complete/);
 });
+
+test("a message that the agent read during a turn stays in that turn, and the digest names it", () => {
+  const folded: Item = { ...user("u2"), data: { text: "the lantern is on the wrong side", chips: [], authorKind: "person", queued: false, folded: true, images: [] } } as Item;
+  const rows = turnsOf([user("u1"), tool("a"), folded, tool("b"), say("s", "moved the lantern."), result("r1")]);
+  assert.equal(rows.length, 1);
+  const t = rows[0] as Turn;
+  assert.deepEqual(t.body.map((i) => i.id), ["a", "u2", "b", "s"]);
+  assert.equal(replyOf(t)?.id, "s");
+  assert.match(turnDigest(t).text, /dylan wrote during the turn: the lantern is on the wrong side/);
+});
+
+/** A session of Agents with a stand-in for the CLI: the test gives it the frames of the CLI. */
+function standInSession() {
+  const updates: { id: string; data: Record<string, unknown> }[] = [];
+  const statuses: string[] = [];
+  let n = 0;
+  const app = {
+    config: { agents: false },
+    db: { all: () => [], run: () => {}, raw: { isOpen: false } },
+    asked: new Set<string>(),
+    thread: () => ({ id: "t1", project_id: "p1", worktree: "/tmp" }),
+    addItem: (_t: string, kind: string) => ({ id: `${kind}-${++n}` }),
+    updateItem: (id: string, data: Record<string, unknown>) => updates.push({ id, data }),
+    updateThread: (_t: string, d: { status?: string }) => { if (d.status) statuses.push(d.status); },
+  };
+  const agents = new Agents(app as never);
+  const session = (agents as unknown as { session(id: string): Record<string, unknown> }).session("t1");
+  const inbox = { items: [] as { uuid: string }[], wake: null, closed: false };
+  // A query that runs already, so the session does not start the CLI.
+  session.q = { close() {}, interrupt: async () => {} };
+  session.inbox = inbox;
+  const handle = (m: unknown) => (session.handle as (m: unknown) => void).call(session, m);
+  return { agents, session, inbox, handle, updates, statuses, app };
+}
+
+test("a message during a turn goes to the CLI at once, and joins the turn when the CLI starts it", () => {
+  const { agents, session, inbox, handle, updates, statuses, app } = standInSession();
+  const thread = app.thread() as never;
+  agents.send(thread, "build the shot", { kind: "person", name: "dylan" });
+  assert.equal(inbox.items.length, 1);
+  handle({ type: "command_lifecycle", command_uuid: inbox.items[0].uuid, state: "started" });
+  // The first message starts the turn. It was never queued, so nothing changes.
+  assert.deepEqual(updates, []);
+  agents.send(thread, "the lantern is on the wrong side", { kind: "person", name: "dylan" });
+  // It goes to the CLI while the turn runs, not after it.
+  assert.equal(inbox.items.length, 2);
+  assert.equal(agents.queueLength("t1"), 1);
+  handle({ type: "command_lifecycle", command_uuid: inbox.items[1].uuid, state: "started" });
+  assert.deepEqual(updates, [{ id: "user-2", data: { queued: false, folded: true } }]);
+  assert.equal(agents.queueLength("t1"), 0);
+  handle({ type: "result", subtype: "success", is_error: false, duration_ms: 1, total_cost_usd: 0, num_turns: 1, user_message_uuids: inbox.items.map((m) => m.uuid) });
+  assert.equal(session.busy, false);
+  assert.deepEqual(statuses, ["running", "done"]);
+});
+
+test("a message after the last tool call starts the next turn, and the agent still works", () => {
+  const { agents, session, inbox, handle, updates, statuses, app } = standInSession();
+  const thread = app.thread() as never;
+  agents.send(thread, "build the shot", { kind: "person", name: "dylan" });
+  handle({ type: "command_lifecycle", command_uuid: inbox.items[0].uuid, state: "started" });
+  agents.send(thread, "and make it blue", { kind: "person", name: "dylan" });
+  handle({ type: "result", subtype: "success", is_error: false, duration_ms: 1, total_cost_usd: 0, num_turns: 1, user_message_uuids: [inbox.items[0].uuid] });
+  assert.equal(session.busy, true);
+  assert.deepEqual(statuses, ["running"]);
+  handle({ type: "command_lifecycle", command_uuid: inbox.items[1].uuid, state: "started" });
+  // It starts a turn of its own, so it is not folded.
+  assert.deepEqual(updates, [{ id: "user-2", data: { queued: false } }]);
+  handle({ type: "result", subtype: "success", is_error: false, duration_ms: 1, total_cost_usd: 0, num_turns: 1, user_message_uuids: [inbox.items[1].uuid] });
+  assert.equal(session.busy, false);
+  assert.deepEqual(statuses, ["running", "done"]);
+});
+
+test("an older CLI that tells nothing about the messages answers one message in each turn", () => {
+  const { agents, session, handle, app } = standInSession();
+  const thread = app.thread() as never;
+  agents.send(thread, "one", { kind: "person", name: "dylan" });
+  agents.send(thread, "two", { kind: "person", name: "dylan" });
+  handle({ type: "result", subtype: "success", is_error: false, duration_ms: 1, total_cost_usd: 0, num_turns: 1 });
+  assert.equal(session.busy, true);
+  handle({ type: "result", subtype: "success", is_error: false, duration_ms: 1, total_cost_usd: 0, num_turns: 1 });
+  assert.equal(session.busy, false);
+});

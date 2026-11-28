@@ -690,6 +690,29 @@ test("cograph ask marks a question; only the agent of the thread can ask", async
   await assert.rejects(call("POST", `/api/threads/${t.id}/ask`, { question: "not my thread" }, s.app.thread(other.id).token), (e: any) => e.status === 403);
 });
 
+test("cograph wait waits for a time or a render, and a message to the thread stops it", async () => {
+  const [p] = await call("GET", "/api/projects");
+  const t = await call("POST", `/api/projects/${p.id}/threads`, { title: "wait for it" });
+  assert.match(await agentCli(t, ["wait", "1s"]), /waited 1 s/);
+  await assert.rejects(agentCli(t, ["wait", "soon"]), /is not a time/);
+  assert.equal((await call("GET", `/api/threads/${t.id}/wait?ms=50`)).reason, "time");
+  // A render that ended ends the wait at once.
+  const done = (await call("GET", `/api/projects/${p.id}/renders`)).find((r: any) => r.status === "done");
+  const w = await call("GET", `/api/threads/${t.id}/wait?ms=20000&render=${done.id}`);
+  assert.equal(w.reason, "done");
+  assert.equal(w.render.id, done.id);
+  // A message that waits for the agent stops a long wait. The test writes one each second until the command sees it.
+  const out = agentCli(t, ["wait", "5m"]);
+  let finished = false;
+  out.finally(() => { finished = true; }).catch(() => {});
+  const started = Date.now();
+  while (!finished && Date.now() - started < 30_000) {
+    s.app.addItem(t.id, "user", "dylan", { text: "the lantern is on the wrong side", chips: [], authorKind: "person", queued: true, images: [] });
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  assert.match(await out, /A message came in, so the wait stopped after/);
+});
+
 test("each event of the hub matches the schema that the browser reads it with", () => {
   assert.deepEqual(eventProblems, []);
 });

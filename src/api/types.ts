@@ -109,12 +109,16 @@ export const FleetInfo = z.object({
 export type FleetInfo = z.infer<typeof FleetInfo>;
 
 /** A message of the chat of a project agent. */
+/** A message of the chat of a project agent. A "result" ends a turn: `ok`, and the time and the cost of the turn. */
 export const ProjectMessage = z.object({
   seq: num,
   project_id: str,
-  kind: z.enum(["user", "assistant", "tool", "error"]),
+  kind: z.enum(["user", "assistant", "tool", "error", "result"]),
   author: strOrNull,
-  data: z.object({ text: z.optional(str), name: z.optional(str), summary: z.optional(str) }),
+  data: z.object({
+    text: z.optional(str), name: z.optional(str), summary: z.optional(str),
+    ok: z.optional(bool), durationMs: z.optional(num), costUsd: z.optional(num),
+  }),
   created: str,
 });
 export type ProjectMessage = z.infer<typeof ProjectMessage>;
@@ -259,9 +263,22 @@ export const StoredRender = z.extend(z.omit(Render, { checks: true, info: true, 
 });
 export type StoredRender = z.infer<typeof StoredRender>;
 
-/** GET /api/renders/:r/wait. `key` changes when the render changes. */
-export const RenderWait = z.object({ render: Render, key: str });
+/**
+ * GET /api/renders/:r/wait. `key` changes when the render changes. With
+ * `?thread=<id>`, `message` is true when the wait ended because a message to
+ * that thread waits for its agent.
+ */
+export const RenderWait = z.object({ render: Render, key: str, message: z.optional(bool) });
 export type RenderWait = z.infer<typeof RenderWait>;
+
+/**
+ * GET /api/threads/:t/wait?ms=N[&render=<id>]: the wait of the agent of a
+ * thread. It ends when a message to the thread waits ("message"), when the
+ * render ends ("done"), or after the time ("time"). `render` is the render
+ * when the request names one.
+ */
+export const ThreadWait = z.object({ reason: z.enum(["message", "done", "time"]), render: z.nullable(Render) });
+export type ThreadWait = z.infer<typeof ThreadWait>;
 
 /** GET /api/projects/:p/main: for each target, the render of the commit of main and the last approved render. */
 export const MainView = z.object({
@@ -287,8 +304,10 @@ export const UserItemData = z.object({
   text: str,
   chips: z.array(Chip),
   authorKind: AuthorKind,
-  /** True while the message waits for the turn before it. */
+  /** True while the message waits: for the end of a tool call of the turn that runs, or for the end of that turn. */
   queued: bool,
+  /** True when the message joined a turn that ran: the agent read it after a tool call of that turn. */
+  folded: z.optional(bool),
   images: z.array(str),
 });
 export type UserItemData = z.infer<typeof UserItemData>;
