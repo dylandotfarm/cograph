@@ -437,5 +437,6 @@ details summary { cursor: pointer; color: var(--muted); }
 .machine-page .machine-name .input { width: 16em; text-transform: none; }
 .machine-page button.icon { background: none; border: none; padding: 0; color: var(--faint); cursor: pointer; }
 .machine-page button.icon:hover { color: var(--text); }
-.machine-page details.plugins summary { color: var(--muted); }
-.machine-page details.plugins ul { margin: 2px 0 4px; padding-left: 16px; }
+.machine-page .twirl, .machine-page button.icon.twirl { display: inline-block; width: 2ch; color: var(--muted); }
+.machine-page tr.plugins td { color: var(--muted); }
+.machine-page tr.plugins ul { margin: 2px 0 4px; padding-left: calc(2ch + 16px); }
