@@ -170,7 +170,7 @@ GET  /api/projects/<project>/assets                  the asset store
 
 ## Real time: rooms and shared documents
 
-A **room** belongs to one extension in one project, and has a name: one document, one board. Each person with the panel open in the room sees the others at once.
+A **room** belongs to one extension in one project, and has a name: one document, one board. Each person with the panel open in the room sees the others at once. The rooms of a project extension are the same in main and in each thread: a document that a person makes in a thread is there after the merge, and in each other thread.
 
 ```js
 const room = await cograph.room("board-main");
