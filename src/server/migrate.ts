@@ -138,7 +138,8 @@ function runTar(args: string[], io: { stdin?: Readable; stdout?: Writable; env?:
       io.stdin.pipe(tar.stdin!);
       io.stdin.on("error", (e) => { tar.kill(); reject(e); });
     }
-    tar.on("error", reject);
+    // An abort gives "error" before the output of tar has drained. Stop the output first, so the caller can end `io.stdout`.
+    tar.on("error", (e) => { if (io.stdout) tar.stdout!.unpipe(io.stdout); reject(e); });
     tar.on("close", (code) => (code === 0 ? resolve_() : reject(new Error(`tar stopped with code ${code}: ${err.trim()}`))));
   });
 }
