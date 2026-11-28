@@ -12,8 +12,7 @@
  */
 import * as z from "zod/mini";
 
-/** The version of the extension API that this cograph gives. */
-export const API_VERSION = 1;
+export { API_VERSION } from "./extversion.js";
 
 /** The name of an extension, a panel or an action: lower-case letters, digits and "-". */
 export const EXT_NAME_RE = /^[a-z0-9][a-z0-9-]{0,47}$/;
@@ -166,3 +165,44 @@ export const ExtRun = z.object({
   ms: z.number(),
 });
 export type ExtRun = z.infer<typeof ExtRun>;
+
+// ------------------------------------------------------------ rooms
+
+/** One entry of the log of a room. */
+export const RoomEntryOut = z.object({ seq: z.number(), at: z.string(), by: z.string(), data: z.unknown() });
+export type RoomEntryOut = z.infer<typeof RoomEntryOut>;
+
+/** One person in a room. `presence` is what their panel set: a cursor, a selection. */
+export const RoomPeer = z.object({ id: z.string(), name: z.string(), color: z.string(), presence: z.unknown() });
+export type RoomPeer = z.infer<typeof RoomPeer>;
+
+/** GET /api/extensions/:key/rooms: the rooms of the extension in the project. */
+export const RoomInfo = z.object({ name: z.string(), entries: z.number(), bytes: z.number(), updated: z.string(), people: z.array(z.string()) });
+export type RoomInfo = z.infer<typeof RoomInfo>;
+
+/** GET /api/extensions/:key/rooms/:room: the log, and the people in the room now. */
+export const RoomState = z.object({ log: z.array(RoomEntryOut), seq: z.number(), peers: z.array(RoomPeer) });
+export type RoomState = z.infer<typeof RoomState>;
+
+// ------------------------------------------------------------ items for the chat
+
+/**
+ * An item that an extension gives to the @ menu of the chat: a frame of a
+ * board, a document, a region. A person writes @ and picks it, and the agent
+ * gets `text` (what the item is, and how to reach it) and the image.
+ */
+export const ExtItemIn = z.object({
+  id: z.string().check(z.regex(/^[A-Za-z0-9._:-]{1,96}$/)),
+  label: z.string().check(z.minLength(1), z.maxLength(80)),
+  /** One short line for the menu. */
+  detail: z.optional(z.string()),
+  /** What the agent reads: what the item is, where its data is, and how to change it. */
+  text: z.string().check(z.maxLength(8000)),
+  /** The hash of an image in the asset store of the project (POST /api/projects/<id>/assets gives it). The agent sees the image. */
+  image: z.optional(z.string()),
+});
+export type ExtItemIn = z.infer<typeof ExtItemIn>;
+
+/** GET /api/projects/:p/ext-items: the items of the extensions that the person sees in the view. */
+export const ExtItem = z.extend(ExtItemIn, { ext: z.string(), extName: z.string() });
+export type ExtItem = z.infer<typeof ExtItem>;

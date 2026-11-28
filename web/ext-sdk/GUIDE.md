@@ -4,7 +4,7 @@ An extension changes cograph for the people who use it, without a change to the 
 
 | What | What it does |
 | --- | --- |
-| Panels | Tabs in the right column of the client, in the project view, the thread view, or both. A panel is an HTML page. |
+| Panels | Tabs in the right column of the client, in the project view, the thread view, or both. A panel is an HTML page. Panels can be real time: the people in a room see each other's cursors and edits. |
 | Actions | Scripts that the server runs for a panel, a person or an agent. For work that a browser cannot do: ffmpeg, Python, a file on disk. |
 | Skills | Instructions for the agents of cograph. With a skill, an agent can use the extension too. |
 | Theme | The colors of the client, for the people who choose the theme. |
@@ -168,12 +168,103 @@ GET  /api/projects/<project>/notes                   the review notes
 GET  /api/projects/<project>/assets                  the asset store
 ```
 
+## Real time: rooms and shared documents
+
+A **room** belongs to one extension in one project, and has a name: one document, one board. Each person with the panel open in the room sees the others at once.
+
+```js
+const room = await cograph.room("board-main");
+room.self;                       // { id, name, color }: you
+room.peers;                      // Map of the others: { id, name, color, presence }
+room.presence({ x: 120, y: 40 }); // your cursor: the others get a "presence" event
+room.send({ ping: 1 });           // a message for the others now; it is not kept
+room.append({ op: "add", ... });  // an entry of the log: the others get it now, and a person who comes later reads it
+room.on("presence", (peer) => drawCursor(peer));
+room.on("append", (entry, peer) => applyOp(entry.data));
+room.on("join", (peer) => {}); room.on("leave", (peer) => {});
+await cograph.rooms.list();       // the rooms of the extension in the project: the documents, the boards
+```
+
+For a document that several people edit at the same time, use a **shared document**: a [Yjs](https://docs.yjs.dev) document that the room keeps. Load `/ext-sdk/yjs.js` before `/ext-sdk/cograph.js`; it sets the global `Y`.
+
+```html
+<script src="/ext-sdk/yjs.js"></script>
+<script src="/ext-sdk/cograph.js"></script>
+```
+
+```js
+const { doc, room, Y } = await cograph.sharedDoc("doc-plan");
+const text = doc.getText("body");        // a Y.Text; a board uses a Y.Map or a Y.Array
+text.observe(() => render(text.toString()));
+text.insert(0, "hello");                 // each person in the room gets it
+room.presence({ cursor: Y.encodeRelativePosition(Y.createRelativePositionFromTypeIndex(text, 5)) });
+```
+
+- Use the presence of the room for cursors, selections and the tool of each person. Use `peer.color` for the cursor of a person.
+- Keep the presence small, and send it at most about 20 times a second.
+- The log keeps each update. The first person in the room compacts the log into the state of the document when the log is long.
+- For an editor library that binds to Yjs (for example `y-codemirror.next`, `y-prosemirror`), install it in the folder of the extension with npm, and bundle it with `cograph ext bundle <name> <entry.js>`. The bundle uses the `Y` of `/ext-sdk/yjs.js`, so the library and `cograph.sharedDoc` share one Yjs.
+
+**Agents and actions write to rooms too**, so the chat can add work to a panel that people have open:
+
+- `cograph ext room <name>` lists the rooms; `cograph ext room <name> <room>` prints the log and the people in it.
+- `cograph ext room <name> <room> --append '<json>'` appends an entry. Each person with the room open gets it at once. `--send` sends a message that is not kept.
+- An action or a script reads and writes the same over HTTP: `GET /api/extensions/<key>/rooms/<room>?project=<id>`, `POST …/append { data }`, `POST …/send { data }`, `POST …/compact { data, upto }`.
+- To change a shared document in a script, import Yjs from `process.env.COGRAPH_YJS`. Read the log, apply each `{ y }` entry with `Y.applyUpdate`, change the document, and append `{ y: <base64 of Y.encodeStateAsUpdate(doc, stateVectorBefore)> }`.
+
+Give your extension a skill that says how an agent adds to a room: the format of the entries, or the action that does it.
+
+## The chat: send to chat, and @ items
+
+A panel can put things into the chat of the view, so a person can show them to the agent:
+
+- `cograph.chat.attach(blob, "region.png")` puts a file into the composer of the open thread. The agent gets the image with the next message. Use it for a "send to chat" button on a selection or a region.
+- `cograph.chat.insert("@[frame 2] ")` puts words into the composer.
+
+A panel can also give **items to the @ menu** of the chat. A person types `@` and sees them next to the renders and the assets:
+
+```js
+const shot = await cograph.assets.upload(pngBlob, "frame-2.png");   // { hash }
+await cograph.mentions.set([{
+  id: "frame-2", label: "frame 2", detail: "board main",
+  text: "Frame 2 of the board in room board-main of the extension board: 1920x1080, 6 shapes. Add to it with `cograph ext room board board-main --append '{...}'` (see the board skill).",
+  image: shot.hash,
+}]);
+```
+
+When a person names an item, the agent reads its `text`, and sees its `image`. Write the text for the agent: what the item is, where its data is, and how to change it.
+
+## Sites: a zip artifact as a website
+
+An artifact that is a zip of a website (an `index.html` at the top, or in the one folder of the zip) can show as the website itself:
+
+```js
+const list = await cograph.artifacts.list();      // the newest first
+const site = await cograph.artifacts.site(list[0].id);
+frame.src = site.url;                             // an <iframe> in the panel
+```
+
+- The site has no origin, as a panel does. Its scripts, CSS animations, videos and relative links work. A link that starts with `/` does not: use relative paths in the site.
+- `cograph.artifacts.fileUrl(id)` is the zip itself, for a download link.
+- Each version that an agent delivers (`cograph artifact site.zip`) is one more artifact, so a panel can list the versions and switch between them.
+
+## npm packages
+
+Install a package in the folder of the extension (`npm install <package>`; the folder of an extension can have `package.json` and `node_modules`). Then make one script for the panel:
+
+```
+cograph ext bundle <name> src/panel.js -o panel.bundle.js
+```
+
+The page loads `panel.bundle.js`. `cograph ext check` does not read `node_modules`.
+
 ## An action
 
 An action is a command. The server runs it in the folder of the extension, and waits for it.
 
 - **stdin** has one JSON object: `{ "input": <what the panel gave>, "context": { "projectId", "threadId", "root", "out", "ext", "by" } }`. `root` is the worktree of the thread, or main.
 - **The environment** has the variables of the `cograph` command: `COGRAPH_URL`, `COGRAPH_TOKEN` (the login of the person or the agent that ran it), `COGRAPH_PROJECT_ID`, `COGRAPH_THREAD_ID`, and also `COGRAPH_OUT` (the folder for its files), `COGRAPH_EXT_DIR` and `COGRAPH_ROOT`. The `cograph` command is on the `PATH`, so a script can run `cograph show <file>` to put a file in the space.
+- **Tools**: `COGRAPH_YJS` is the path of Yjs for a script (`await import(process.env.COGRAPH_YJS)`). `COGRAPH_CHROME`, when the server has one, is a headless Chrome: `"$COGRAPH_CHROME" --headless=new --no-pdf-header-footer --print-to-pdf=out.pdf file.html` makes a PDF of a page. ffmpeg and Python are on the server too. For a file format with no tool on the server (for example `.docx`, which is a zip of XML files), write the file with Python or Node.
 - **The output**: print the result as JSON on the last line. Write the files in `COGRAPH_OUT`. The panel gets `run.files`, and `run.url(file)` for each one.
 - **The exit code** is 0 when it worked. On an error, write the reason on stderr. The log of the extension gets it.
 - An action stops after `timeout` seconds (300 when not given).

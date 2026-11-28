@@ -6,120 +6,15 @@
  * API itself. It asks the client through postMessage, and the client calls
  * the API with the login of the person. The client gives only a few
  * primitives (the context, a call of the API, the bytes of a file, an
- * upload, a toast, a tab to open, a log line); this SDK makes the rest from
- * them. cograph serves this file, so each panel gets the SDK of the cograph
+ * upload, a toast, a tab to open, a log line, the composer, and the frames
+ * of a room); this SDK makes the rest from them. cograph serves this file, so each panel gets the SDK of the cograph
  * that runs it. web/ext-sdk/cograph.d.ts is its type file: keep the two the
  * same.
  */
 import type { ExtRun } from "../api/extensions.js";
-import { API_VERSION } from "../api/extensions.js";
-
-interface PanelContext {
-  apiVersion: number;
-  me: { name: string; kind: string };
-  project: { id: string; name: string } | null;
-  thread: { id: string; title: string; branch: string; kind: string } | null;
-  extension: { key: string; name: string; title: string; scope: string; base: string };
-  panel: { id: string; title: string };
-  view: "project" | "thread";
-  origin: string;
-  token: string;
-  tokens: Record<string, string>;
-}
-
-/** A message from the client: an answer to a call, an event of the server, the context, or new theme tokens. */
-interface HostMessage {
-  cograph: 1;
-  id?: number;
-  ok?: boolean;
-  value?: unknown;
-  error?: string;
-  status?: number;
-  context?: PanelContext;
-  event?: { type: string };
-  tokens?: Record<string, string>;
-}
-
-type Listener = (e: { type: string } & Record<string, unknown>) => void;
-
-class CographError extends Error {
-  constructor(message: string, readonly status: number) { super(message); }
-}
-
-let ctx: PanelContext | null = null;
-let seq = 0;
-const pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>();
-const listeners = new Map<string, Set<Listener>>();
-let resolveReady: (c: PanelContext) => void = () => {};
-const ready = new Promise<PanelContext>((r) => { resolveReady = r; });
-
-function call(method: string, args: Record<string, unknown> = {}, transfer: Transferable[] = []): Promise<unknown> {
-  const id = ++seq;
-  return new Promise((resolve, reject) => {
-    pending.set(id, { resolve, reject });
-    window.parent.postMessage({ cograph: 1, id, method, args }, "*", transfer);
-  });
-}
-
-function applyTokens(tokens: Record<string, string>) {
-  for (const [k, v] of Object.entries(tokens)) document.documentElement.style.setProperty(k, v);
-}
-
-function emit(e: { type: string } & Record<string, unknown>) {
-  for (const key of [e.type, "*"]) for (const f of listeners.get(key) ?? []) {
-    try { f(e); } catch (err) { report("error", err); }
-  }
-}
-
-function onMessage(e: MessageEvent) {
-  if (e.source !== window.parent) return;
-  const m = e.data as HostMessage;
-  if (!m || m.cograph !== 1) return;
-  if (m.context) {
-    ctx = m.context;
-    applyTokens(m.context.tokens);
-    resolveReady(m.context);
-  } else if (m.tokens) {
-    applyTokens(m.tokens);
-    emit({ type: "theme", tokens: m.tokens });
-  } else if (m.event) {
-    emit(m.event as { type: string } & Record<string, unknown>);
-  } else if (m.id !== undefined) {
-    const p = pending.get(m.id);
-    pending.delete(m.id);
-    if (!p) return;
-    if (m.ok) p.resolve(m.value);
-    else p.reject(new CographError(m.error ?? "the call failed", m.status ?? 0));
-  }
-}
-
-function text(v: unknown): string {
-  if (v instanceof Error) return v.stack ?? v.message;
-  if (typeof v === "string") return v;
-  try { return JSON.stringify(v); } catch { return String(v); }
-}
-
-/** Send a line to the log of the extension. The agent reads it with `cograph ext logs`. */
-function report(level: "error" | "warn" | "info", ...args: unknown[]) {
-  window.parent.postMessage({ cograph: 1, method: "log", args: { level, text: args.map(text).join(" ") } }, "*");
-}
-
-function need(): PanelContext {
-  if (!ctx) throw new Error("the panel has no context yet: await cograph.ready first");
-  return ctx;
-}
-
-function projectId(): string {
-  const p = need().project;
-  if (!p) throw new Error("this view has no project");
-  return p.id;
-}
-
-function threadId(): string {
-  const t = need().thread;
-  if (!t) throw new Error("this view has no thread: the panel is in the project view");
-  return t.id;
-}
+import { API_VERSION } from "../api/extversion.js";
+import { call, contextNow, listeners, need, onMessage, projectId, ready, report, threadId, type Listener, type PanelContext } from "./core.js";
+import { joinRoom, sharedDoc } from "./rooms.js";
 
 const api = {
   request: (method: string, path: string, body?: unknown) => call("api", { method, path, body }),
@@ -157,7 +52,7 @@ async function addToSpace(file: Blob, name: string, opts: { title?: string; note
 const cograph = {
   version: API_VERSION,
   ready,
-  get context(): PanelContext | null { return ctx; },
+  get context(): PanelContext | null { return contextNow(); },
   api,
   url,
   bytes: (path: string) => call("bytes", { path }) as Promise<ArrayBuffer>,
@@ -207,6 +102,36 @@ const cograph = {
   space: {
     add: addToSpace,
     list: () => api.get(`/api/threads/${threadId()}/space`),
+  },
+  room: joinRoom,
+  sharedDoc,
+  rooms: {
+    list: () => api.get(`/api/extensions/${need().extension.key}/rooms${q({ project: need().project?.id })}`),
+    remove: (name: string) => api.delete(`/api/extensions/${need().extension.key}/rooms/${encodeURIComponent(name)}${q({ project: need().project?.id })}`),
+  },
+  chat: {
+    /** Put a file (a region of a board as a PNG, a document) into the composer of the thread. */
+    attach: async (file: Blob, name: string) => call("chat", { data: await file.arrayBuffer(), name, type: file.type || "application/octet-stream" }),
+    /** Put words into the composer: a reference, a quote. */
+    insert: (text: string) => call("chat", { text }),
+  },
+  mentions: {
+    /** Give items to the @ menu of the chat. An item with the id of an item that is there takes its place. */
+    set: (items: unknown[], opts: { replace?: boolean } = {}) => api.post(`/api/extensions/${need().extension.key}/items`, { project: projectId(), items, replace: opts.replace === true }),
+    remove: (id: string) => api.delete(`/api/extensions/${need().extension.key}/items/${encodeURIComponent(id)}${q({ project: projectId() })}`),
+  },
+  assets: {
+    /** Put a file into the asset store of the project. The answer has its hash, for the image of an item. */
+    upload: async (file: Blob, name: string) => call("upload", { path: `/api/projects/${projectId()}/assets${q({ name })}`, data: await file.arrayBuffer(), type: file.type || "application/octet-stream" }),
+  },
+  artifacts: {
+    list: () => api.get(`/api/projects/${projectId()}/artifacts`),
+    fileUrl: (id: string) => url(`/api/artifacts/${id}/file`),
+    /** A zip artifact as a website: the address of its index.html, for a frame. */
+    site: async (id: string) => {
+      const s = await api.get(`/api/artifacts/${id}/site`) as { url: string; entry: string | null };
+      return { url: `${need().origin}${s.url}${s.entry ?? ""}`, base: `${need().origin}${s.url}`, entry: s.entry };
+    },
   },
 };
 

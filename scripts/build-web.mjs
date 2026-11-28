@@ -23,6 +23,16 @@ await build({
   outfile: "dist/web/ext-sdk/cograph.js",
   logLevel: "warning",
 });
+// Yjs for the shared documents of panels, as the global Y.
+await build({
+  entryPoints: ["src/extsdk/yjs.ts"],
+  bundle: true,
+  format: "iife",
+  target: "es2022",
+  minify: true,
+  outfile: "dist/web/ext-sdk/yjs.js",
+  logLevel: "warning",
+});
 // The host page of one panel, for `cograph ext shot`.
 await build({
   entryPoints: ["src/web/exthost.ts"],

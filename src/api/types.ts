@@ -687,6 +687,8 @@ export const HubEvent = z.discriminatedUnion("type", [
   event("artifacts", { projectId: str }),
   /** An extension changed: its files, its scope or its people. A client loads the list of extensions again. */
   event("extensions", { name: z.optional(str) }),
+  /** The items that extensions give to the @ menu changed in a project. */
+  event("ext-items", { projectId: str }),
 ]);
 export type HubEvent = z.infer<typeof HubEvent>;
 

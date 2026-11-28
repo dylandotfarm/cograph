@@ -130,4 +130,86 @@ declare namespace cograph {
     add(file: Blob, name: string, opts?: { title?: string; note?: string }): Promise<unknown>;
     list(): Promise<unknown>;
   };
+
+  /** One person in a room. `presence` is what their panel set with room.presence(). */
+  interface RoomPeer { id: string; name: string; color: string; presence: unknown }
+  interface RoomEntry { seq: number; at: string; by: string; data: unknown }
+
+  /** A room of this extension in the project: a document, a board. The people in it see each other at once. */
+  interface Room {
+    readonly name: string;
+    /** You: your id, your name and your color. */
+    self: RoomPeer;
+    /** The others in the room now, by id. */
+    readonly peers: Map<string, RoomPeer>;
+    /** The log of the room: the entries that were appended (or one compacted entry, then the later ones). */
+    log: RoomEntry[];
+    /** A message for the others now. It is not kept: a cursor that moves, a ping. */
+    send(data: unknown): void;
+    /** An entry of the log. The others get it now; a person who comes later reads it. */
+    append(data: unknown): void;
+    /** What the others see of you: a cursor, a selection. They get it with the "presence" event. */
+    presence(data: unknown): void;
+    /** One entry in place of the log up to now: the state that the log makes. */
+    compact(data: unknown): void;
+    /**
+     * Events: "join" (peer), "leave" (peer), "presence" (peer), "message" (data, peer),
+     * "append" (entry, peer), "compact" (entry), "removed", "closed", "error" (text).
+     */
+    on(type: string, f: (a: any, b?: any) => void): () => void;
+    leave(): void;
+  }
+
+  /** Join a room, with its log and the people in it. */
+  function room(name: string): Promise<Room>;
+  /**
+   * A Yjs document that each person in the room edits at the same time, kept in the log of the room.
+   * Load /ext-sdk/yjs.js before /ext-sdk/cograph.js: it sets the global `Y`.
+   */
+  function sharedDoc(name: string): Promise<{ doc: any; room: Room; Y: any }>;
+  const rooms: {
+    /** The rooms of this extension in the project, the newest first: { name, entries, bytes, updated, people }. */
+    list(): Promise<unknown>;
+    remove(name: string): Promise<unknown>;
+  };
+
+  /** The composer of the chat of the view. */
+  const chat: {
+    /** Put a file into the composer of the open thread: a region of a board as a PNG, a document. */
+    attach(file: Blob, name: string): Promise<unknown>;
+    /** Put words into the composer: a reference such as @[frame 2], a quote. */
+    insert(text: string): Promise<unknown>;
+  };
+
+  /** An item for the @ menu of the chat. */
+  interface MentionItem {
+    /** Letters, digits and . _ : - (96 at most). */
+    id: string;
+    /** The name in the menu, 80 characters at most. */
+    label: string;
+    detail?: string;
+    /** What the agent reads when a person names the item: what it is, where its data is, and how to change it. */
+    text: string;
+    /** The hash of an image in the asset store (cograph.assets.upload gives it). The agent sees the image. */
+    image?: string;
+  }
+  const mentions: {
+    /** Give items to the @ menu. An item with the id of an item that is there takes its place; with replace, the list is only these. */
+    set(items: MentionItem[], opts?: { replace?: boolean }): Promise<unknown>;
+    remove(id: string): Promise<unknown>;
+  };
+
+  const assets: {
+    /** Put a file into the asset store of the project. The answer is { hash, size }. */
+    upload(file: Blob, name: string): Promise<unknown>;
+  };
+
+  const artifacts: {
+    /** The artifacts of the project, the newest first: { id, name, size, created, author, request, ... }. */
+    list(): Promise<unknown>;
+    /** The address of the file of an artifact, for a download link. */
+    fileUrl(id: string): string;
+    /** A zip artifact as a website: `url` is its index.html, for the src of an <iframe>. */
+    site(id: string): Promise<{ url: string; base: string; entry: string | null }>;
+  };
 }

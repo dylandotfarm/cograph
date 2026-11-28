@@ -17,6 +17,7 @@ import { deleteExt, newExt, SDK_TYPES } from "./create.js";
 import { runCheck } from "./check.js";
 import { readLog } from "./logs.js";
 import { runAction } from "./actions.js";
+import { append as appendRoom, listRooms, peers, room, send as sendRoom } from "./rooms.js";
 import { hostUrl, shootPanel } from "../../node/panelshot.js";
 
 /** The guide to write an extension, for the agents. */
@@ -72,6 +73,15 @@ async function shot(c: ExtToolCtx, name: string, panel?: string): Promise<{ png:
   return { png };
 }
 
+function roomTool(c: ExtToolCtx, o: { name: string; room?: string; append?: unknown; send?: unknown }) {
+  const loc = byName(c, o.name);
+  if (!o.room) return listRooms(c.app, loc, c.projectId);
+  const r = room(c.app, loc, c.projectId, o.room);
+  if (o.append !== undefined) return appendRoom(r, "project agent", o.append);
+  if (o.send !== undefined) { sendRoom(r, o.send, null, "project agent"); return { sent: true }; }
+  return { log: r.log.slice(-200), seq: r.seq, peers: peers(r) };
+}
+
 /** The tools for extensions. `answer` turns the value or the error of a function into the answer of a tool. */
 export function extensionTools(c: ExtToolCtx, answer: Answer) {
   const { app } = c;
@@ -96,6 +106,9 @@ export function extensionTools(c: ExtToolCtx, answer: Answer) {
       ({ name: n, scope }) => answer(() => row(extInfo(app, setExtScope(app, n, scope))))),
     tool("extension_theme", "Use the theme of an extension for the person who asks, or (no name) go back to the colors of cograph.", { name: name.optional() },
       ({ name: n }) => answer(() => { setTheme(app, c.asker.userId ?? "", n ? byName(c, n).key : null); return { theme: n ?? null }; })),
+    tool("extension_room", "Read a room of an extension in this project (its log and the people in it), or with append or send write to it: each person with the room open sees it at once. With no room, list the rooms.", {
+      name, room: z.string().optional(), append: z.unknown().optional().describe("an entry for the log"), send: z.unknown().optional().describe("a message that is not kept"),
+    }, (o) => answer(() => roomTool(c, o))),
     tool("extension_remove", "Remove a user or fleet extension: its folder and its people. Only when a person asks. This cannot be undone.", { name },
       ({ name: n }) => answer(() => { deleteExt(app, c.asker, n); return { removed: n }; })),
   ];

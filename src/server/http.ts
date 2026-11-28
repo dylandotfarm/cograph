@@ -26,6 +26,10 @@ import { workerRoutes } from "./routes/workers.js";
 import { skillRoutes } from "./routes/skills.js";
 import { extensionRoutes } from "./routes/extensions.js";
 import { serveExtFile, unwatchAll, watchHome } from "./ext/serve.js";
+import { roomUpgrade } from "./ext/roomws.js";
+import { serveSiteFile } from "./ext/sites.js";
+import { roomRoutes } from "./routes/rooms.js";
+import { extChatRoutes } from "./routes/extchat.js";
 
 export type { Services };
 export { publicThread } from "./app.js";
@@ -77,6 +81,7 @@ function makeHandler(s: Services, routes: CompiledRoute[]) {
     const url = new URL(req.url ?? "/", "http://localhost");
     try {
       if (url.pathname.startsWith("/ext/")) return serveExtFile(s.app, req, res, url);
+      if (url.pathname.startsWith("/site/")) return serveSiteFile(s.app, req, res, url);
       if (!url.pathname.startsWith("/api/")) return serveStatic(req, res, url, fontFiles);
       const actor = s.app.actorFor(bearer(req, url));
       for (const r of routes) {
@@ -103,6 +108,7 @@ function makeUpgrade(s: Services) {
   const wss = new WebSocketServer({ noServer: true });
   return (req: IncomingMessage, socket: Duplex, head: Buffer) => {
     const url = new URL(req.url ?? "/", "http://localhost");
+    if (roomUpgrade(s.app, req, socket, head)) return;
     if (url.pathname !== "/ws") { socket.destroy(); return; }
     const actor = s.app.actorFor(bearer(req, url));
     if (!actor || actor.kind !== "person") { socket.write("HTTP/1.1 401 Unauthorized\r\n\r\n"); socket.destroy(); return; }
@@ -158,7 +164,7 @@ function makeListener(port: number, handler: ReturnType<typeof makeHandler>, onU
 
 export async function startHttp(s: Services, hosts: string[]): Promise<Listener> {
   const routes = compile([
-    ...fleetRoutes, ...projectRoutes, ...threadRoutes, ...spaceRoutes, ...renderRoutes, ...reviewRoutes, ...changeRoutes, ...workerRoutes, ...skillRoutes, ...extensionRoutes,
+    ...fleetRoutes, ...projectRoutes, ...threadRoutes, ...spaceRoutes, ...renderRoutes, ...reviewRoutes, ...changeRoutes, ...workerRoutes, ...skillRoutes, ...extensionRoutes, ...roomRoutes, ...extChatRoutes,
   ]);
   watchHome(s.app);
   const listener = makeListener(s.app.config.port, makeHandler(s, routes), makeUpgrade(s));

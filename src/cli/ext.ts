@@ -14,6 +14,7 @@ import { ExtCatalog, ExtChecked, ExtInfo, ExtList, ExtLogLine, ExtRun, NewExt } 
 import { Ok } from "../api/types.js";
 import { hostUrl, shootPanel } from "../node/panelshot.js";
 import { api, clientConfig, die } from "./api.js";
+import { cmdBundle, cmdItems, cmdRoom } from "./extroom.js";
 
 export const EXT_USAGE = `usage:
   cograph ext guide                    how to write an extension: the manifest, the panel SDK, actions, skills, themes
@@ -29,7 +30,14 @@ export const EXT_USAGE = `usage:
   cograph ext share <name> <client>    show a user extension to one more person (unshare to stop)
   cograph ext scope <name> user|fleet  who sees a user or fleet extension
   cograph ext theme <name>|off         use the theme of an extension, for the person of this thread
-  cograph ext remove <name>            remove a user or fleet extension`;
+  cograph ext remove <name>            remove a user or fleet extension
+  cograph ext room <name> [<room>] [--append '<json>' | --send '<json>' | --compact '<json>']
+                                       the rooms of an extension, the log of one, or a write to it: the people
+                                       with the room open see an entry at once
+  cograph ext items <name> [--set '<json list>' [--replace]]
+                                       the items that the extension gives to the @ menu of the chat
+  cograph ext bundle <name> <entry.js> [-o bundle.js]
+                                       bundle a panel script and its npm packages into one file (esbuild)`;
 
 export interface ExtArgs {
   words: string[];
@@ -169,6 +177,9 @@ export async function cmdExt(a: ExtArgs): Promise<number> {
       console.log(key ? `the theme of ${name} is on` : "the colors of cograph are on");
       return 0;
     }
+    case "room": return cmdRoom(await find(a.words[1]), a.words[2], a.flags);
+    case "items": return cmdItems(await find(a.words[1]), a.flags);
+    case "bundle": return cmdBundle(await find(a.words[1]), a.words[2], a.flags);
     case "remove": { const e = await find(a.words[1]); await api("DELETE", `/api/extensions/${e.key}`, Ok); console.log(`removed ${e.name}`); return 0; }
     default: die(EXT_USAGE);
   }

@@ -6,7 +6,7 @@
  * the agent that builds a panel can look at it. The panel gets the same
  * bridge and the same theme as in the client.
  */
-import { connectPanel } from "./extbridge.js";
+import { connectPanel, roomUrl } from "./extbridge.js";
 import { ExtList, THEME_TOKENS, API_VERSION } from "../api/extensions.js";
 
 const q = new URLSearchParams(location.search);
@@ -58,6 +58,8 @@ async function start() {
       tokens: Object.fromEntries(THEME_TOKENS.map((k) => [k, cs.getPropertyValue(k).trim()])),
     }),
     toast: (text) => console.log(`toast: ${text}`),
+    roomUrl: (name) => roomUrl(ext.key, project, name, token),
+    chat: () => {},
     open: () => {},
     // The log goes to the server, so the agent reads the errors of the picture with `cograph ext logs`.
     log: (level, text) => {

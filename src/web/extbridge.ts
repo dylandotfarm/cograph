@@ -13,6 +13,8 @@
  *   toast    a short message in the client
  *   open     open a render, a thread or a tab
  *   log      a line for the log of the extension
+ *   chat     put a file or words into the composer of the view
+ *   room.*   join a room (a WebSocket of the client), send to it, leave it
  *
  * The page of the client and the host page of `cograph ext shot` both use
  * this module, so it reads nothing from the state of the client.
@@ -26,6 +28,43 @@ export interface BridgeHost {
   toast(text: string, kind: "info" | "error"): void;
   open(kind: "render" | "thread" | "tab", id: string): void;
   log(level: "error" | "warn" | "info", text: string): void;
+  /** The address of the WebSocket of a room of this extension. */
+  roomUrl(name: string): string;
+  /** Put a file, or words, into the composer of the view. */
+  chat(what: { file?: File; text?: string }): void;
+}
+
+/** The address of the WebSocket of a room, on the server of the page. */
+export function roomUrl(ext: string, projectId: string | null, name: string, token: string): string {
+  const q = new URLSearchParams({ ext, room: name, token });
+  if (projectId) q.set("project", projectId);
+  return `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws/room?${q}`;
+}
+
+/** The rooms that one panel joined, by the id that the panel knows them by. */
+type Rooms = Map<number, { ws: WebSocket; queue: string[] }>;
+
+function joinRoom(host: BridgeHost, frame: HTMLIFrameElement, rooms: Rooms, name: string): number {
+  const id = rooms.size ? Math.max(...rooms.keys()) + 1 : 1;
+  const ws = new WebSocket(host.roomUrl(name));
+  const r = { ws, queue: [] as string[] };
+  rooms.set(id, r);
+  const post = (f: unknown) => frame.contentWindow?.postMessage({ cograph: 1, room: id, frame: f }, "*");
+  ws.onopen = () => { for (const q of r.queue.splice(0)) ws.send(q); };
+  ws.onmessage = (m) => { try { post(JSON.parse(String(m.data))); } catch { /* not JSON */ } };
+  ws.onclose = () => { if (rooms.get(id) === r) { rooms.delete(id); post({ type: "closed" }); } };
+  return id;
+}
+
+function roomCall(host: BridgeHost, frame: HTMLIFrameElement, rooms: Rooms, method: string, a: Record<string, unknown>): unknown {
+  if (method === "room.join") return joinRoom(host, frame, rooms, String(a.name ?? ""));
+  const r = rooms.get(Number(a.id));
+  if (!r) throw new CallError("the panel is not in this room", 400);
+  if (method === "room.leave") { rooms.delete(Number(a.id)); r.ws.close(); return true; }
+  const text = JSON.stringify(a.frame ?? null);
+  if (r.ws.readyState === WebSocket.OPEN) r.ws.send(text);
+  else r.queue.push(text);
+  return true;
 }
 
 interface Call {
@@ -80,9 +119,15 @@ async function uploadCall(host: BridgeHost, a: Record<string, unknown>): Promise
 }
 
 /** Do one call of the panel. Hello and log have no answer. */
-async function handle(host: BridgeHost, frame: HTMLIFrameElement, m: Call): Promise<unknown> {
+async function handle(host: BridgeHost, frame: HTMLIFrameElement, rooms: Rooms, m: Call): Promise<unknown> {
   const a = m.args ?? {};
+  if (m.method.startsWith("room.")) return roomCall(host, frame, rooms, m.method, a);
   switch (m.method) {
+    case "chat": {
+      const file = a.data instanceof ArrayBuffer ? new File([a.data], String(a.name ?? "file"), { type: String(a.type ?? "application/octet-stream") }) : undefined;
+      host.chat({ file, text: typeof a.text === "string" ? a.text : undefined });
+      return true;
+    }
     case "hello": frame.contentWindow?.postMessage({ cograph: 1, context: host.context() }, "*"); return undefined;
     case "log": host.log(a.level === "error" || a.level === "warn" ? a.level : "info", String(a.text ?? "")); return undefined;
     case "api": return apiCall(host, a);
@@ -109,10 +154,11 @@ export interface Bridge {
 
 /** Connect a frame to the client. Call it before the frame loads, so the hello of the panel finds it. */
 export function connectPanel(frame: HTMLIFrameElement, host: BridgeHost): Bridge {
+  const rooms: Rooms = new Map();
   const onMessage = (e: MessageEvent) => {
     if (e.source !== frame.contentWindow || !isCall(e.data)) return;
     const m = e.data;
-    handle(host, frame, m).then((value) => {
+    handle(host, frame, rooms, m).then((value) => {
       if (m.id === undefined) return;
       const transfer = value instanceof ArrayBuffer ? [value] : [];
       frame.contentWindow?.postMessage({ cograph: 1, id: m.id, ok: true, value }, "*", transfer);
@@ -126,6 +172,10 @@ export function connectPanel(frame: HTMLIFrameElement, host: BridgeHost): Bridge
   return {
     event: (e) => frame.contentWindow?.postMessage({ cograph: 1, event: e }, "*"),
     tokens: (t) => frame.contentWindow?.postMessage({ cograph: 1, tokens: t }, "*"),
-    dispose: () => window.removeEventListener("message", onMessage),
+    dispose: () => {
+      window.removeEventListener("message", onMessage);
+      for (const r of rooms.values()) r.ws.close();
+      rooms.clear();
+    },
   };
 }

@@ -78,11 +78,24 @@ function paintLog(v: ProjectChatView) {
   if (atBottom) v.log.scrollTop = v.log.scrollHeight;
 }
 
+/** The text box of the project chat that shows, for words that a panel gives. */
+let projectInput: HTMLTextAreaElement | null = null;
+
+/** Put words at the end of the text of the project chat. */
+export function insertIntoProjectChat(text: string) {
+  const ta = projectInput;
+  if (!ta || !ta.isConnected) return;
+  ta.value = ta.value && !/\s$/.test(ta.value) ? `${ta.value} ${text}` : `${ta.value}${text}`;
+  ta.dispatchEvent(new Event("input"));
+  ta.focus();
+}
+
 function paintComposer(v: ProjectChatView) {
   if (!state.me?.server.agents) { clear(v.composer, h("div.dim", null, "Agents are off on this server, so the project agent cannot run.")); return; }
   const ta = h("textarea.input", { rows: 3, placeholder: "Message the project agent…" }) as HTMLTextAreaElement;
   ta.value = drafts.get(v.projectId) ?? "";
   ta.addEventListener("input", () => drafts.set(v.projectId, ta.value));
+  projectInput = ta;
   const send = async () => {
     const text = ta.value.trim();
     if (!text) return;

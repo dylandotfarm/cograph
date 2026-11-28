@@ -1,16 +1,17 @@
 /**
  * The @ menu of the composer. A person types `@`, and the menu shows the
  * built-in references, the approved renders of the project, the renders of
- * the thread and the assets of the project. A pick puts the reference into
+ * the thread, the assets of the project and the items of extensions. A pick puts the reference into
  * the text. When the message goes, the composer asks for the references
  * that the text uses.
  */
 import * as z from "zod/mini";
 import { h, clear, toast } from "./dom.js";
 import { get } from "./api.js";
-import { state } from "./state.js";
+import { state, onEvent } from "./state.js";
 import { playerState } from "./playerstate.js";
 import { Render, StoreAsset } from "../api/types.js";
+import { ExtItem } from "../api/extensions.js";
 import { BUILTIN_HELP, BUILTIN_REFS, builtinRef, builtinsIn, hasToken, mentionQuery, refToken, renderLabel, renderRefName, uniqueRefNames, matchRank, refsInText, unknownBracketTokens, type Ref } from "../api/refs.js";
 
 interface Candidate {
@@ -40,19 +41,26 @@ interface Menu {
 /** The picked references of each thread. A new composer of the thread finds them here, as it finds its draft. */
 const pickedByThread = new Map<string, Map<string, Ref>>();
 
+/** The time that the items of extensions last changed. A list loaded before it loads again. */
+let itemsChanged = 0;
+onEvent((e) => { if (e.type === "ext-items" && e.projectId === state.projectId) itemsChanged = Date.now(); });
+
 const builtins: Candidate[] = BUILTIN_REFS.map((n) => ({ shown: `@${n}`, token: `@${n}`, detail: BUILTIN_HELP[n], ref: null }));
 
 async function loadCandidates(m: Menu): Promise<Candidate[]> {
-  if (m.loaded && Date.now() - m.loaded.at < 30_000) return m.loaded.list;
+  if (m.loaded && Date.now() - m.loaded.at < 30_000 && m.loaded.at > itemsChanged) return m.loaded.list;
   const pid = state.projectId;
-  const [renders, assets] = await Promise.all([
+  const [renders, assets, items] = await Promise.all([
     get(`/api/projects/${pid}/renders?drafts=1`, z.array(Render)).catch(() => []),
     get(`/api/projects/${pid}/assets`, z.array(StoreAsset)).catch(() => []),
+    get(`/api/projects/${pid}/ext-items?thread=${m.threadId}`, z.array(ExtItem)).catch(() => []),
   ]);
   const shown = renders.filter((r) => r.status === "done" && (r.review === "approved" || r.thread_id === m.threadId));
   const entries = [
     ...assets.filter((a) => a.present).map((a) => ({ name: a.name, kind: "asset" as const, detail: `asset${a.branches[0] ? ` ${a.branches[0].path}` : ""}`, ref: { kind: "asset" as const, hash: a.hash, name: a.name } })),
     ...shown.map((r) => ({ name: renderRefName(r), kind: "render" as const, detail: renderLabel(r), ref: { kind: "render" as const, renderId: r.id } })),
+    // The items that extensions give: a frame of a board, a document.
+    ...items.map((i) => ({ name: i.label, kind: "item" as const, detail: `${i.extName}${i.detail ? `: ${i.detail}` : ""}`, ref: { kind: "ext" as const, ext: i.ext, id: i.id } })),
   ];
   const names = uniqueRefNames(entries);
   const list = entries.map((e, i): Candidate => {

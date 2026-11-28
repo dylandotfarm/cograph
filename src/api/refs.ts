@@ -28,8 +28,10 @@ const frameRef = z.object({ token: z.string(), kind: z.literal("frame"), renderI
 const rangeRef = z.object({ token: z.string(), kind: z.literal("range"), renderId: z.string(), frameIn: z.number(), frameOut: z.number(), loop: z.boolean() });
 const renderRef = z.object({ token: z.string(), kind: z.literal("render"), renderId: z.string() });
 const assetRef = z.object({ token: z.string(), kind: z.literal("asset"), hash: z.string(), name: z.string() });
+/** An item that an extension gives to the menu: a frame of a board, a document. */
+const extRef = z.object({ token: z.string(), kind: z.literal("ext"), ext: z.string(), id: z.string() });
 
-export const Ref = z.discriminatedUnion("kind", [frameRef, rangeRef, renderRef, assetRef]);
+export const Ref = z.discriminatedUnion("kind", [frameRef, rangeRef, renderRef, assetRef, extRef]);
 export type Ref = z.infer<typeof Ref>;
 
 /** The state of the player that the built-in references read. */
@@ -96,7 +98,7 @@ function at(r: RenderFacts, f: number): string {
 }
 
 /** The line that the agent reads for a reference to a render. */
-export function renderRefLine(ref: Exclude<Ref, { kind: "asset" }>, r: RenderFacts): string {
+export function renderRefLine(ref: Exclude<Ref, { kind: "asset" | "ext" }>, r: RenderFacts): string {
   const of = renderLabel(r);
   if (ref.kind === "render") return `${ref.token}: ${of}, ${r.info?.frames ?? "?"} frames.`;
   if (ref.kind === "frame") return `${ref.token}: ${at(r, ref.frame)} of ${of}. \`cograph frame ${r.id.slice(0, 8)} ${ref.frame}\` writes the image.`;
@@ -121,7 +123,7 @@ export function mentionQuery(before: string): { at: number; query: string } | nu
   return { at, query: m[1].replace(/^\[/, "") };
 }
 
-export type RefKind = "render" | "asset";
+export type RefKind = "render" | "asset" | "item";
 
 /**
  * The names of the renders and the assets in the @ menu, with no two the

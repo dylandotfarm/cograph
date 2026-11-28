@@ -111,6 +111,16 @@ const ROUTES: [string, string, z.ZodMiniType][] = [
   ["POST", "/api/extensions/:id/data", T.Ok],
   ["POST", "/api/me/theme", T.Ok],
   ["POST", "/api/threads/:id/files", z.object({ path: z.string(), change: z.nullable(T.Change) })],
+  ["GET", "/api/extensions/:id/rooms", z.array(E.RoomInfo)],
+  ["GET", "/api/extensions/:id/rooms/:id", E.RoomState],
+  ["POST", "/api/extensions/:id/rooms/:id/append", E.RoomEntryOut],
+  ["POST", "/api/extensions/:id/rooms/:id/send", T.Ok],
+  ["POST", "/api/extensions/:id/rooms/:id/compact", E.RoomEntryOut],
+  ["DELETE", "/api/extensions/:id/rooms/:id", T.Ok],
+  ["POST", "/api/extensions/:id/items", z.array(E.ExtItemIn)],
+  ["DELETE", "/api/extensions/:id/items/:id", T.Ok],
+  ["GET", "/api/projects/:id/ext-items", z.array(E.ExtItem)],
+  ["GET", "/api/artifacts/:id/site", z.object({ url: z.string(), entry: z.nullable(z.string()) })],
 ];
 
 const patterns = ROUTES.map(([method, path, schema]) => ({

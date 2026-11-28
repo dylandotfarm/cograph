@@ -11,8 +11,9 @@
  */
 import { query, tool, createSdkMcpServer, type SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
+import { join } from "node:path";
 import type { Actor } from "./app.js";
-import { HttpError } from "./app.js";
+import { HttpError, PKG_ROOT } from "./app.js";
 import { now, type ProjectMessageRow } from "./db.js";
 import type { ProjectMessage } from "../api/types.js";
 import { errorMessage } from "../node/errors.js";
@@ -182,6 +183,7 @@ export class ProjectAgents {
     const tools = [...fleetTools(ctx), ...threadTools(ctx), ...workTools(ctx), ...extensionTools(extCtx, answer)];
     const env: Record<string, string> = { ...(process.env as Record<string, string>) };
     delete env.NODE_ENV;
+    env.COGRAPH_YJS = join(PKG_ROOT, "node_modules", "yjs", "dist", "yjs.mjs");
     const q = query({
       prompt: `${m.actor.name}: ${m.text}`,
       options: {

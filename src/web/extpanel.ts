@@ -11,9 +11,11 @@ import { h, clear, toast, act } from "./dom.js";
 import { getToken, post } from "./api.js";
 import { state, onEvent, currentProject, currentThread, type Pane } from "./state.js";
 import { isPane } from "./panes.js";
-import { connectPanel, type Bridge, type BridgeHost } from "./extbridge.js";
+import { connectPanel, roomUrl, type Bridge, type BridgeHost } from "./extbridge.js";
 import { currentTokens, panelOf } from "./extensions.js";
 import { openRender, selectPane, selectThread } from "./main.js";
+import { addFileToChat, insertIntoComposer } from "./thread.js";
+import { insertIntoProjectChat } from "./projectchat.js";
 import { API_VERSION, type ExtInfo, type PanelSpec } from "../api/extensions.js";
 import { Ok } from "../api/types.js";
 
@@ -93,6 +95,16 @@ function host(v: PanelView, ext: ExtInfo, panel: PanelSpec): BridgeHost {
       v.logs.push({ level, from: `panel:${panel.id}`, text });
       flushLogs(v, ext);
       if (level === "error") showError(v, ext, panel, text);
+    },
+    roomUrl: (name) => roomUrl(ext.key, state.projectId, name, getToken() ?? ""),
+    chat: ({ file, text }) => {
+      if (state.threadId) {
+        if (file) addFileToChat(file);
+        if (text) insertIntoComposer(text);
+      } else {
+        if (file) toast("open a thread to put a file into its chat", "error");
+        if (text) insertIntoProjectChat(text);
+      }
     },
   };
 }

@@ -160,6 +160,8 @@ class Session {
       COGRAPH_THREAD_ID: t.id,
       COGRAPH_PROJECT_ID: t.project_id,
       PATH: `${binDir}:${process.env.PATH ?? ""}`,
+      // Yjs, for a script that changes a shared document of an extension room.
+      COGRAPH_YJS: join(PKG_ROOT, "node_modules", "yjs", "dist", "yjs.mjs"),
     };
     delete env.NODE_ENV;
     const resume = t.session_id && existsSync(t.worktree) ? t.session_id : undefined;

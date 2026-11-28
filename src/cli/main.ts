@@ -127,6 +127,12 @@ Extensions (agents): panels, actions, skills and themes that people add to cogra
   cograph ext run <name> <action> [--input '<json>']
                                    run an action of an extension
   cograph ext share|unshare <name> <client>, cograph ext scope <name> user|fleet, cograph ext theme <name>|off
+  cograph ext room <name> [<room>] [--append '<json>']
+                                   read or write a room: what people have open in a panel changes at once
+  cograph ext items <name> [--set '<json list>']
+                                   the items that an extension gives to the @ menu of the chat
+  cograph ext bundle <name> <entry.js>
+                                   bundle a panel script and its npm packages into one file
 `;
 
 interface Args {
@@ -143,7 +149,7 @@ function parseArgs(argv: string[]): Args {
     if (a === "--") { out.rest = argv.slice(i + 1); break; }
     if (a.startsWith("--")) {
       const [k, v] = a.slice(2).split("=", 2);
-      const takesValue = v === undefined && i + 1 < argv.length && !argv[i + 1].startsWith("-") && !["draft", "check", "all", "no-wait", "no-agents", "no-review", "demo", "force", "quiet", "fresh", "json"].includes(k);
+      const takesValue = v === undefined && i + 1 < argv.length && !argv[i + 1].startsWith("-") && !["draft", "check", "all", "no-wait", "no-agents", "no-review", "demo", "force", "quiet", "fresh", "json", "replace"].includes(k);
       const val = v ?? (takesValue ? argv[++i] : true);
       if (multi.has(k)) out.flags[k] = [...((out.flags[k] as string[]) ?? []), String(val)];
       else out.flags[k] = val;

@@ -18,6 +18,7 @@ import { HttpError, PKG_ROOT } from "../app.js";
 import type { ExtRun } from "../../api/extensions.js";
 import { readExtManifest, type ExtLoc } from "./registry.js";
 import { addLog } from "./logs.js";
+import { findChrome } from "../../node/panelshot.js";
 
 const DEFAULT_TIMEOUT = 300;
 const MAX_OUTPUT = 1024 * 1024;
@@ -69,7 +70,12 @@ function envOf(app: App, loc: ExtLoc, ctx: RunContext, out: string): Record<stri
     COGRAPH_URL: `http://127.0.0.1:${app.config.port}`, COGRAPH_TOKEN: ctx.token,
     COGRAPH_EXT_DIR: loc.dir, COGRAPH_EXT: loc.key, COGRAPH_OUT: out, COGRAPH_ROOT: root,
     PATH: `${join(PKG_ROOT, "bin")}:${process.env.PATH ?? ""}`,
+    // Yjs, to read and write a shared document of a room in a script: import(process.env.COGRAPH_YJS).
+    COGRAPH_YJS: join(PKG_ROOT, "node_modules", "yjs", "dist", "yjs.mjs"),
   });
+  // A headless browser, for HTML to PDF (--print-to-pdf) or a picture of a page.
+  const chrome = findChrome();
+  if (chrome) env.COGRAPH_CHROME = chrome;
   if (ctx.projectId) env.COGRAPH_PROJECT_ID = ctx.projectId;
   if (t) env.COGRAPH_THREAD_ID = t.id;
   return env;
