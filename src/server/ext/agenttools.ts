@@ -49,13 +49,15 @@ function byName(c: ExtToolCtx, name: string): ExtLoc {
   return hit;
 }
 
-/** A login of the person who asks, for a picture of a panel and for an action. The project agent keeps one for each person. */
-const logins = new Map<string, string>();
+/** A login of the person who asks, for a picture of a panel and for an action. The server keeps one for each person, also after a restart. */
 function loginOf(c: ExtToolCtx): string {
   const uid = c.asker.userId;
   if (!uid) throw new HttpError(400, "the project agent acts for a person, and this message has none");
-  let t = logins.get(uid);
-  if (!t || !c.app.actorFor(t)) { t = c.app.login(uid); logins.set(uid, t); }
+  const key = `agentlogin:${uid}`;
+  const kept = c.app.db.get<{ value: string }>("SELECT value FROM settings WHERE key = ?", key)?.value;
+  if (kept && c.app.actorFor(kept)) return kept;
+  const t = c.app.login(uid);
+  c.app.db.run("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value", key, t);
   return t;
 }
 
@@ -79,7 +81,7 @@ export function extensionTools(c: ExtToolCtx, answer: Answer) {
       ({ all }) => answer(() => (all ? allLocs(app) : visibleLocs(app, c.asker.userId ?? null, c.projectId, null)).map((l) => row(extInfo(app, l))))),
     tool("extension_new", `Make the folder of a new user or fleet extension, with a skeleton panel, for the person who asks. Read the guide first: ${GUIDE}. The types of the panel SDK are in ${SDK_TYPES}.`, {
       name, scope: z.enum(["user", "fleet"]), title: z.string().optional(), description: z.string().describe("one line: what it does and when to use it"),
-    }, (o) => answer(() => row(extInfo(app, newExt(app, c.asker, o).loc)))),
+    }, (o) => answer(() => { const r = newExt(app, c.asker, o); return { ...row(extInfo(app, r.loc)), existed: r.existed }; })),
     tool("extension_check", "Check an extension (the manifest, the files, the skills, the theme, and each script with node --check), and load its panels again in each browser. Run it after each change.", { name },
       ({ name: n }) => answer(() => runCheck(app, byName(c, n), "project agent"))),
     tool("extension_shot", "Take a picture of a panel as the person sees it, and give the path of the PNG. Read the PNG to look at the panel.", { name, panel: z.string().optional() },
@@ -95,7 +97,7 @@ export function extensionTools(c: ExtToolCtx, answer: Answer) {
     tool("extension_theme", "Use the theme of an extension for the person who asks, or (no name) go back to the colors of cograph.", { name: name.optional() },
       ({ name: n }) => answer(() => { setTheme(app, c.asker.userId ?? "", n ? byName(c, n).key : null); return { theme: n ?? null }; })),
     tool("extension_remove", "Remove a user or fleet extension: its folder and its people. Only when a person asks. This cannot be undone.", { name },
-      ({ name: n }) => answer(() => { deleteExt(app, n); return { removed: n }; })),
+      ({ name: n }) => answer(() => { deleteExt(app, c.asker, n); return { removed: n }; })),
   ];
 }
 

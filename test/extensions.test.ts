@@ -78,7 +78,17 @@ test("a user extension is seen by its owner and the people it is shared with; a 
   await assert.rejects(call("POST", "/api/extensions/h.mine/share", { user: "nobody" }), status(404));
   await assert.rejects(call("POST", "/api/extensions/new", { name: "Bad Name", scope: "user", description: "x" }), status(400));
   await assert.rejects(call("POST", "/api/extensions/new", { name: "x", scope: "everyone", description: "x" }), status(400));
-  assert.equal((await call("POST", "/api/extensions/new", { name: "mine", scope: "user", description: "again" })).existed, true);
+  assert.equal((await call("POST", "/api/extensions/new", { name: "mine", scope: "fleet", description: "again" })).existed, true);
+  await assert.rejects(call("POST", "/api/extensions/new", { name: "mine", scope: "user", description: "again" }), status(409));
+});
+
+test("a second person cannot take or remove the extension of another person with the same name", async () => {
+  await call("POST", "/api/extensions/new", { name: "palette", scope: "user", description: "box's colors" });
+  await assert.rejects(call("POST", "/api/extensions/new", { name: "palette", scope: "user", description: "ana's colors" }, other.token),
+    (e: unknown) => e instanceof HttpFail && e.status === 409 && /is .*'s: choose a different name/.test(e.message));
+  await assert.rejects(call("DELETE", "/api/extensions/h.palette", undefined, other.token), status(403));
+  assert.equal((await call("GET", "/api/extensions/h.palette")).owner, s.app.users().find((u) => u.id !== other.id)?.name);
+  await call("DELETE", "/api/extensions/h.palette");
 });
 
 test("the files of a panel go out only at the address that the server signed, with a sandbox", async () => {
@@ -224,6 +234,11 @@ test("a panel writes a file in a thread, and with a message it is a commit with 
   assert.equal(r.change.reason, "write the plan from the panel");
   assert.deepEqual(r.change.files.map((f: { path: string }) => f.path), ["notes/plan.md"]);
   assert.equal(r.change.author, s.app.users()[0].name);
+  // The agent of the thread has another file in the index: the change of the person names only its own file.
+  writeFileSync(join(t.worktree, "agent-work.md"), "the agent's work");
+  await new Promise<void>((r, j) => execFile("git", ["add", "agent-work.md"], { cwd: t.worktree }, (e) => (e ? j(e) : r())));
+  const only = await call("POST", `/api/threads/${t.id}/files`, { path: "notes/plan.md", text: "final 2", message: "change the plan" });
+  assert.deepEqual(only.change.files.map((f: { path: string }) => f.path), ["notes/plan.md"]);
   await assert.rejects(call("POST", `/api/threads/${t.id}/files`, { path: "../escape.txt", text: "x" }), status(400));
   await assert.rejects(call("POST", `/api/threads/${t.id}/files`, { path: ".git/config", text: "x" }), status(400));
 });

@@ -17,9 +17,10 @@ import type { Change } from "../../api/types.js";
 
 const MAX_TEXT = 8 * 1024 * 1024;
 
-/** The files that the index changes, as a change record names them. */
-async function stagedFiles(root: string): Promise<{ path: string; before: string | null; after: string | null }[]> {
-  const raw = (await git(root, ["diff", "--cached", "--raw", "--no-abbrev", "HEAD"])).stdout.trim();
+/** The change of one file in the index, as a change record names it. */
+async function stagedFiles(root: string, rel: string): Promise<{ path: string; before: string | null; after: string | null }[]> {
+  // Only the file of the commit: the agent of the thread can have other files in the index.
+  const raw = (await git(root, ["diff", "--cached", "--raw", "--no-abbrev", "HEAD", "--", rel])).stdout.trim();
   const zero = /^0+$/;
   return raw.split("\n").filter(Boolean).map((l) => {
     const [meta, ...paths] = l.split("\t");
@@ -43,7 +44,7 @@ export async function writeThreadFile(app: App, threadId: string, actor: Actor, 
   if (!message?.trim()) return { path: rel, change: null };
   const before = await gitOk(t.worktree, ["rev-parse", "HEAD"]);
   await gitOk(t.worktree, ["add", "--", rel]);
-  const files = await stagedFiles(t.worktree);
+  const files = await stagedFiles(t.worktree, rel);
   if (!files.length) return { path: rel, change: null };
   const id = randomUUID();
   await gitOk(t.worktree, ["commit", "-q", "-m", `${message.trim()}\n\nCograph-Change: ${id}`, "--", rel], authorEnv(actor.name));

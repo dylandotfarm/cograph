@@ -10,7 +10,7 @@ import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { App, Actor } from "../app.js";
 import { HttpError, PKG_ROOT } from "../app.js";
-import { now } from "../db.js";
+import { now, type ExtensionRow } from "../db.js";
 import { API_VERSION, type ExtManifest } from "../../api/extensions.js";
 import { homeExtDir, isExtName, locate, personOf, touch, type ExtLoc } from "./registry.js";
 
@@ -89,19 +89,28 @@ export function newExt(app: App, actor: Actor, input: NewExtInput): { loc: ExtLo
     app.hub.emit({ type: "extensions", projectId: t.project_id, threadId: t.id, name });
     return { loc: locate(app, `t.${t.id}.${name}`), existed };
   }
-  const row = app.db.get<{ name: string }>("SELECT name FROM extensions WHERE name = ?", name);
-  if (row) return { loc: locate(app, `h.${name}`), existed: true };
   const owner = personOf(app, actor);
   if (!owner) throw new HttpError(400, "a user extension needs an owner: a person, or the agent of a thread that a person made");
+  const row = app.db.get<ExtensionRow>("SELECT * FROM extensions WHERE name = ?", name);
+  if (row) {
+    // The names of user and fleet extensions are one list for the server: never give the folder of another person.
+    if (row.owner_id !== owner) {
+      const by = app.db.get<{ name: string }>("SELECT name FROM users WHERE id = ?", row.owner_id)?.name ?? "another person";
+      throw new HttpError(409, `the extension "${name}" is ${by}'s: choose a different name, or share ${by}'s extension (extension_share)`);
+    }
+    if (row.scope !== input.scope) throw new HttpError(409, `the extension "${name}" is a ${row.scope} extension; change its scope with \`cograph ext scope\`, or choose a different name`);
+    return { loc: locate(app, `h.${name}`), existed: true };
+  }
   writeSkeleton(join(homeExtDir(app), name), name, title, input.description ?? "");
   app.db.insert("extensions", { name, scope: input.scope, owner_id: owner, created: now(), updated: now() });
   touch(app, name);
   return { loc: locate(app, `h.${name}`), existed: false };
 }
 
-/** Remove a user or fleet extension: its folder and its rows. A project extension goes with a change in a thread. */
-export function deleteExt(app: App, name: string) {
+/** Remove a user or fleet extension: its folder and its rows. Only its owner removes it. A project extension goes with a change in a thread. */
+export function deleteExt(app: App, actor: Actor, name: string) {
   const loc = locate(app, `h.${name}`);
+  if (loc.row && loc.row.owner_id !== personOf(app, actor)) throw new HttpError(403, `the extension "${name}" is not yours: only its owner removes it`);
   rmSync(loc.dir, { recursive: true, force: true });
   app.db.run("DELETE FROM extensions WHERE name = ?", name);
   app.db.run("DELETE FROM extension_users WHERE name = ?", name);

@@ -61,6 +61,10 @@ export function watchHome(app: App) {
 
 /** Watch the project extensions of a source folder: main of a project, or the worktree of a thread. */
 export function watchProject(app: App, root: string, projectId: string, threadId: string | null) {
+  // An archived thread loses its worktree: stop the watches of folders that are gone.
+  for (const [dir, w] of watched) {
+    if (!existsSync(dir)) { w.close(); watched.delete(dir); }
+  }
   watchDir(app, join(root, "extensions"), { projectId, threadId: threadId ?? undefined });
 }
 

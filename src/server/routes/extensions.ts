@@ -156,7 +156,7 @@ export const extensionRoutes: Route[] = [
   ["GET", "/api/extensions/all", (c): ExtCatalog => ({ extensions: allLocs(c.s.app).map((l) => extInfo(c.s.app, l)) })],
   ["POST", "/api/extensions/new", create],
   ["GET", "/api/extensions/:key", (c): ExtInfo => extInfo(c.s.app, locate(c.s.app, c.params[0]))],
-  ["DELETE", "/api/extensions/:key", (c): Ok => { deleteExt(c.s.app, homeName(c)); return { ok: true }; }],
+  ["DELETE", "/api/extensions/:key", (c): Ok => { deleteExt(c.s.app, c.actor, homeName(c)); return { ok: true }; }],
   ["POST", "/api/extensions/:key/check", check],
   ["POST", "/api/extensions/:key/share", (c) => share(c, true)],
   ["POST", "/api/extensions/:key/unshare", (c) => share(c, false)],

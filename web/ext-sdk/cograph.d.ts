@@ -21,8 +21,6 @@ declare namespace cograph {
     view: "project" | "thread";
     /** The address of the server, for example http://127.0.0.1:4170. */
     origin: string;
-    /** The login of the person. url() puts it in an address; you rarely need it. */
-    token: string;
     /** The color tokens of the theme of the person, for example tokens["--accent"]. The SDK sets them on the page. */
     tokens: Record<string, string>;
   }
