@@ -20,7 +20,7 @@ python scripts/comfy.py run     workflows/img2vid_api.json --server "$COMFY_URL"
 - `--image NODE=path` uploads a file for a `LoadImage` node, and sets the node to read it.
 - `--batch N` runs the workflow N times. With a random seed, each run is different.
 - The last line of the output is JSON: `{"runs": [...], "files": [the local paths]}`. Progress goes to stderr.
-- A login of the host goes in headers: `--header "Modal-Key: $MODAL_KEY"`, or `COMFY_HEADERS` with one `Name: value` on each line.
+- A login of the host goes in headers: `--header "Authorization: Bearer $COMFY_KEY"` for the server of `modal-comfyui`, or `COMFY_HEADERS` with one `Name: value` on each line.
 
 ## The standard workflows
 
@@ -54,7 +54,7 @@ A person manages the generations in the chat of a thread. For each request:
 2. **Show.** Put each output in the space: `cograph show .cograph/gen/fox/img_1.png --title "fox 1"`. A video plays frame by frame there, and a person draws notes on it. When the project has a panel for generations, also add each run to its room (`cograph ext room <name> <room> --append '{...}'`), so the person sees the progress and the results in one place.
 3. **Save a pick by a name.** "Save this one as @mainCharacter" means: import the file as an asset with that name, `cograph import .cograph/gen/fox/img_3.png --as assets/images/mainCharacter.png -m "the main character, from fox run 3"`. The person then writes `@mainCharacter` in the chat, and you get the path of the file. Write in `docs/characters.md` (or a file of that kind) what each name is and which prompt and seed made it.
 4. **Use the names.** "A picture of @mainCharacter in @someOutfit at @thisLocation" gives you the paths of three assets. Use a workflow that takes reference images (IP-Adapter, an edit model, or a multi-reference model), and give each one with `--image`. Say which workflow you used.
-5. **Make clips.** Image to video: give the start frame with `--image`, and the action in the prompt. Set the length in frames from the frame rate of the workflow: 3 s at 16 fps is 48 frames, at 24 fps 72. Show the clip in the space.
+5. **Make clips.** Image to video: give the start frame with `--image`, and the action in the prompt. Set the length in frames from the frame rate of the workflow. Wan takes 4n+1 frames: 3 s at 24 fps is 73, and 3 s at 16 fps is 49. Show the clip in the space.
 6. **Notes.** A person draws on an output in the space, and sends the notes. Read each note, and make the next run from it: the same seed with a changed prompt for a small change, or a new seed for a new try.
 7. **A sequence.** Import the clips that a person picks as assets, and put them in a sequence of the project (the `cograph-format` skill), or in the timeline extension of the project when it has one.
 
