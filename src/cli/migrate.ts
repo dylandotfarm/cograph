@@ -44,24 +44,28 @@ function warnLibrary(home: string) {
 }
 
 /** A stream that counts the bytes through it, and shows the count on a terminal. */
-function counter(): { stream: PassThrough; stop: () => number } {
+function counter(): { stream: PassThrough; stop: () => void; count: () => number } {
   let n = 0;
   const stream = new PassThrough();
   stream.on("data", (d: Buffer) => { n += d.length; });
   const tick = process.stderr.isTTY ? setInterval(() => process.stderr.write(`\rcograph: ${(n / 1e6).toFixed(0)} MB sent`), 1000) : null;
-  return { stream, stop: () => { if (tick) { clearInterval(tick); process.stderr.write("\n"); } return n; } };
+  return { stream, count: () => n, stop: () => { if (tick) { clearInterval(tick); process.stderr.write("\n"); } } };
 }
 
-async function packTo(home: string, out: Writable): Promise<number> {
+/** Write a pack to `out`. Returns the count of bytes. An abort of `signal` stops the tar of the pack. */
+async function packTo(home: string, out: Writable, signal?: AbortSignal): Promise<number> {
   const c = counter();
+  // Listen before the pack starts: a reader that stops early closes `out` while the pack runs.
+  const closed = out === process.stdout ? Promise.resolve() : new Promise<void>((r) => { out.once("close", r); out.once("error", () => r()); });
   c.stream.pipe(out);
   try {
-    await pack(home, c.stream);
+    await pack(home, c.stream, { signal });
   } finally {
     c.stream.end();
+    c.stop();
   }
-  await new Promise((r) => (out === process.stdout ? r(null) : out.on("close", r)));
-  return c.stop();
+  await closed;
+  return c.count();
 }
 
 async function cmdPack(a: MigrateArgs): Promise<number> {
@@ -97,6 +101,38 @@ async function cmdUnpack(a: MigrateArgs): Promise<number> {
   return 0;
 }
 
+export interface Sent {
+  /** The exit code of the command on the other side. */
+  code: number;
+  bytes: number;
+  /** The error of the pack on this machine, if the pack failed before the other side stopped. */
+  error: unknown;
+}
+
+/**
+ * Pack `home` into the stdin of the command `argv`, and wait for it. When the
+ * command stops first, the pack stops too, and the code of the command tells
+ * what went wrong. When the pack fails first, the command stops.
+ */
+export async function sendPack(home: string, argv: string[]): Promise<Sent> {
+  const child = spawn(argv[0], argv.slice(1), { stdio: ["pipe", "inherit", "inherit"] });
+  const ac = new AbortController();
+  let packed = false, cut = false;
+  const done = new Promise<number>((r) => {
+    child.once("close", (code) => { if (!packed) { cut = true; ac.abort(); } r(code ?? 1); });
+    child.once("error", () => { ac.abort(); r(127); });
+  });
+  child.stdin.on("error", () => { /* the command stopped; its code says why */ });
+  let error: unknown = null;
+  const bytes = await packTo(home, child.stdin, ac.signal).then(
+    (b) => { packed = true; return b; },
+    (e: unknown) => { packed = true; if (!ac.signal.aborted) { error = e; child.kill(); } return 0; },
+  );
+  const code = await done;
+  if (cut && code === 0) error = new Error(`${argv[0]} stopped before the pack ended`);
+  return { code, bytes, error };
+}
+
 /** Pack the server of this machine, and unpack it on `host` through ssh. */
 async function cmdTo(a: MigrateArgs): Promise<number> {
   const host = a.words[1];
@@ -110,13 +146,10 @@ async function cmdTo(a: MigrateArgs): Promise<number> {
   if (a.flags.force === true) remote.push("--force");
   // --remote-cograph is shell words, for example "node ~/cograph/bin/cograph".
   const cmd = `${str(a.flags["remote-cograph"]) ?? "cograph"} ${remote.map(shq).join(" ")}`;
-  const ssh = spawn("ssh", [host, cmd], { stdio: ["pipe", "inherit", "inherit"] });
-  const done = new Promise<number>((r) => ssh.on("close", (code) => r(code ?? 1)));
-  ssh.stdin.on("error", () => { /* ssh stopped; its code says why */ });
-  const bytes = await packTo(home, ssh.stdin);
-  const code = await done;
-  if (code !== 0) die(`the unpack on ${host} failed (code ${code}). The server on this machine did not change.`);
-  process.stderr.write(`cograph: sent ${(bytes / 1e6).toFixed(1)} MB to ${host}. The data on this machine did not change.\n`);
+  const r = await sendPack(home, ["ssh", host, cmd]);
+  if (r.error) die(`the pack on this machine failed: ${errorMessage(r.error)}. The server on this machine did not change.`);
+  if (r.code !== 0) die(`the unpack on ${host} failed (code ${r.code}). The server on this machine did not change.`);
+  process.stderr.write(`cograph: sent ${(r.bytes / 1e6).toFixed(1)} MB to ${host}. The data on this machine did not change.\n`);
   return 0;
 }
 

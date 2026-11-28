@@ -10,7 +10,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import { App, PKG_ROOT, type Config } from "../src/server/app.ts";
-import { claudeFolderOf, pack, unpack } from "../src/server/migrate.ts";
+import { claudeFolderOf, pack, replacePath, unpack } from "../src/server/migrate.ts";
+import { sendPack } from "../src/cli/migrate.ts";
 
 const root = mkdtempSync(join(tmpdir(), "cograph-migrate-test-"));
 after(() => rmSync(root, { recursive: true, force: true }));
@@ -94,4 +95,37 @@ test("an unpack does not replace a data directory that holds work, unless it is 
   const r = await unpack(createReadStream(file), newHome, { claudeDir: newClaude, force: true });
   assert.ok(r.before && existsSync(join(r.before, "cograph.sqlite")));
   assert.ok(readdirSync(join(root, "new machine")).every((n) => !n.includes(".incoming-")));
+});
+
+test("a path matches as a whole path, not as the start of a sibling", () => {
+  const text = `{"cwd":"/a/.cograph/projects/x","other":"/a/.cograph-dev/y","home":"/a/.cograph"}\ngitdir: /a/.cograph/projects/x/.git\n`;
+  assert.equal(replacePath(text, "/a/.cograph", "/b/.cograph"),
+    `{"cwd":"/b/.cograph/projects/x","other":"/a/.cograph-dev/y","home":"/b/.cograph"}\ngitdir: /b/.cograph/projects/x/.git\n`);
+});
+
+test("a pack leaves out the Claude folders of a sibling data directory", async () => {
+  mkdirSync(join(oldClaude, `${claudeFolderOf(oldHome)}-dev-projects-x`), { recursive: true });
+  const out = createWriteStream(join(root, "pack3.tar"));
+  const m = await pack(oldHome, out, { claudeDir: oldClaude });
+  out.end();
+  assert.ok(m.claude.length > 0);
+  assert.ok(m.claude.every((f) => !f.includes("-dev-")));
+});
+
+test("migrate to stops, with the code of the other side, when the other side stops first", async () => {
+  // A big file, so that the pack is still running when the other side stops.
+  writeFileSync(join(oldHome, "store", "big.bin"), Buffer.alloc(20 * 1024 * 1024, 7));
+  const at = Date.now();
+  const now = await sendPack(oldHome, ["sh", "-c", "exit 3"]);
+  assert.equal(now.code, 3);
+  assert.equal(now.error, null);
+  const later = await sendPack(oldHome, ["sh", "-c", "sleep 0.3; echo 'cograph: command not found' >&2; exit 127"]);
+  assert.equal(later.code, 127);
+  const early = await sendPack(oldHome, ["sh", "-c", "head -c 1000 >/dev/null; exit 0"]);
+  assert.match(String(early.error), /stopped before the pack ended/);
+  assert.ok(Date.now() - at < 30_000);
+  const ok = await sendPack(oldHome, ["sh", "-c", `cat > '${join(root, "sent.tar")}'`]);
+  assert.equal(ok.code, 0);
+  assert.equal(ok.error, null);
+  assert.ok(ok.bytes > 20 * 1024 * 1024);
 });

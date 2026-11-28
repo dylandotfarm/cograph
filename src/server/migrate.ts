@@ -70,11 +70,22 @@ export function claudeFolderOf(path: string): string {
   return path.replace(/[^a-zA-Z0-9]/g, "-");
 }
 
-/** The session folders of each working directory in `home`. */
+/**
+ * The session folders of each working directory in `home`: the folder of
+ * `home` and the folders of the paths in `projects/`. A wider match would
+ * also take the folders of a sibling such as `.cograph-dev`, because the
+ * name of a folder has "-" in place of each "." and "/".
+ */
 function claudeFoldersOf(home: string, claudeDir: string): string[] {
   if (!existsSync(claudeDir)) return [];
   const prefix = claudeFolderOf(home);
-  return readdirSync(claudeDir).filter((n) => n === prefix || n.startsWith(`${prefix}-`)).sort();
+  return readdirSync(claudeDir).filter((n) => n === prefix || n.startsWith(`${prefix}-projects-`)).sort();
+}
+
+/** Replace each `from` in `text` that is a whole path or the start of a path, so `/a/.cograph` does not match `/a/.cograph-dev`. */
+export function replacePath(text: string, from: string, to: string): string {
+  const re = new RegExp(`${from.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?=[/"'\\s]|$)`, "gm");
+  return text.replace(re, () => to);
 }
 
 /** The open library changes. Their worktrees stay on the old machine. */
@@ -90,7 +101,7 @@ export function openLibraryChanges(home: string): string[] {
 }
 
 /** Write a pack of the data directory `home` to `out`. */
-export async function pack(home: string, out: Writable, opts: { claudeDir?: string } = {}): Promise<PackManifest> {
+export async function pack(home: string, out: Writable, opts: { claudeDir?: string; signal?: AbortSignal } = {}): Promise<PackManifest> {
   home = resolve(home);
   if (!existsSync(join(home, "cograph.sqlite"))) throw new Error(`${home} is not a cograph data directory: it has no cograph.sqlite`);
   const claudeDir = opts.claudeDir ?? claudeProjectsDir();
@@ -107,20 +118,23 @@ export async function pack(home: string, out: Writable, opts: { claudeDir?: stri
     const entries = readdirSync(home).filter((n) => !SKIP.has(n) && n !== META);
     // On macOS, COPYFILE_DISABLE stops ._ files, and --no-xattrs stops a header that GNU tar warns about for each file.
     const mac = process.platform === "darwin" ? ["--no-xattrs"] : [];
-    await runTar([...mac, "-cf", "-", "-C", stage, META, "-C", home, ...entries], { stdout: out, env: { COPYFILE_DISABLE: "1" } });
+    await runTar([...mac, "-cf", "-", "-C", stage, META, "-C", home, ...entries], { stdout: out, env: { COPYFILE_DISABLE: "1" }, signal: opts.signal });
     return manifest;
   } finally {
     rmSync(stage, { recursive: true, force: true });
   }
 }
 
-function runTar(args: string[], io: { stdin?: Readable; stdout?: Writable; env?: Record<string, string> }): Promise<void> {
+function runTar(args: string[], io: { stdin?: Readable; stdout?: Writable; env?: Record<string, string>; signal?: AbortSignal }): Promise<void> {
   return new Promise((resolve_, reject) => {
-    const tar = spawn("tar", args, { stdio: [io.stdin ? "pipe" : "ignore", io.stdout ? "pipe" : "ignore", "pipe"], env: { ...process.env, ...io.env } });
+    const stdio = [io.stdin ? "pipe" : "ignore", io.stdout ? "pipe" : "ignore", "pipe"] as const;
+    const tar = spawn("tar", args, { stdio: [...stdio], env: { ...process.env, ...io.env }, signal: io.signal });
     let err = "";
     tar.stderr!.on("data", (d: Buffer) => { err += d.toString(); });
     if (io.stdout) tar.stdout!.pipe(io.stdout, { end: false });
     if (io.stdin) {
+      // A tar that stops early closes its stdin. Its code says why, so the EPIPE of the next write is not news.
+      tar.stdin!.on("error", () => {});
       io.stdin.pipe(tar.stdin!);
       io.stdin.on("error", (e) => { tar.kill(); reject(e); });
     }
@@ -160,7 +174,7 @@ export async function serverAnswers(home: string): Promise<string | null> {
   }
 }
 
-/** Change each text value of each table that holds `from` to hold `to`. Returns the count of changed rows. */
+/** Change each text value of each table that holds the path `from`, or a path in it, to hold `to`. Returns the count of changed rows. */
 function rewriteDb(file: string, from: string, to: string): number {
   const db = new DatabaseSync(file);
   try {
@@ -168,8 +182,9 @@ function rewriteDb(file: string, from: string, to: string): number {
     const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all().map((r) => String(r.name));
     for (const t of tables) {
       for (const c of db.prepare(`PRAGMA table_info("${t}")`).all().map((r) => String(r.name))) {
-        const r = db.prepare(`UPDATE "${t}" SET "${c}" = replace("${c}", ?, ?) WHERE typeof("${c}") = 'text' AND instr("${c}", ?) > 0`).run(from, to, from);
-        rows += Number(r.changes);
+        const inside = db.prepare(`UPDATE "${t}" SET "${c}" = replace("${c}", ?, ?) WHERE typeof("${c}") = 'text' AND instr("${c}", ?) > 0`).run(`${from}/`, `${to}/`, `${from}/`);
+        const whole = db.prepare(`UPDATE "${t}" SET "${c}" = ? WHERE "${c}" = ?`).run(to, from);
+        rows += Number(inside.changes) + Number(whole.changes);
       }
     }
     // The inventory of the old server machine is not the inventory of this one. The new server probes itself at its start.
@@ -205,7 +220,8 @@ function relink(root: string, from: string, to: string): number {
 function rewriteFile(file: string, from: string, to: string) {
   if (!existsSync(file)) return;
   const text = readFileSync(file, "utf8");
-  if (text.includes(from)) writeFileSync(file, text.replaceAll(from, to));
+  const next = replacePath(text, from, to);
+  if (next !== text) writeFileSync(file, next);
 }
 
 /**
@@ -239,7 +255,7 @@ function placeSessions(meta: string, manifest: PackManifest, home: string, claud
   let n = 0;
   for (const f of manifest.claude) {
     const src = join(meta, "claude", f);
-    if (!existsSync(src) || !f.startsWith(oldPrefix)) continue;
+    if (!existsSync(src) || (f !== oldPrefix && !f.startsWith(`${oldPrefix}-projects-`))) continue;
     const dest = join(claudeDir, newPrefix + f.slice(oldPrefix.length));
     mkdirSync(dest, { recursive: true });
     // A session that is on this machine already stays as it is.
@@ -248,7 +264,8 @@ function placeSessions(meta: string, manifest: PackManifest, home: string, claud
       if (!e.isFile() || !e.name.endsWith(".jsonl")) continue;
       const p = join(e.parentPath, e.name);
       const text = readFileSync(p, "utf8");
-      if (text.includes(manifest.home)) writeFileSync(p, text.replaceAll(manifest.home, home));
+      const next = replacePath(text, manifest.home, home);
+      if (next !== text) writeFileSync(p, next);
     }
     n++;
   }
@@ -273,6 +290,20 @@ function clearHome(home: string, force: boolean): string | null {
   return before;
 }
 
+/** Change each path of the unpacked data directory `home` from the old place to the new one. */
+async function fixPaths(home: string, manifest: PackManifest, claudeDir: string) {
+  const hmeta = join(home, META);
+  renameSync(join(hmeta, "cograph.sqlite"), join(home, "cograph.sqlite"));
+  const moved = manifest.home !== home;
+  const rows = moved ? rewriteDb(join(home, "cograph.sqlite"), manifest.home, home) : 0;
+  const links = moved ? relink(home, manifest.home, home) : 0;
+  const worktrees = await repairWorktrees(home, manifest.home);
+  mkdirSync(claudeDir, { recursive: true });
+  const sessions = placeSessions(hmeta, manifest, home, claudeDir);
+  rmSync(hmeta, { recursive: true, force: true });
+  return { rows, links, worktrees, sessions };
+}
+
 /**
  * Unpack a pack from `input` into the data directory `home`. Stop the server
  * of `home` first. The old contents of `home`, if any, go to a backup folder
@@ -285,20 +316,15 @@ export async function unpack(input: Readable, home: string, opts: { force?: bool
   const incoming = mkdtempSync(join(dirname(home), `${basename(home)}.incoming-`));
   try {
     await runTar(["-xf", "-", "-C", incoming], { stdin: input });
-    const meta = join(incoming, META);
-    const manifest = readManifestOf(meta);
+    const manifest = readManifestOf(join(incoming, META));
     const before = clearHome(home, !!opts.force);
     renameSync(incoming, home);
-    const hmeta = join(home, META);
-    renameSync(join(hmeta, "cograph.sqlite"), join(home, "cograph.sqlite"));
-    const moved = manifest.home !== home;
-    const rows = moved ? rewriteDb(join(home, "cograph.sqlite"), manifest.home, home) : 0;
-    const links = moved ? relink(home, manifest.home, home) : 0;
-    const worktrees = await repairWorktrees(home, manifest.home);
-    mkdirSync(claudeDir, { recursive: true });
-    const sessions = placeSessions(hmeta, manifest, home, claudeDir);
-    rmSync(hmeta, { recursive: true, force: true });
-    return { home, from: manifest, rows, links, worktrees, sessions, before };
+    try {
+      return { home, from: manifest, ...await fixPaths(home, manifest, claudeDir), before };
+    } catch (e) {
+      const backup = before ? ` The old contents of ${home} are in ${before}.` : "";
+      throw new Error(`the unpack stopped after it put the data in ${home}, so some paths there are old: ${e instanceof Error ? e.message : String(e)}.${backup} Fix the cause, then unpack again with --force.`);
+    }
   } finally {
     if (existsSync(incoming)) rmSync(incoming, { recursive: true, force: true });
   }
