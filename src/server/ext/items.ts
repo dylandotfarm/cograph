@@ -44,3 +44,12 @@ export function removeItem(app: App, loc: ExtLoc, projectId: string, id: string)
 export function itemsOf(app: App, locs: ExtLoc[], projectId: string): ExtItem[] {
   return locs.flatMap((l) => readItems(app, l, projectId).map((i) => ({ ...i, ext: l.key, extName: l.name })));
 }
+
+/** The image of each item of each extension in a project: the asset store keeps these files. */
+export function itemImages(app: App, projectId: string): { hash: string; ext: string; id: string }[] {
+  const rows = app.db.all<{ key: string; value: string }>("SELECT key, value FROM settings WHERE key LIKE 'extitems:%' AND key LIKE ?", `%:${projectId}`);
+  return rows.flatMap((r) => {
+    const ext = r.key.slice("extitems:".length, r.key.length - projectId.length - 1);
+    return (JSON.parse(r.value) as ExtItemIn[]).flatMap((i) => (i.image ? [{ hash: i.image, ext, id: i.id }] : []));
+  });
+}

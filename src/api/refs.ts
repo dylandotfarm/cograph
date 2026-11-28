@@ -179,7 +179,18 @@ export function unknownBracketTokens(text: string, refs: Ref[]): string[] {
  * (the name that a person or an agent gave it, for example mainCharacter.png
  * for assets/images/mainCharacter.png), or else its name in the store.
  */
-export function assetMenuName(a: { name: string; branches: { path: string }[] }): string {
-  const path = a.branches.find((b) => b.path)?.path;
-  return path ? path.split("/").pop() || a.name : a.name;
+export function assetMenuName(a: { name: string; branches: { branch: string; path: string }[] }, parts = 1): string {
+  // An extension keeps an image for an item; that path is not a name that a person gave.
+  const path = a.branches.find((b) => b.path && b.branch !== "extensions")?.path;
+  return path ? path.split("/").slice(-parts).join("/") || a.name : a.name;
+}
+
+/**
+ * The menu names of the assets: the file name, or the folder and the file
+ * name when two assets have the same file name (walkClip/072.jpg and
+ * walkClipFirst/072.jpg).
+ */
+export function assetMenuNames(list: { name: string; branches: { branch: string; path: string }[] }[]): string[] {
+  const short = list.map((a) => assetMenuName(a));
+  return list.map((a, i) => (short.filter((n) => n === short[i]).length > 1 ? assetMenuName(a, 2) : short[i]));
 }

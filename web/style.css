@@ -461,3 +461,6 @@ details summary { cursor: pointer; color: var(--muted); }
 .ext-problems { padding: 0 10px; }
 .secret-row { display: flex; gap: 6px; align-items: baseline; padding: 2px 0; border-bottom: 1px solid var(--line); }
 .secret-form { display: grid; grid-template-columns: 1fr 1fr 1fr auto; gap: 4px; margin-top: 6px; }
+.mention-menu .mention { display: flex; align-items: center; gap: 6px; }
+.mention-thumb { flex: none; width: 40px; height: 24px; object-fit: cover; background: var(--sunken); border: 1px solid var(--line); }
+.mention-thumb.glyph { display: inline-flex; align-items: center; justify-content: center; color: var(--muted); font-size: 11px; }

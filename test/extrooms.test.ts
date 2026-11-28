@@ -5,7 +5,8 @@
  */
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { crc32, deflateRawSync } from "node:zlib";
@@ -115,8 +116,30 @@ test("an item of an extension is in the @ menu, and the agent reads its text and
   }
   assert.match(got!.text, /@\[frame 2\]: frame 2, an item of the extension "board" \(fleet\)\. Its image is with this message\. Frame 2 of the board/);
   assert.equal(got!.images?.[0]?.path, s.app.store.pathOf(hash));
+  // The image of an item is in use: the cleanup of the asset store keeps it.
+  const used = (await call("GET", `/api/projects/${pid}/assets`)).find((a: any) => a.hash === hash);
+  assert.deepEqual(used.branches, [{ branch: "extensions", path: "h.board/frame-2" }]);
+  assert.deepEqual((await call("POST", `/api/projects/${pid}/cleanup`, { hashes: [hash] })).removed, []);
   await call("DELETE", `/api/extensions/h.board/items/frame-2?project=${pid}`);
   assert.deepEqual(await call("GET", `/api/projects/${pid}/ext-items`), []);
+  assert.deepEqual((await call("GET", `/api/projects/${pid}/assets`)).find((a: any) => a.hash === hash).branches, []);
+});
+
+test("an asset has a small picture for the @ menu: a copy of an image, a frame of a video, and none for another file", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "cograph-thumb-"));
+  const png = join(dir, "big.png"), mp4 = join(dir, "clip.mp4");
+  execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "color=c=red:s=640x360:d=1", "-frames:v", "1", png]);
+  execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "color=c=blue:s=320x180:d=1", "-pix_fmt", "yuv420p", mp4]);
+  const up = async (file: string, name: string) => (await (await fetch(`${base}/api/projects/${pid}/assets?name=${name}`, { method: "POST", headers: { authorization: `Bearer ${owner}` }, body: readFileSync(file) })).json() as { hash: string }).hash;
+  const thumb = (h: string) => fetch(`${base}/api/assets/${encodeURIComponent(h)}/thumb`, { headers: { authorization: `Bearer ${owner}` } });
+  const img = await thumb(await up(png, "big.png"));
+  assert.equal(img.status, 200);
+  assert.equal(img.headers.get("content-type"), "image/webp");
+  const vid = await thumb(await up(mp4, "clip.mp4"));
+  assert.equal(vid.status, 200);
+  assert.equal(vid.headers.get("content-type"), "image/jpeg");
+  writeFileSync(join(dir, "notes.txt"), "words");
+  assert.equal((await thumb(await up(join(dir, "notes.txt"), "notes.txt"))).status, 404);
 });
 
 /** A zip of the files, with the deflated ones deflated, as common tools make it. */
