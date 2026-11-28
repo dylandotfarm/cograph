@@ -11,7 +11,7 @@ import { setToken, get, getToken, api, ApiError } from "./api.js";
 import { h, clear, act } from "./dom.js";
 import { post } from "./api.js";
 import { state, connect, refreshProjects, refreshThreads, threadsByProject, onEvent, writeHash, readHash, currentProject, emitLocal, panesOf, paneFor, rememberPane, fitPane, type Me, type Pane } from "./state.js";
-import { Client, Item, Joined, Me as ApiMe, Ok, Thread } from "../api/types.js";
+import { Item, Joined, Me as ApiMe, Ok, Thread } from "../api/types.js";
 import { errorMessage, errorStatus } from "../node/errors.js";
 import { renderSidebar, openProject } from "./sidebar.js";
 import { renderThread, resetThreadView } from "./thread.js";
@@ -56,6 +56,7 @@ export function selectProject(id: string | null) {
   state.projectId = id;
   state.threadId = null;
   state.machine = null;
+  state.mainTarget = null;
   state.items = [];
   state.renderId = null;
   state.boardId = null;
@@ -102,6 +103,12 @@ export function openMachine(key: string) {
   rerender();
 }
 
+/** Open the main tab on one render target. */
+export function openMainTarget(target: string) {
+  state.mainTarget = target;
+  selectPane("main");
+}
+
 /** Open a render of the open thread in its space. */
 export function openRender(renderId: string) {
   state.renderId = renderId;
@@ -140,13 +147,6 @@ function renderPane() {
   }
   const m = { space: mountSpace, overview: mountOverview, main: mountMain, assets: mountAssets, fleet: mountFleet, artifacts: mountArtifacts }[state.pane];
   unmountPane = m(paneEl) ?? null;
-}
-
-export async function rename() {
-  const name = prompt("Your name in the fleet:", state.me?.name ?? "")?.trim();
-  if (!name || name === state.me?.name) return;
-  const u = await act(() => post("/api/me/name", Client, { name }), `you are ${name} now`);
-  if (u && state.me) { state.me.name = u.name; rerender(); }
 }
 
 export function rerender() {

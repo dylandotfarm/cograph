@@ -120,6 +120,15 @@ test("GET /api/machines puts the server, the clients and the workers of one host
   assert.equal((await machine()).roles.find((r: any) => r.role === "client").online, false, "a client with no open WebSocket is offline");
 });
 
+test("a person gives a machine a name, and an empty name gives it back the name of its host", async () => {
+  await call("POST", "/api/worker/claim", { name: "render-box", info: { cpus: 4, platform: "linux" } });
+  const named = await call("POST", "/api/machines/render-box/name", { name: "Big render box" });
+  assert.equal(named.name, "Big render box");
+  assert.equal((await call("GET", "/api/machines")).find((m: any) => m.key === "render-box").name, "Big render box");
+  assert.equal((await call("POST", "/api/machines/render-box/name", { name: "" })).name, "render-box");
+  await assert.rejects(call("POST", "/api/machines/no-such-box/name", { name: "x" }), /no machine no-such-box/);
+});
+
 test("the cograph worker renders a job, and the next job of the target compares with the approved render", RENDERS, async () => {
   const [p] = await call("GET", "/api/projects");
   const log: string[] = [];

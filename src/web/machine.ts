@@ -1,22 +1,16 @@
 /**
  * The page of one machine of the fleet: what it does (server, client,
  * worker), its capacity, and the software that its last probe found. A click
- * on a machine in the sidebar opens it in the fleet tab.
+ * on a machine in the sidebar or in the fleet tab opens it.
  */
 import * as z from "zod/mini";
-import { h, clear, toast, box, ago } from "./dom.js";
-import { get } from "./api.js";
+import { h, clear, toast, box, ago, act } from "./dom.js";
+import { get, post } from "./api.js";
 import { onEvent } from "./state.js";
 import { selectPane } from "./main.js";
 import { gigabytes } from "./chipstatus.js";
 import { errorMessage } from "../node/errors.js";
 import { Machine } from "../api/inventory.js";
-
-const ROLE_HELP: Record<Machine["roles"][number]["role"], string> = {
-  server: "runs the agents, keeps the projects, and renders when no worker does",
-  client: "a browser or a terminal that joined the fleet",
-  worker: "renders the jobs of the server",
-};
 
 export function mountMachine(el: HTMLElement, key: string): () => void {
   let disposed = false;
@@ -37,18 +31,43 @@ function paint(el: HTMLElement, key: string, m: Machine | null) {
   clear(el, h("div.scroll.fleet.machine-page", null,
     back,
     h("div.fleet-grid", null,
-      box(m.name, roles(m), "", h(`span.${m.online ? "ok" : "dim"}`, null, m.online ? "● online" : "○ offline")),
+      box(title(el, m), roles(m), "", h(`span.${m.online ? "ok" : "dim"}`, null, m.online ? "● online" : "○ offline")),
       box("capacity", capacity(m)),
     ),
     box(`software · ${m.apps.length}`, software(m)),
   ));
 }
 
+/** The name of the machine, and a button that turns the name into a text box to rename the machine. */
+function title(el: HTMLElement, m: Machine): HTMLElement {
+  const t = h("span.machine-name", null, m.name);
+  const edit = () => {
+    const input = h("input.input.small", { value: m.name, spellcheck: "false", "aria-label": "machine name" }) as HTMLInputElement;
+    let done = false;
+    const finish = (save: boolean) => {
+      if (done) return;
+      done = true;
+      const name = input.value.trim();
+      if (!save || name === m.name) { clear(t, m.name, pencil); return; }
+      act(() => post(`/api/machines/${encodeURIComponent(m.key)}/name`, Machine, { name }), name ? `the machine is ${name} now` : "the machine has the name of its host again")
+        .then((n) => { if (n) paint(el, m.key, n); else clear(t, m.name, pencil); });
+    };
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") finish(true);
+      else if (e.key === "Escape") finish(false);
+    });
+    input.addEventListener("blur", () => finish(true));
+    clear(t, input);
+    input.focus();
+    input.select();
+  };
+  const pencil = h("button.icon", { title: "Rename the machine. An empty name gives it the name of its host.", "aria-label": "rename", onclick: edit }, "✎");
+  t.append(pencil);
+  return t;
+}
+
 function roles(m: Machine): HTMLElement {
-  return h("table.log", null, m.roles.map((r) => h("tr", null,
-    h("td", null, r.role),
-    h("td.dim", null, r.online ? "online" : r.seen ? `seen ${ago(r.seen)} ago` : "offline"),
-    h("td.dim", null, r.names.length ? r.names.join(", ") : ROLE_HELP[r.role]))));
+  return h("table.log", null, m.roles.map((r) => h("tr", null, h("td", null, r.role))));
 }
 
 function capacity(m: Machine): HTMLElement {
@@ -65,12 +84,12 @@ function capacity(m: Machine): HTMLElement {
 
 function software(m: Machine): HTMLElement {
   if (!m.apps.length) return h("p.dim", null, m.capacity ? "The probe found no apps." : "No probe yet.");
-  const max = m.capacity?.instances ?? {};
   return h("table.log", null,
-    h("tr", null, h("th", null, "app"), h("th", null, "version"), h("th", null, "control"), h("th", null, "plug-ins")),
+    h("tr", null, h("th", null, "app"), h("th", null, "version"), h("th", null, "plug-ins")),
     m.apps.map((a) => h("tr", { title: a.path ?? "" },
       h("td", null, a.name),
       h("td.dim", null, [a.version ?? "?", a.edition].filter(Boolean).join(" ")),
-      h("td.dim", null, [...a.routes, max[a.id] !== undefined ? `${max[a.id]} instances` : ""].filter(Boolean).join(", ") || "files"),
-      h("td.dim", null, a.plugins.join(", ")))));
+      h("td.dim", null, a.plugins.length ? h("details.plugins", null,
+        h("summary", null, String(a.plugins.length)),
+        h("ul", null, a.plugins.map((p) => h("li", null, p)))) : ""))));
 }
