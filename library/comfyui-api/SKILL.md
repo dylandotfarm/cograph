@@ -38,7 +38,7 @@ What works well:
 - **Three references at once:** the identity of a person can slip, and words about the size of the shot ("medium shot") are often ignored. Make two or more per request and pick. To change only the framing, do a second pass from the picture that worked, with only that picture as the reference.
 - **With fewer than three references:** give the same image more than once.
 - **Two clips that start from the same image:** they jump at the cut. To continue a motion, start the next clip from the last frame of the one before it.
-- **A clip in a sequence:** a sequence of cograph places shots, not video files. Make a shot of the frames of the clip.
+- **A clip in a sequence:** import the clip as an asset, and put it in a shot with a video layer (`"type": "video"`, `"props": { "asset": "assets/video/fox.mp4", "size": [1920, 1080], "fit": "cover" }`, the `cograph-format` skill). Make the duration of the shot the length of the clip at the rate of the project. Do not split a clip into frame images.
 
 ## Workflows
 
@@ -56,7 +56,7 @@ A person manages the generations in the chat of a thread. For each request:
 4. **Use the names.** "A picture of @mainCharacter in @someOutfit at @thisLocation" gives you the paths of three assets. Use a workflow that takes reference images (IP-Adapter, an edit model, or a multi-reference model), and give each one with `--image`. Say which workflow you used.
 5. **Make clips.** Image to video: give the start frame with `--image`, and the action in the prompt. Set the length in frames from the frame rate of the workflow. Wan takes 4n+1 frames: 3 s at 24 fps is 73, and 3 s at 16 fps is 49. Show the clip in the space.
 6. **Notes.** A person draws on an output in the space, and sends the notes. Read each note, and make the next run from it: the same seed with a changed prompt for a small change, or a new seed for a new try.
-7. **A sequence.** Import the clips that a person picks as assets, and put them in a sequence of the project (the `cograph-format` skill), or in the timeline extension of the project when it has one.
+7. **A sequence.** Import the clips that a person picks as assets. Put each clip in a shot with a video layer, and put the shots in a sequence of the project (the `cograph-format` skill), or in the timeline extension of the project when it has one. The sound of a clip plays in the render.
 
 Keep the cost low:
 - Stop a server that you started when the work of the turn is done, unless the person says that more work comes now.

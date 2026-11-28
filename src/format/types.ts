@@ -189,6 +189,25 @@ export interface ImageLayer extends LayerBase {
   };
 }
 
+export interface VideoLayer extends LayerBase {
+  type: "video";
+  props: {
+    /** A path in the asset manifest, for example "assets/video/clip.mp4". */
+    asset: string;
+    /** The frame of the video at the "in" frame of the layer, at the frame rate of the project. The default is 0. */
+    offset?: number;
+    /** The playback speed. 2 plays the video at double speed. The default is 1. */
+    speed?: number;
+    /** The size to draw. The default is the size of the video. */
+    size?: Animatable<Vec2>;
+    fit?: "fill" | "contain" | "cover";
+    /** When true, the sound of the video goes into the mix. The default is true. */
+    audio?: boolean;
+    /** When true, the video starts again after its last frame. When false, the last frame holds. The default is false. */
+    loop?: boolean;
+  };
+}
+
 export interface ParticlesLayer extends LayerBase {
   type: "particles";
   props: {
@@ -231,7 +250,7 @@ export interface RepeaterLayer extends LayerBase {
 
 export type Layer =
   | SolidLayer | NullLayer | RectLayer | EllipseLayer | PolygonLayer | PathLayer
-  | TextLayer | ImageLayer | ParticlesLayer | RepeaterLayer;
+  | TextLayer | ImageLayer | VideoLayer | ParticlesLayer | RepeaterLayer;
 
 export type LayerType = Layer["type"];
 

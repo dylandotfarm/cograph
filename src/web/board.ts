@@ -14,7 +14,8 @@ import { loadProjectFonts } from "./fonts.js";
 import { addToChat } from "./thread.js";
 import { drawBoard, frameRect, itemHeight, toBoard, type BoardView } from "./boarddraw.js";
 import { errorMessage } from "../node/errors.js";
-import type { ImageLayer, Layer } from "../format/types.js";
+import type { ImageLayer, Layer, VideoLayer } from "../format/types.js";
+import { videoElement } from "./videosource.js";
 import { BoardApproved, Note, ProjectSource, Thread } from "../api/types.js";
 
 export function mountBoard(el: HTMLElement, opts: { itemId?: string } = {}): () => void {
@@ -22,7 +23,7 @@ export function mountBoard(el: HTMLElement, opts: { itemId?: string } = {}): () 
   const v: BoardView = {
     opts, disposed: false, project: null, board: null, notes: [], view: { x: 40, y: 80, k: 0.6 }, selected: null,
     ink: new Drawing(() => { v.dirty = true; paintChat(v); }, "none", () => paintBar(v)),
-    dirty: true, images: new Map(), thumbs: new Map(),
+    dirty: true, images: new Map(), videos: new Map(), thumbs: new Map(),
     canvas, ctx: canvas.getContext("2d")!, stage: h("div.board-stage", null, canvas),
     bar: h("div.board-bar"), side: h("div.board-side"), chat: h("div.add-chat"), raf: 0,
   };
@@ -72,8 +73,9 @@ async function load(v: BoardView) {
 }
 
 const isImage = (l: Layer): l is ImageLayer => l.type === "image";
+const isVideo = (l: Layer): l is VideoLayer => l.type === "video";
 
-/** Load the images of the board frames. */
+/** Load the images and the videos of the board frames. */
 function loadImages(v: BoardView, t: Thread | null) {
   for (const fr of Object.values(v.board?.frameMap ?? {})) {
     const paths = [fr.image, ...(fr.scene?.layers ?? []).filter(isImage).map((l) => l.props.asset)].filter(Boolean) as string[];
@@ -81,10 +83,18 @@ function loadImages(v: BoardView, t: Thread | null) {
       if (v.images.has(p)) continue;
       const img = new Image();
       img.onload = () => { v.thumbs.clear(); v.dirty = true; };
-      img.src = mediaUrl(`/api/projects/${state.projectId}/asset?path=${encodeURIComponent(p)}${t ? `&thread=${t.id}` : ""}`);
+      img.src = assetUrl(p, t);
       v.images.set(p, img);
     }
+    for (const l of (fr.scene?.layers ?? []).filter(isVideo)) {
+      const key = `${fr.id}:${l.props.asset}`;
+      if (!v.videos.has(key)) v.videos.set(key, videoElement(assetUrl(l.props.asset, t), () => { v.thumbs.clear(); v.dirty = true; }));
+    }
   }
+}
+
+function assetUrl(path: string, t: Thread | null): string {
+  return mediaUrl(`/api/projects/${state.projectId}/asset?path=${encodeURIComponent(path)}${t ? `&thread=${t.id}` : ""}`);
 }
 
 async function loadNotes(v: BoardView) {
