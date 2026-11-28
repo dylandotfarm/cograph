@@ -6,7 +6,7 @@
 import { hostname } from "node:os";
 import { HttpError } from "../app.js";
 import { SERVE_MODES, type ServeMode } from "../fleet.js";
-import { listMachines } from "../machines.js";
+import { listMachines, renameMachine } from "../machines.js";
 import type { Me } from "../../api/types.js";
 import { bearer, hostOf, json, person, type Ctx, type Route } from "./common.js";
 
@@ -44,6 +44,12 @@ export const fleetRoutes: Route[] = [
   }],
   ["GET", "/api/users", (c) => { person(c.actor); return c.s.app.users(); }],
   ["GET", "/api/machines", (c) => { person(c.actor); return listMachines(c.s.app); }],
+  ["POST", "/api/machines/:key/name", async (c) => {
+    person(c.actor);
+    const b = await json(c);
+    renameMachine(c.s.app, c.params[0], String(b.name ?? "").trim());
+    return listMachines(c.s.app).find((m) => m.key === c.params[0])!;
+  }],
   ["POST", "/api/join", join, true],
   ["GET", "/api/fleet", async (c) => { person(c.actor); return c.s.fleet.info(); }],
   ["POST", "/api/fleet/token", async (c) => {

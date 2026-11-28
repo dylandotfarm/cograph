@@ -7,10 +7,11 @@ import * as z from "zod/mini";
 import qrcode from "qrcode-generator";
 import { h, clear, act, toast, box, ago } from "./dom.js";
 import { get, post } from "./api.js";
-import { state, onEvent } from "./state.js";
-import { rename } from "./main.js";
+import { onEvent } from "./state.js";
+import { openMachine } from "./main.js";
 import { errorMessage } from "../node/errors.js";
-import { Client, FleetInfo, Worker } from "../api/types.js";
+import { Client, FleetInfo } from "../api/types.js";
+import { Machine } from "../api/inventory.js";
 
 const MODES: { id: string; label: string; help: string }[] = [
   { id: "localhost", label: "localhost", help: "Only this machine can connect." },
@@ -72,14 +73,14 @@ export function mountFleet(el: HTMLElement): () => void {
 }
 
 async function load(v: FleetView) {
-  const [f, clients, workers] = await Promise.all([
-    get("/api/fleet", FleetInfo), get("/api/users", z.array(Client)), get("/api/workers", z.array(Worker)).catch((): Worker[] => []),
+  const [f, list, clients] = await Promise.all([
+    get("/api/fleet", FleetInfo), get("/api/machines", z.array(Machine)), get("/api/users", z.array(Client)),
   ]);
   if (v.disposed) return;
   clear(v.el, h("div.scroll.fleet", null,
     h("div.fleet-grid", null,
       box("invite a machine", invite(v, f)),
-      box(`machines · ${clients.length + workers.length}`, machines(clients, workers)),
+      box(`machines · ${list.length}`, machines(list, clients)),
       box("network", network(v, f)),
     ),
   ));
@@ -102,17 +103,23 @@ function invite(v: FleetView, f: FleetInfo): HTMLElement {
   return h("div.join", null, code, body);
 }
 
-function machines(clients: Client[], workers: Worker[]): HTMLElement {
-  const me = state.me?.userId;
-  return h("table.log", null,
-    clients.map((c) => h("tr", null,
-      h("td", null, c.id === me ? h("button.link", { title: "Change your name. Your past work shows the new name.", onclick: rename }, c.name) : c.name, c.id === me ? h("span.dim", null, " (you)") : null),
-      h("td.dim", null, c.host ?? ""),
-      h("td.dim.r", null, `joined ${ago(c.created)} ago`))),
-    workers.map((w) => h("tr", null,
-      h("td", null, w.name, h("span.dim", null, " (render worker)")),
-      h("td.dim", null, `${w.info?.cpus ?? "?"} CPUs · ${w.info?.platform ?? "?"}`),
-      h("td.dim.r", null, `seen ${ago(w.last_seen)} ago`))));
+/** Each machine by name, and when it joined or when the server last saw it. A click on the name opens the page of the machine. */
+function machines(list: Machine[], clients: Client[]): HTMLElement {
+  // The server keeps the host of a client with the rule of a machine key, in its own case.
+  const joined = new Map<string, string>();
+  for (const c of clients) {
+    const key = c.host?.toLowerCase();
+    if (key && (!joined.has(key) || c.created < joined.get(key)!)) joined.set(key, c.created);
+  }
+  const when = (m: Machine) => {
+    const at = joined.get(m.key);
+    if (at) return `joined ${ago(at)} ago`;
+    const seen = m.roles.find((r) => r.seen)?.seen;
+    return seen ? `seen ${ago(seen)} ago` : "";
+  };
+  return h("table.log", null, list.map((m) => h("tr", null,
+    h("td", null, h("button.link", { onclick: () => openMachine(m.key) }, m.name)),
+    h("td.dim.r", null, when(m)))));
 }
 
 /** The serve mode, the addresses and the join token. */
