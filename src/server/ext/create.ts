@@ -96,9 +96,9 @@ export function newExt(app: App, actor: Actor, input: NewExtInput): { loc: ExtLo
     // The names of user and fleet extensions are one list for the server: never give the folder of another person.
     if (row.owner_id !== owner) {
       const by = app.db.get<{ name: string }>("SELECT name FROM users WHERE id = ?", row.owner_id)?.name ?? "another person";
-      throw new HttpError(409, `the extension "${name}" is ${by}'s: choose a different name, or share ${by}'s extension (extension_share)`);
+      throw new HttpError(409, `the extension "${name}" is ${by}'s: choose a different name, or ask for a share of ${by}'s extension (\`cograph ext share\`, or the tool extension_share)`);
     }
-    if (row.scope !== input.scope) throw new HttpError(409, `the extension "${name}" is a ${row.scope} extension; change its scope with \`cograph ext scope\`, or choose a different name`);
+    if (row.scope !== input.scope) throw new HttpError(409, `the extension "${name}" is a ${row.scope} extension; change its scope (\`cograph ext scope\`, or the tool extension_scope), or choose a different name`);
     return { loc: locate(app, `h.${name}`), existed: true };
   }
   writeSkeleton(join(homeExtDir(app), name), name, title, input.description ?? "");
