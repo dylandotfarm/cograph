@@ -3,6 +3,7 @@ import { drawShapes } from "../../format/annotate.js";
 import type { Render } from "../../api/types.js";
 import type { Frames } from "./frames.js";
 import { fps, total, type ReviewView } from "./view.js";
+import { tok } from "../theme.js";
 
 /** The rectangle of the picture inside the canvas, for one or two pictures. */
 export function rects(v: ReviewView): { a: DOMRect; b: DOMRect | null } {
@@ -21,11 +22,11 @@ export function draw(v: ReviewView) {
   const dpr = window.devicePixelRatio || 1;
   const cw = Math.round(v.stage.clientWidth * dpr), ch = Math.round(v.stage.clientHeight * dpr);
   if (cw > 0 && (canvas.width !== cw || canvas.height !== ch)) { canvas.width = cw; canvas.height = ch; }
-  ctx.fillStyle = "#0e0c12";
+  ctx.fillStyle = tok("--stage");
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   if (!render) return;
   if (render.status !== "done") {
-    ctx.fillStyle = "#aba4b5";
+    ctx.fillStyle = tok("--muted");
     ctx.font = `${14 * dpr}px "DejaVu Sans Mono", monospace`;
     ctx.textAlign = "center";
     ctx.fillText(render.status === "failed" ? `render failed: ${render.error ?? ""}` : `${render.status}… ${Math.round(render.progress * 100)}%`, canvas.width / 2, canvas.height / 2);
@@ -58,7 +59,7 @@ function drawCompare(v: ReviewView, render: Render, cmp: Render, cmpFrames: Fram
     ctx.clip();
     ctx.drawImage(cimg, a.x, a.y, a.width, a.height);
     ctx.restore();
-    ctx.strokeStyle = "#ece6da";
+    ctx.strokeStyle = tok("--text");
     ctx.lineWidth = 2 * dpr;
     ctx.beginPath(); ctx.moveTo(x, a.y); ctx.lineTo(x, a.y + a.height); ctx.stroke();
     label(v, `◀ v${render.version ?? "draft"}`, a.x + 8, a.y + 8);
@@ -94,7 +95,7 @@ function label(v: ReviewView, text: string, x: number, y: number) {
   const w = ctx.measureText(text).width + 10 * dpr;
   ctx.fillStyle = "rgba(0,0,0,0.65)";
   ctx.fillRect(x, y, w, 20 * dpr);
-  ctx.fillStyle = "#ece6da";
+  ctx.fillStyle = tok("--text");
   ctx.textBaseline = "middle";
   ctx.fillText(text, x + 5 * dpr, y + 10 * dpr);
 }
@@ -105,7 +106,7 @@ export function drawTimeline(v: ReviewView) {
   const w = Math.round(timeline.clientWidth * dpr), hh = Math.round(timeline.clientHeight * dpr);
   if (w > 0 && (timeline.width !== w || timeline.height !== hh)) { timeline.width = w; timeline.height = hh; }
   const W = timeline.width, H = timeline.height;
-  tctx.fillStyle = "#18151e";
+  tctx.fillStyle = tok("--sunken");
   tctx.fillRect(0, 0, W, H);
   const n = total(v);
   if (!n) return;
@@ -119,20 +120,20 @@ export function drawTimeline(v: ReviewView) {
   // The waveform.
   if (peaks.length) {
     const mid = H * 0.55, amp = H * 0.38;
-    tctx.fillStyle = "#6a4a6e";
+    tctx.fillStyle = tok("--accent-dim");
     for (let f = 0; f < peaks.length; f++) {
       const [lo, hi] = peaks[f];
       tctx.fillRect(x(f), mid - hi * amp, Math.max(1, x(f + 1) - x(f) - 0.5), Math.max(1, (hi - lo) * amp));
     }
   }
   // Frame ticks each second.
-  tctx.fillStyle = "#3a3547";
+  tctx.fillStyle = tok("--border");
   const step = Math.max(1, Math.round(fps(v)));
   for (let f = 0; f < n; f += step) tctx.fillRect(x(f), 0, 1, 5 * dpr);
   drawNoteMarks(v, x, dpr);
   drawWorkArea(v, x, dpr);
   // The playhead.
-  tctx.fillStyle = "#ece6da";
+  tctx.fillStyle = tok("--text");
   tctx.fillRect(x(v.frame), 0, Math.max(2, x(v.frame + 1) - x(v.frame)), H);
 }
 
@@ -144,7 +145,7 @@ function drawWorkArea(v: ReviewView, x: (f: number) => number, dpr: number) {
   tctx.fillStyle = "rgba(0,0,0,0.55)";
   tctx.fillRect(0, 0, x0, H);
   tctx.fillRect(x1, 0, W - x1, H);
-  tctx.fillStyle = v.loop ? "#ff48b0" : "#ece6da";
+  tctx.fillStyle = v.loop ? tok("--accent") : tok("--text");
   const bar = 3 * dpr, tab = 7 * dpr;
   // Each handle is a bar with a tab that points into the work area.
   tctx.fillRect(x0, 0, bar, H);
@@ -158,7 +159,7 @@ function drawNoteMarks(v: ReviewView, x: (f: number) => number, dpr: number) {
   const tctx = v.tctx;
   for (const note of v.notes) {
     if (note.parent_id || note.frame_in === null) continue;
-    const col = note.status === "open" ? "#ffe800" : note.status === "sent" ? "#62a8e5" : note.status === "addressed" ? "#82d8d5" : "#7d7690";
+    const col = note.status === "open" ? tok("--warning") : note.status === "sent" ? tok("--info") : note.status === "addressed" ? tok("--success") : tok("--subtle");
     tctx.fillStyle = col;
     const x0 = x(note.frame_in), x1 = x((note.frame_out ?? note.frame_in) + 1);
     tctx.fillRect(x0, 0, Math.max(3 * dpr, x1 - x0), 4 * dpr);

@@ -8,6 +8,7 @@ import { errorMessage } from "../../node/errors.js";
 import { mediaUrl } from "../api.js";
 import { h } from "../dom.js";
 import type { SpaceView } from "./view.js";
+import { tok } from "../theme.js";
 
 export function size(n: number): string {
   if (n < 1024) return `${n} B`;
@@ -34,7 +35,7 @@ function plays(it: SpaceCard): boolean {
 }
 
 export function poster(sv: SpaceView, it: SpaceCard): HTMLElement {
-  if (it.kind === "text") return h("div.card-text", { style: { background: it.meta.color ?? "#35301a" } }, it.meta.text);
+  if (it.kind === "text") return h("div.card-text", { style: { background: it.meta.color ?? tok("--warning-dim") } }, it.meta.text);
   if (plays(it)) return renderPoster(it, it.render);
   if (it.kind === "media" && it.meta.class === "image") return imagePoster(sv, it);
   if (it.kind === "media") return h("div.card-file", null, h("div.big", null, "▤"), h("div", null, it.meta.name), h("div.dim", null, size(it.meta.size ?? 0)),
@@ -111,10 +112,10 @@ export function drawThumb(sv: SpaceView, it: SpaceCard, c: HTMLCanvasElement) {
   const x = c.getContext("2d");
   // With no 2D context, the card shows an empty canvas.
   if (!x) return;
-  x.fillStyle = "#110f16"; x.fillRect(0, 0, W, H);
+  x.fillStyle = tok("--canvas"); x.fillRect(0, 0, W, H);
   try {
     const board = it.ref === null ? undefined : source.boards[it.ref];
-    if (!board) { x.fillStyle = "#aba4b5"; x.font = "16px monospace"; x.fillText(`no board "${it.ref}"`, 12, 30); return; }
+    if (!board) { x.fillStyle = tok("--muted"); x.font = "16px monospace"; x.fillText(`no board "${it.ref}"`, 12, 30); return; }
     const frames = board.frames.map((f) => board.frameMap[f]).filter(Boolean).slice(0, 6);
     const cols = Math.min(3, frames.length), rows = Math.ceil(frames.length / cols);
     const cw = W / cols, chh = H / rows;
@@ -131,6 +132,6 @@ export function drawThumb(sv: SpaceView, it: SpaceCard, c: HTMLCanvasElement) {
       x.drawImage(off, cx + 3, cy + (chh - off.height) / 2);
     });
   } catch (e) {
-    x.fillStyle = "#f8a8b0"; x.font = "14px monospace"; x.fillText(errorMessage(e).slice(0, 60), 10, 24);
+    x.fillStyle = tok("--danger-text"); x.font = "14px monospace"; x.fillText(errorMessage(e).slice(0, 60), 10, 24);
   }
 }

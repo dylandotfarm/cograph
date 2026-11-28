@@ -28,6 +28,7 @@ import { errorMessage } from "../node/errors.js";
 import { api, clientConfig, die, download, joinFleet } from "./api.js";
 import { InventoryFeed, cmdProbe, cmdTools } from "./tools.js";
 import { cmdSkills } from "./skills.js";
+import { cmdExt } from "./ext.js";
 import { cmdTranscribe } from "./transcribe.js";
 import { Artifact, Change, Drawover, FleetInfo, Materialized, Note, Ok, Render, RenderWait, SpaceCard, SpaceItem, Thread, Uploaded, WorkerJob } from "../api/types.js";
 
@@ -114,6 +115,18 @@ Make a skill (agents): read "Make a skill" in the cograph skill first.
   cograph skills scout "<what the skill does>"
                                    a subagent that reads the web and runs no code finds public skills and
                                    scripts: the URL, the license and a note for each
+
+Extensions (agents): panels, actions, skills and themes that people add to cograph. Read \`cograph ext guide\` first.
+  cograph ext list [--all]         the extensions that this thread sees, or each one of the server
+  cograph ext new <name> --scope user|fleet|project
+                                   make the folder of an extension
+  cograph ext check <name>         find the problems, and load its panels again in each browser
+  cograph ext shot <name> [--panel ID]
+                                   a picture of a panel, as a person sees it
+  cograph ext logs <name>          the errors of its panels and its actions
+  cograph ext run <name> <action> [--input '<json>']
+                                   run an action of an extension
+  cograph ext share|unshare <name> <client>, cograph ext scope <name> user|fleet, cograph ext theme <name>|off
 `;
 
 interface Args {
@@ -795,6 +808,7 @@ export async function main(argv: string[]): Promise<number> {
     case "sync": return cmdSync();
     case "ask": return cmdAsk(a);
     case "skills": return cmdSkills({ words: a._.slice(1), app: str(a.flags.app), scope: str(a.flags.scope), description: str(a.flags.description), message: str(a.flags.m), project: str(a.flags.project) });
+    case "ext": return cmdExt({ words: a._.slice(1), flags: a.flags });
     case "transcribe": return cmdTranscribe(a._[1], str(a.flags.o), str(a.flags.model));
     default: die(`unknown command "${cmd}". Run \`cograph help\`.`);
   }

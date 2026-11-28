@@ -33,7 +33,7 @@ export type Problem = z.infer<typeof Problem>;
 
 // ------------------------------------------------------------ the words of the rows
 
-export const ThreadKind = z.enum(["general", "script", "board", "shot", "sequence", "sound", "edit", "merge", "skill"]);
+export const ThreadKind = z.enum(["general", "script", "board", "shot", "sequence", "sound", "edit", "merge", "skill", "extension"]);
 export type ThreadKind = z.infer<typeof ThreadKind>;
 /** What the agent of a thread does now. */
 /** "done": the last turn ended. "question": the last turn ended with a question for a person (`cograph ask`). */
@@ -685,6 +685,8 @@ export const HubEvent = z.discriminatedUnion("type", [
   event("merge", { projectId: str, merge: z.optional(Merge) }),
   event("assets", { projectId: str }),
   event("artifacts", { projectId: str }),
+  /** An extension changed: its files, its scope or its people. A client loads the list of extensions again. */
+  event("extensions", { name: z.optional(str) }),
 ]);
 export type HubEvent = z.infer<typeof HubEvent>;
 
@@ -702,8 +704,8 @@ export type HubEventOf<K extends HubEventType> = Extract<HubEvent, { type: K }>;
 
 const skillRoute = z.enum(["file", "headless", "instance", "computer"]);
 const skillRunsOn = z.enum(["server", "worker", "instance"]);
-/** Where a skill is: in `skills/` of the project, or in the library for all projects. */
-const skillScope = z.enum(["project", "library"]);
+/** Where a skill is: in `skills/` of the project, in an extension, or in the library for all projects. */
+const skillScope = z.enum(["project", "extension", "library"]);
 
 /** GET /api/skills: one skill of the library catalog. */
 export const CatalogSkill = z.object({

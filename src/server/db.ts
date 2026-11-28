@@ -221,6 +221,18 @@ CREATE TABLE IF NOT EXISTS library_changes (
   created TEXT NOT NULL,
   updated TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS extensions (
+  name TEXT PRIMARY KEY,
+  scope TEXT NOT NULL CHECK (scope IN ('user', 'fleet')),
+  owner_id TEXT NOT NULL,
+  created TEXT NOT NULL,
+  updated TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS extension_users (
+  name TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  PRIMARY KEY (name, user_id)
+);
 CREATE TABLE IF NOT EXISTS workers (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
@@ -244,6 +256,15 @@ export interface UserRow {
   token_hash: string;
   created: string;
   host: string | null;
+}
+
+/** A user or fleet extension. Its files are in <home>/extensions/<name>. */
+export interface ExtensionRow {
+  name: string;
+  scope: "user" | "fleet";
+  owner_id: string;
+  created: string;
+  updated: string;
 }
 
 export interface LoginRow {

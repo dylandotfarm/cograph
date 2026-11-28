@@ -14,6 +14,7 @@ import { approveChange, dropChange, libraryChanges, publicChange, submitChange }
 import { scout } from "../scout.js";
 import type { LibraryChange, NewSkill, ScoutFound, SkillDoc, SkillList, SkillsFound } from "../../api/types.js";
 import { inProject, json, optText, type Ctx, type Route } from "./common.js";
+import { extSkillDirs } from "../ext/registry.js";
 
 function appParam(c: Ctx): string | undefined {
   return c.url.searchParams.get("app")?.trim() || undefined;
@@ -32,6 +33,11 @@ function skillsDir(c: Ctx): string | null {
   return projectSkillsDir(c.s.app, c.actor, projectParam(c) ?? undefined);
 }
 
+/** The folders of the skills of the extensions that the actor sees. */
+function extDirs(c: Ctx): string[] {
+  return extSkillDirs(c.s.app, c.actor, projectParam(c));
+}
+
 function requestText(b: Record<string, unknown>): string {
   const request = typeof b.request === "string" ? b.request.trim() : "";
   if (!request) throw new HttpError(400, "say what the skill is for: give the request");
@@ -42,7 +48,7 @@ async function find(c: Ctx): Promise<SkillsFound> {
   const b = await json(c);
   const request = requestText(b);
   const app = typeof b.app === "string" && b.app.trim() ? b.app.trim() : undefined;
-  return findSkills(c.s.app, request, app, skillsDir(c));
+  return findSkills(c.s.app, request, app, skillsDir(c), extDirs(c));
 }
 
 async function create(c: Ctx): Promise<NewSkill> {
@@ -63,11 +69,11 @@ async function submit(c: Ctx): Promise<LibraryChange> {
 }
 
 export const skillRoutes: Route[] = [
-  ["GET", "/api/skills", (c): SkillList => listSkills(c.s.app, appParam(c), skillsDir(c))],
+  ["GET", "/api/skills", (c): SkillList => listSkills(c.s.app, appParam(c), skillsDir(c), extDirs(c))],
   ["POST", "/api/skills/find", find],
   ["POST", "/api/skills/scout", async (c): Promise<ScoutFound> => scout(c.s.app, requestText(await json(c)))],
   ["POST", "/api/skills/new", create],
-  ["GET", "/api/skills/:name", (c): SkillDoc => readSkillDoc(c.s.app, c.params[0], skillsDir(c))],
+  ["GET", "/api/skills/:name", (c): SkillDoc => readSkillDoc(c.s.app, c.params[0], skillsDir(c), extDirs(c))],
   ["POST", "/api/skills/:name/promote", promote],
   ["POST", "/api/skills/:name/submit", submit],
   ["GET", "/api/library/changes", (c): LibraryChange[] => libraryChanges(c.s.app).map(publicChange)],

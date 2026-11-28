@@ -24,6 +24,8 @@ import { reviewRoutes } from "./routes/review.js";
 import { changeRoutes } from "./routes/changes.js";
 import { workerRoutes } from "./routes/workers.js";
 import { skillRoutes } from "./routes/skills.js";
+import { extensionRoutes } from "./routes/extensions.js";
+import { serveExtFile, unwatchAll, watchHome } from "./ext/serve.js";
 
 export type { Services };
 export { publicThread } from "./app.js";
@@ -60,7 +62,8 @@ function serveStatic(req: IncomingMessage, res: ServerResponse, url: URL, fontFi
   if (url.pathname.startsWith("/fonts/")) {
     const f = fontFiles.get(basename(url.pathname));
     if (!f) throw new HttpError(404, "no such font");
-    return serveFile(req, res, f, { cache: true, trusted: true });
+    // The panels of extensions have no origin, and a font loads with CORS.
+    return serveFile(req, res, f, { cache: true, trusted: true, headers: { "access-control-allow-origin": "*" } });
   }
   const rel = url.pathname === "/" ? "index.html" : url.pathname.slice(1);
   const f = inside(webRoot, rel);
@@ -73,6 +76,7 @@ function makeHandler(s: Services, routes: CompiledRoute[]) {
   return async (req: IncomingMessage, res: ServerResponse) => {
     const url = new URL(req.url ?? "/", "http://localhost");
     try {
+      if (url.pathname.startsWith("/ext/")) return serveExtFile(s.app, req, res, url);
       if (!url.pathname.startsWith("/api/")) return serveStatic(req, res, url, fontFiles);
       const actor = s.app.actorFor(bearer(req, url));
       for (const r of routes) {
@@ -146,14 +150,17 @@ function makeListener(port: number, handler: ReturnType<typeof makeHandler>, onU
     close() {
       for (const server of servers.values()) { server.close(); server.closeAllConnections(); }
       servers.clear();
+      // A recursive watch of Linux holds the process open: the server stops it.
+      unwatchAll();
     },
   };
 }
 
 export async function startHttp(s: Services, hosts: string[]): Promise<Listener> {
   const routes = compile([
-    ...fleetRoutes, ...projectRoutes, ...threadRoutes, ...spaceRoutes, ...renderRoutes, ...reviewRoutes, ...changeRoutes, ...workerRoutes, ...skillRoutes,
+    ...fleetRoutes, ...projectRoutes, ...threadRoutes, ...spaceRoutes, ...renderRoutes, ...reviewRoutes, ...changeRoutes, ...workerRoutes, ...skillRoutes, ...extensionRoutes,
   ]);
+  watchHome(s.app);
   const listener = makeListener(s.app.config.port, makeHandler(s, routes), makeUpgrade(s));
   await listener.listen(hosts);
   return listener;

@@ -11,6 +11,7 @@ import { drawShapes } from "../format/annotate.js";
 import { Drawing } from "./draw.js";
 import { addToChat } from "./thread.js";
 import { Note, type SpaceItem } from "../api/types.js";
+import { tok } from "./theme.js";
 
 export interface ImageSource {
   url: string;
@@ -102,7 +103,7 @@ function paint(v: ImageView) {
   const dpr = window.devicePixelRatio || 1;
   const cw = Math.round(v.stage.clientWidth * dpr), ch = Math.round(v.stage.clientHeight * dpr);
   if (cw > 0 && (canvas.width !== cw || canvas.height !== ch)) { canvas.width = cw; canvas.height = ch; }
-  ctx.fillStyle = "#0e0c12";
+  ctx.fillStyle = tok("--stage");
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   if (!img.complete || !img.naturalWidth) return;
   const r = rect(v);
@@ -117,7 +118,7 @@ function paint(v: ImageView) {
       ctx.beginPath(); ctx.rect(x, r.y, r.x + r.width - x, r.height); ctx.clip();
       ctx.drawImage(other, r.x, r.y, r.width, r.height);
       ctx.restore();
-      ctx.fillStyle = "#ece6da";
+      ctx.fillStyle = tok("--text");
       ctx.fillRect(x - dpr, r.y, 2 * dpr, r.height);
     }
   }

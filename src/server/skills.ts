@@ -45,17 +45,21 @@ export function catalog(app: App): CatalogSkill[] {
 
 /**
  * The skills that a request can use: the skills in `skills/` of the project
- * first, then the library. A project skill hides a library skill with the
- * same name. `problems` names each project skill folder that is not correct.
+ * first, then the skills of the extensions that the request sees, then the
+ * library. A skill hides a later skill with the same name. `problems` names
+ * each project skill folder that is not correct.
  */
-export function allSkills(app: App, projectSkills: string | null): { skills: CatalogSkill[]; problems: string[] } {
+export function allSkills(app: App, projectSkills: string | null, extSkills: string[] = []): { skills: CatalogSkill[]; problems: string[] } {
   const own = projectSkills ? buildCatalog(projectSkills, "project") : { skills: [], problems: [] };
-  const lib = catalog(app).filter((s) => !own.skills.some((o) => o.name === s.name));
-  return { skills: [...own.skills, ...lib], problems: own.problems };
+  const out = [...own.skills];
+  for (const d of extSkills) out.push(...buildCatalog(d, "extension").skills.filter((s) => !out.some((o) => o.name === s.name)));
+  const lib = catalog(app).filter((s) => !out.some((o) => o.name === s.name));
+  return { skills: [...out, ...lib], problems: own.problems };
 }
 
 /** The folder of a skill. */
 function skillDir(app: App, s: CatalogSkill, projectSkills: string | null): string {
+  if (s.scope === "extension" && s.dir) return s.dir;
   return join(s.scope === "project" && projectSkills ? projectSkills : app.config.library, s.name);
 }
 
@@ -65,13 +69,13 @@ function hasApp(s: CatalogSkill, app: string): boolean {
   return s.apps.some((a) => a.toLowerCase().includes(want));
 }
 
-export function listSkills(app: App, appId?: string, projectSkills: string | null = null): { skills: CatalogSkill[]; problems: string[] } {
-  const all = allSkills(app, projectSkills);
+export function listSkills(app: App, appId?: string, projectSkills: string | null = null, extSkills: string[] = []): { skills: CatalogSkill[]; problems: string[] } {
+  const all = allSkills(app, projectSkills, extSkills);
   return { skills: appId ? all.skills.filter((s) => hasApp(s, appId)) : all.skills, problems: all.problems };
 }
 
-export function readSkillDoc(app: App, name: string, projectSkills: string | null = null): SkillDoc {
-  const s = allSkills(app, projectSkills).skills.find((x) => x.name === name);
+export function readSkillDoc(app: App, name: string, projectSkills: string | null = null, extSkills: string[] = []): SkillDoc {
+  const s = allSkills(app, projectSkills, extSkills).skills.find((x) => x.name === name);
   if (!s) throw new HttpError(404, `no skill "${name}" in the project or the library. Run \`cograph skills list\`.`);
   const dir = skillDir(app, s, projectSkills);
   return { name, scope: s.scope, dir, text: readFileSync(join(dir, "SKILL.md"), "utf8"), files: skillFiles(dir) };
@@ -89,7 +93,7 @@ function words(text: string): string[] {
 }
 
 function scopeRank(s: CatalogSkill): number {
-  return s.scope === "project" ? 0 : 1;
+  return s.scope === "project" ? 0 : s.scope === "extension" ? 1 : 2;
 }
 
 /** The skills whose name, description or apps share the most words with the request. */
@@ -189,7 +193,7 @@ function libraryOnly(library: string, also: string[]): CanUseTool {
 }
 
 /** Ask the finder subagent. Null when it fails, takes too long, or answers in the wrong form. */
-async function askFinder(app: App, skills: CatalogSkill[], request: string, tools: ToolRow[] | null, projectSkills: string | null): Promise<FoundSkill[] | null> {
+async function askFinder(app: App, skills: CatalogSkill[], request: string, tools: ToolRow[] | null, projectSkills: string | null, extSkills: string[]): Promise<FoundSkill[] | null> {
   const abortController = new AbortController();
   const timer = setTimeout(() => abortController.abort(), FINDER_MS);
   try {
@@ -197,7 +201,7 @@ async function askFinder(app: App, skills: CatalogSkill[], request: string, tool
       prompt: finderPrompt(skills, request, tools, projectSkills),
       options: {
         model: FINDER_MODEL, maxTurns: FINDER_TURNS, cwd: app.config.library, abortController,
-        tools: ["Read", "Glob", "Grep"], canUseTool: libraryOnly(app.config.library, projectSkills ? [projectSkills] : []), settingSources: [],
+        tools: ["Read", "Glob", "Grep"], canUseTool: libraryOnly(app.config.library, [...(projectSkills ? [projectSkills] : []), ...extSkills]), settingSources: [],
         outputFormat: { type: "json_schema", schema: FINDER_SCHEMA },
         pathToClaudeCodeExecutable: findClaude(app),
       },
@@ -215,12 +219,12 @@ async function askFinder(app: App, skills: CatalogSkill[], request: string, tool
   }
 }
 
-export async function findSkills(app: App, request: string, appId?: string, projectSkills: string | null = null): Promise<SkillsFound> {
-  const { skills } = listSkills(app, appId, projectSkills);
+export async function findSkills(app: App, request: string, appId?: string, projectSkills: string | null = null, extSkills: string[] = []): Promise<SkillsFound> {
+  const { skills } = listSkills(app, appId, projectSkills, extSkills);
   if (skills.length === 0) return { skills: [], by: "words" };
   const tools = fleetToolsOrNull(app);
   if (app.config.agents && existsSync(app.config.library)) {
-    const picked = await askFinder(app, skills, request, tools, projectSkills);
+    const picked = await askFinder(app, skills, request, tools, projectSkills, extSkills);
     if (picked) return { skills: picked, by: "model" };
   }
   const matched = matchWords(skills, request, tools);

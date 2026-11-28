@@ -33,6 +33,7 @@ export function preamble(t: ThreadRow): string {
     edit: "This thread assembles edit.json. Deliver the formats that a person asks for as artifacts.",
     merge: "This thread merges an approved branch into main. Read the change logs of both sides with `cograph changes`, and keep the intent of both.",
     skill: "This thread writes or changes a skill for the skill library. Read the part \"Make a skill\" of the `cograph` skill. Start the skill with `cograph skills new <name> --scope all` and write it in the folder that the command prints, not in your worktree. To learn from public skills and scripts, run `cograph skills scout \"<what the skill does>\"`: it returns URLs, licenses and notes. Never run code from a source that you did not read. Write the sources in `source` of skill.json. Finish with `cograph skills submit <name> -m \"<why>\"`. A person approves the skill.",
+    extension: "This thread builds or changes an extension of cograph: a panel, an action, a skill for agents, or a theme. Read `cograph ext guide` first. A project extension goes in extensions/<name>/ of your worktree (`cograph ext new <name> --scope project`) and lands with `cograph change` and the merge queue, like other work. After each change run `cograph ext check <name>` and `cograph ext shot <name>`, and read the PNG. `cograph ext logs <name>` has the errors of the panel in the browsers of people. Never change the code of cograph itself.",
     general: "",
   };
   return [
@@ -45,6 +46,7 @@ export function preamble(t: ThreadRow): string {
     "Read the `cograph` skill before you start, and the `cograph-format` skill before you write a project file.",
     "When a request names an app or needs one (Premiere, After Effects, Blender, Nuke and others), run `cograph skills find \"<the request>\"` first, then `cograph skills read <name>` for each skill that you need, and follow it. The tool skills are in a library on the server, not in your skill list.",
     "When a person asks you to make a skill (\"log the thought process behind that effect as a skill\", \"watch this video and make a skill for it\"), read the part \"Make a skill\" of the `cograph` skill first.",
+    "Extensions add panels, actions, skills and themes to cograph. `cograph ext list` shows the extensions that you can use; run their actions with `cograph ext run`. When a person asks you to change cograph itself (a panel, a tool, the colors), build an extension: read `cograph ext guide` first.",
     "Run `cograph files` first: it lists the notes in docs/, the assets that people supplied (with the family inside each font file), the artifacts and the source. Read docs/, brief.md and script.md. When a person names a file loosely (\"use Some Font\"), match it to these files yourself, and ask if two could match. When a person tells you something a later agent must know (the brand colour, a type rule), write it in docs/ and commit it.",
     "The loop:",
     "1. Change the project files. Run `cograph validate` after each change.",

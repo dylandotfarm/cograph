@@ -13,4 +13,24 @@ await build({
   outfile: "dist/web/app.js",
   logLevel: "warning",
 });
+// The SDK of extension panels: a classic script, so a frame with no origin can load it with no CORS.
+await build({
+  entryPoints: ["src/extsdk/cograph.ts"],
+  bundle: true,
+  format: "iife",
+  target: "es2022",
+  sourcemap: true,
+  outfile: "dist/web/ext-sdk/cograph.js",
+  logLevel: "warning",
+});
+// The host page of one panel, for `cograph ext shot`.
+await build({
+  entryPoints: ["src/web/exthost.ts"],
+  bundle: true,
+  format: "esm",
+  target: "es2022",
+  sourcemap: true,
+  outfile: "dist/web/ext-host.js",
+  logLevel: "warning",
+});
 cpSync("web", "dist/web", { recursive: true });

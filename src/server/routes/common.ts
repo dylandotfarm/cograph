@@ -151,7 +151,7 @@ export async function recordAsset(app: App, projectId: string, file: string, nam
  * policy (no script, no origin) and with no type sniffing. An <img> or a
  * <video> tag still shows it. Only the files of the client itself are trusted.
  */
-export function serveFile(req: IncomingMessage, res: ServerResponse, file: string, opts: { download?: string; cache?: boolean; type?: string; trusted?: boolean } = {}) {
+export function serveFile(req: IncomingMessage, res: ServerResponse, file: string, opts: { download?: string; cache?: boolean; type?: string; trusted?: boolean; headers?: Record<string, string> } = {}) {
   if (!existsSync(file) || !statSync(file).isFile()) throw new HttpError(404, "no such file");
   const size = statSync(file).size;
   const type = opts.type ?? MIME[extname(file).toLowerCase()] ?? "application/octet-stream";
@@ -164,6 +164,7 @@ export function serveFile(req: IncomingMessage, res: ServerResponse, file: strin
     headers["content-security-policy"] = "sandbox; default-src 'none'; img-src data:; media-src data:; style-src 'unsafe-inline'";
     headers["x-content-type-options"] = "nosniff";
   }
+  Object.assign(headers, opts.headers ?? {});
   const m = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range ?? ""));
   if (m && size > 0) {
     let start = m[1] ? Number(m[1]) : size - Number(m[2]);
