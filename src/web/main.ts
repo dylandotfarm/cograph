@@ -11,7 +11,7 @@ import { setToken, get, getToken, api, ApiError } from "./api.js";
 import { h, clear, act } from "./dom.js";
 import { post } from "./api.js";
 import { state, connect, refreshProjects, refreshThreads, threadsByProject, onEvent, writeHash, readHash, currentProject, emitLocal, panesOf, paneFor, rememberPane, fitPane, type Me, type Pane } from "./state.js";
-import { Client, Item, Joined, Me as ApiMe, Ok, Thread } from "../api/types.js";
+import { Item, Joined, Me as ApiMe, Ok, Thread } from "../api/types.js";
 import { errorMessage, errorStatus } from "../node/errors.js";
 import { renderSidebar, openProject } from "./sidebar.js";
 import { renderThread, resetThreadView } from "./thread.js";
