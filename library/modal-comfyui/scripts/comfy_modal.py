@@ -19,7 +19,9 @@ import modal
 from comfy_config import extra_model_paths, load_config
 
 HERE = Path(__file__).parent
-CFG = load_config(Path(os.environ.get("COMFY_CONFIG", HERE / "comfy.example.json")).read_text())
+# The file of the configuration is on this machine; the container gets its text in the environment of the image.
+CFG_TEXT = Path(os.environ.get("COMFY_CONFIG", HERE / "comfy.example.json")).read_text() if modal.is_local() else os.environ["COMFY_CONFIG_JSON"]
+CFG = load_config(CFG_TEXT)
 KEY = os.environ.get("COMFY_KEY", "")
 if modal.is_local() and len(KEY) < 16:
     raise SystemExit("set the secret COMFY_KEY (16 characters or more) before the deploy: the server needs it for each request")
@@ -27,8 +29,8 @@ if modal.is_local() and len(KEY) < 16:
 image = (
     modal.Image.debian_slim(python_version="3.11")
     .apt_install("git", "ffmpeg")
-    .pip_install("comfy-cli", "huggingface_hub[hf_transfer]", "fastapi[standard]", "httpx")
-    .env({"HF_HUB_ENABLE_HF_TRANSFER": "1"})
+    .pip_install("comfy-cli", "huggingface_hub", "fastapi[standard]", "httpx")
+    .env({"HF_XET_HIGH_PERFORMANCE": "1", "COMFY_CONFIG_JSON": CFG_TEXT})
     .run_commands("comfy --skip-prompt install --fast-deps --nvidia")
     .run_commands(*([f"comfy node install --fast-deps {n}" for n in CFG["nodes"]] or ["true"]))
     .add_local_python_source("comfy_config")
