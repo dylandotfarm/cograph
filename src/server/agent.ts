@@ -178,6 +178,16 @@ class Session {
     const w = box.wake;
     box.wake = null;
     w?.();
+    // An older CLI sends no lifecycle frames. A message that comes when no turn runs starts a turn at once.
+    if (!this.lifecycle && !this.turnOpen) this.started(p.uuid);
+  }
+
+  /** The CLI cancelled a message that the model did not get. */
+  private cancelled(uuid: string) {
+    const p = this.pending.get(uuid);
+    if (!p || p.started) return;
+    this.pending.delete(uuid);
+    this.busy = this.turnOpen || this.pending.size > 0;
   }
 
   /** The model has the message: at the start of a turn, or in a turn that runs. */
@@ -193,12 +203,14 @@ class Session {
   /** A turn ended. The messages that it answered are done; the others start the next turn. */
   private finished(answered: string[] | undefined) {
     this.turnOpen = false;
+    const before = this.pending.size;
     for (const u of answered ?? []) this.pending.delete(u);
     for (const [u, p] of this.pending) if (p.started) this.pending.delete(u);
-    // An older CLI tells nothing about the messages. It answers one message in each turn.
-    if (!this.lifecycle && !answered?.length) {
-      const first = this.pending.keys().next();
-      if (!first.done) this.pending.delete(first.value);
+    // An older CLI tells nothing about the messages. It answers one message in each turn, and the next message starts the next turn.
+    if (!this.lifecycle) {
+      if (this.pending.size === before) this.pending.delete(this.pending.keys().next().value!);
+      const next = this.pending.keys().next();
+      if (!next.done) this.started(next.value);
     }
     this.busy = this.pending.size > 0;
   }
@@ -289,6 +301,7 @@ class Session {
     if (life) {
       this.lifecycle = true;
       if (life.state === "started") this.started(life.uuid);
+      else if (life.state === "cancelled") this.cancelled(life.uuid);
       return;
     }
     switch (m.type) {

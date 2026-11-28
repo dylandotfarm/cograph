@@ -12,6 +12,7 @@ import { targetLabel } from "../../format/types.js";
 import type { MainView, Ok, Render, RenderApproved, RenderChanges, RenderWait } from "../../api/types.js";
 import { manifestAt } from "./projects.js";
 import { waitInThread } from "../wake.js";
+import { HttpError } from "../app.js";
 import { inProject, inside, json, optText, person, serveFile, type Ctx, type Route } from "./common.js";
 
 async function request(c: Ctx): Promise<Render> {
@@ -61,6 +62,7 @@ async function wait(c: Ctx): Promise<RenderWait> {
   const key = (r: RenderRow) => `${r.status}:${r.review}:${Math.round(r.progress * 20)}`;
   if (since !== null && since !== key(r0)) return { render: publicRender(r0), key: key(r0) };
   const threadId = c.url.searchParams.get("thread");
+  if (threadId && app.thread(threadId).project_id !== r0.project_id) throw new HttpError(404, "the thread is not in the project of this render");
   const why = await waitInThread(app, c.req, {
     threadId: threadId ?? "",
     ms: 25_000,

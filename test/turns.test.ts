@@ -257,12 +257,30 @@ test("a message after the last tool call starts the next turn, and the agent sti
 });
 
 test("an older CLI that tells nothing about the messages answers one message in each turn", () => {
-  const { agents, session, handle, app } = standInSession();
+  const { agents, session, handle, app, updates } = standInSession();
   const thread = app.thread() as never;
   agents.send(thread, "one", { kind: "person", name: "dylan" });
+  // The message that the turn answers does not wait, so a wait of the agent goes on.
+  assert.equal(agents.queueLength("t1"), 0);
   agents.send(thread, "two", { kind: "person", name: "dylan" });
+  assert.equal(agents.queueLength("t1"), 1);
   handle({ type: "result", subtype: "success", is_error: false, duration_ms: 1, total_cost_usd: 0, num_turns: 1 });
   assert.equal(session.busy, true);
+  // The second message starts its turn, so the chat shows it as queued no more.
+  assert.equal(agents.queueLength("t1"), 0);
+  assert.deepEqual(updates, [{ id: "user-2", data: { queued: false } }]);
   handle({ type: "result", subtype: "success", is_error: false, duration_ms: 1, total_cost_usd: 0, num_turns: 1 });
+  assert.equal(session.busy, false);
+});
+
+test("a message that the CLI cancels before the model gets it waits no more", () => {
+  const { agents, session, inbox, handle, app } = standInSession();
+  const thread = app.thread() as never;
+  agents.send(thread, "one", { kind: "person", name: "dylan" });
+  handle({ type: "command_lifecycle", command_uuid: inbox.items[0].uuid, state: "started" });
+  agents.send(thread, "two", { kind: "person", name: "dylan" });
+  handle({ type: "command_lifecycle", command_uuid: inbox.items[1].uuid, state: "cancelled" });
+  assert.equal(agents.queueLength("t1"), 0);
+  handle({ type: "result", subtype: "success", is_error: false, duration_ms: 1, total_cost_usd: 0, num_turns: 1, user_message_uuids: [inbox.items[0].uuid] });
   assert.equal(session.busy, false);
 });

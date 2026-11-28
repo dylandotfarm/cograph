@@ -108,7 +108,6 @@ export const FleetInfo = z.object({
 });
 export type FleetInfo = z.infer<typeof FleetInfo>;
 
-/** A message of the chat of a project agent. */
 /** A message of the chat of a project agent. A "result" ends a turn: `ok`, and the time and the cost of the turn. */
 export const ProjectMessage = z.object({
   seq: num,
