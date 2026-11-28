@@ -6,7 +6,7 @@ import * as z from "zod/mini";
 import { h, clear, toast } from "./dom.js";
 import { get, mediaUrl } from "./api.js";
 import { state, onEvent } from "./state.js";
-import { selectPane, selectThread } from "./main.js";
+import { openMainTarget, selectThread } from "./main.js";
 import { mainRenders, queueRows, threadCounts } from "./overviewdata.js";
 import { errorMessage } from "../node/errors.js";
 import { MainView, Merge, type Render } from "../api/types.js";
@@ -57,10 +57,10 @@ function paintOverview(v: OverviewView) {
   clear(v.countsEl, countsSection());
 }
 
-/** The middle frame of a render of main. A click opens the main tab. */
+/** The middle frame of a render of main. A click opens the main tab on this target. */
 function mainThumb(target: string, r: Render): HTMLElement {
   const mid = Math.floor((r.info?.frames ?? 1) / 2);
-  return h("button.ov-thumb", { title: `${target} · v${r.version ?? "?"} · open the main tab`, onclick: () => selectPane("main") },
+  return h("button.ov-thumb", { title: `${target} · v${r.version ?? "?"} · open in the main tab`, onclick: () => openMainTarget(target) },
     h("img", { src: mediaUrl(`/api/renders/${r.id}/file/frames/${String(mid).padStart(5, "0")}.jpg`), loading: "lazy", decoding: "async", draggable: "false" }),
     h("span.dim", null, target));
 }

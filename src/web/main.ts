@@ -56,6 +56,7 @@ export function selectProject(id: string | null) {
   state.projectId = id;
   state.threadId = null;
   state.machine = null;
+  state.mainTarget = null;
   state.items = [];
   state.renderId = null;
   state.boardId = null;
@@ -100,6 +101,12 @@ export function openMachine(key: string) {
   rememberPane(null, "fleet");
   state.machine = key;
   rerender();
+}
+
+/** Open the main tab on one render target. */
+export function openMainTarget(target: string) {
+  state.mainTarget = target;
+  selectPane("main");
 }
 
 /** Open a render of the open thread in its space. */
