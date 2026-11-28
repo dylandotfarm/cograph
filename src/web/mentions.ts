@@ -12,7 +12,7 @@ import { state, onEvent } from "./state.js";
 import { playerState } from "./playerstate.js";
 import { Render, StoreAsset } from "../api/types.js";
 import { ExtItem } from "../api/extensions.js";
-import { BUILTIN_HELP, BUILTIN_REFS, builtinRef, builtinsIn, hasToken, mentionQuery, refToken, renderLabel, renderRefName, uniqueRefNames, matchRank, refsInText, unknownBracketTokens, type Ref } from "../api/refs.js";
+import { BUILTIN_HELP, BUILTIN_REFS, assetMenuName, builtinRef, builtinsIn, hasToken, mentionQuery, refToken, renderLabel, renderRefName, uniqueRefNames, matchRank, refsInText, unknownBracketTokens, type Ref } from "../api/refs.js";
 
 interface Candidate {
   /** What the menu shows: `@start (asset)`. */
@@ -57,7 +57,11 @@ async function loadCandidates(m: Menu): Promise<Candidate[]> {
   ]);
   const shown = renders.filter((r) => r.status === "done" && (r.review === "approved" || r.thread_id === m.threadId));
   const entries = [
-    ...assets.filter((a) => a.present).map((a) => ({ name: a.name, kind: "asset" as const, detail: `asset${a.branches[0] ? ` ${a.branches[0].path}` : ""}`, ref: { kind: "asset" as const, hash: a.hash, name: a.name } })),
+    ...assets.filter((a) => a.present).map((a) => {
+      // The name of the file in the project, when it has one: an agent imports a generation as assets/images/mainCharacter.png, and a person writes @mainCharacter.
+      const name = assetMenuName(a);
+      return { name, kind: "asset" as const, detail: `asset${a.branches[0] ? ` ${a.branches[0].path}` : ""}`, ref: { kind: "asset" as const, hash: a.hash, name } };
+    }),
     ...shown.map((r) => ({ name: renderRefName(r), kind: "render" as const, detail: renderLabel(r), ref: { kind: "render" as const, renderId: r.id } })),
     // The items that extensions give: a frame of a board, a document.
     ...items.map((i) => ({ name: i.label, kind: "item" as const, detail: `${i.extName}${i.detail ? `: ${i.detail}` : ""}`, ref: { kind: "ext" as const, ext: i.ext, id: i.id } })),

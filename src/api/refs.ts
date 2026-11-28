@@ -173,3 +173,13 @@ export function unknownBracketTokens(text: string, refs: Ref[]): string[] {
   const tokens = new Set(refs.map((r) => r.token));
   return [...new Set(text.match(/@\[[^\]\n]+\]/g) ?? [])].filter((t) => !tokens.has(t));
 }
+
+/**
+ * The name of an asset in the @ menu: the file name of its path in a branch
+ * (the name that a person or an agent gave it, for example mainCharacter.png
+ * for assets/images/mainCharacter.png), or else its name in the store.
+ */
+export function assetMenuName(a: { name: string; branches: { path: string }[] }): string {
+  const path = a.branches.find((b) => b.path)?.path;
+  return path ? path.split("/").pop() || a.name : a.name;
+}
