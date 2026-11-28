@@ -433,3 +433,9 @@ details summary { cursor: pointer; color: var(--muted); }
 .ov-counts { display: flex; flex-wrap: wrap; gap: 4px 16px; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
 .ov-count.working { color: var(--working); } .ov-count.done { color: var(--success); } .ov-count.question { color: var(--warning); }
 .ov-count.error { color: var(--danger); } .ov-count.settling { color: var(--info); } .ov-count.idle { color: var(--muted); } .ov-count.settled { color: var(--subtle); }
+.machine-page .machine-name { display: inline-flex; align-items: center; gap: 6px; }
+.machine-page .machine-name .input { width: 16em; text-transform: none; }
+.machine-page button.icon { background: none; border: none; padding: 0; color: var(--faint); cursor: pointer; }
+.machine-page button.icon:hover { color: var(--text); }
+.machine-page details.plugins summary { color: var(--muted); }
+.machine-page details.plugins ul { margin: 2px 0 4px; padding-left: 16px; }

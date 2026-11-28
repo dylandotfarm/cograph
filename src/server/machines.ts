@@ -6,7 +6,7 @@
  */
 import { hostname } from "node:os";
 import type { Capacity, InventoryApp, Machine, MachineRole } from "../api/inventory.js";
-import { cleanName, type App } from "./app.js";
+import { cleanName, HttpError, type App } from "./app.js";
 import type { WorkerRow } from "./db.js";
 import { inventoryOf } from "./tools.js";
 
@@ -16,6 +16,19 @@ export const WORKER_FRESH_MS = 60_000;
 /** The key of a host name: the rule of cleanName, in lower case. */
 export function machineKeyOf(name: string): string {
   return cleanName(name).toLowerCase();
+}
+
+/** The setting that holds the name a person gave to a machine. */
+function nameKey(key: string): string {
+  return `machine-name:${key}`;
+}
+
+/** Give a machine a name of its own. An empty name gives the machine back the name of its host. */
+export function renameMachine(app: App, key: string, name: string) {
+  if (!listMachines(app).some((m) => m.key === key)) throw new HttpError(404, `the fleet has no machine ${key}`);
+  if (name.length > 64) throw new HttpError(400, "a machine name may have 64 characters or less");
+  app.db.setSetting(nameKey(key), name);
+  app.hub.emit({ type: "clients" });
 }
 
 /** Count an open WebSocket of a client. The hub tells the clients when the client comes online. */
@@ -89,6 +102,7 @@ export function listMachines(app: App, at = Date.now()): Machine[] {
     if (!u.host) continue;
     addRole(draftOf(out, u.host), "client", app.online.has(u.id), null, u.name);
   }
+  for (const d of out.values()) d.machine.name = app.db.setting(nameKey(d.machine.key)) || d.machine.name;
   return [...out.values()].map((d) => d.machine).sort((a, b) =>
     Number(b === server.machine) - Number(a === server.machine) || Number(b.online) - Number(a.online) || a.name.localeCompare(b.name));
 }

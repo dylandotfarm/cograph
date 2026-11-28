@@ -142,13 +142,6 @@ function renderPane() {
   unmountPane = m(paneEl) ?? null;
 }
 
-export async function rename() {
-  const name = prompt("Your name in the fleet:", state.me?.name ?? "")?.trim();
-  if (!name || name === state.me?.name) return;
-  const u = await act(() => post("/api/me/name", Client, { name }), `you are ${name} now`);
-  if (u && state.me) { state.me.name = u.name; rerender(); }
-}
-
 export function rerender() {
   if (!state.me) return;
   renderSidebar(sidebarEl);
