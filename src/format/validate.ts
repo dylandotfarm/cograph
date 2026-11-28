@@ -136,7 +136,8 @@ function checkVideoLength(file: string, l: VideoLayer, duration: number, media: 
   const frames = media.videoFrames?.(l.props.asset) ?? null;
   if (frames === null || l.props.loop) return;
   const len = (l.out ?? duration) - (l.in ?? 0);
-  const end = (l.props.offset ?? 0) + Math.ceil(len * (l.props.speed ?? 1));
+  // The last frame that shows is offset + floor((len - 1) * speed), as in videoFrameAt.
+  const end = (l.props.offset ?? 0) + Math.floor((len - 1) * (l.props.speed ?? 1) + 1e-6) + 1;
   if (end > frames) {
     out.push({ file, level: "warning", message: `the video has ${frames} frames, but "offset" and the length of the layer need ${end}. The last frame holds. Make the layer shorter, set "loop", or use a lower "offset"` });
   }

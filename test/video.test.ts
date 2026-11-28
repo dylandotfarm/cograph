@@ -119,6 +119,11 @@ test("validation warns when the offset and the length of a layer go past the end
   pr.shots.long.layerMap.clip = videoLayer("assets/video/a.mp4", { offset: 10, loop: true });
   assert.equal(validateProject(pr, [], media).filter((p) => p.level === "warning").length, 0, "a loop does not end");
   assert.equal(validateProject(pr).filter((p) => p.level === "warning").length, 0, "with no length, there is no warning");
+  // 12 frames at speed 2 from offset 1 show frames 1 to 23 of a video of 24 frames: no warning.
+  pr.shots.long.layerMap.clip = videoLayer("assets/video/a.mp4", { offset: 1, speed: 2 }, { out: 12 });
+  assert.equal(validateProject(pr, [], media).filter((p) => p.level === "warning").length, 0, "the last frame is in the video");
+  pr.shots.long.layerMap.clip = videoLayer("assets/video/a.mp4", { offset: 2, speed: 2 }, { out: 12 });
+  assert.equal(validateProject(pr, [], media).filter((p) => p.level === "warning").length, 1, "one frame past the end");
 });
 
 test("a 30 fps video in a 24 fps shot shows the nearest frame of the video, and its sound is in the mix", async () => {
@@ -189,6 +194,18 @@ test("the exporters make a video layer a clip of media in OTIO and EDL, and Lott
   assert.equal(media.children[0].OTIO_SCHEMA, "Gap.1", "the clip starts at frame 4 of the sequence");
   const edl = exportEdl(pr, { kind: "sequence", id: "main" }).data;
   assert.match(edl, /\* SOURCE FILE: assets\/video\/a\.mp4 00:00:00:03 00:00:00:23 AT 00:00:00:04/);
+  // At speed 2, the layer of 20 frames uses 40 frames of the video.
+  pr.shots.a.layerMap.clip = videoLayer("assets/video/a.mp4", { offset: 3, speed: 2, loop: true }, { in: 4 });
+  const fast = exportOtio(pr, { kind: "sequence", id: "main" });
+  const fastClip = fast.data.tracks.children.find((t) => t.name === "Media 1")?.children.find((c) => c.OTIO_SCHEMA === "Clip.2");
+  assert.ok(fastClip && fastClip.OTIO_SCHEMA === "Clip.2");
+  assert.equal(fastClip.source_range.start_time.value, 3);
+  assert.equal(fastClip.source_range.duration.value, 40);
+  assert.deepEqual(fastClip.effects, [{ OTIO_SCHEMA: "LinearTimeWarp.1", name: "speed", time_scalar: 2 }]);
+  assert.ok(fast.warnings.some((w) => w.includes("only the first pass")), "a loop is a warning");
+  const fastEdl = exportEdl(pr, { kind: "sequence", id: "main" });
+  assert.match(fastEdl.data, /\* SOURCE FILE: assets\/video\/a\.mp4 00:00:00:03 00:00:01:19 AT 00:00:00:04/);
+  assert.ok(fastEdl.warnings.some((w) => w.includes("speed 2")));
   const lottie = exportLottie(pr, "a");
   assert.equal(lottie.data.layers.filter((l) => l.nm === "clip").length, 0);
   assert.ok(lottie.warnings.some((w) => w.includes("Lottie cannot hold a video")));
