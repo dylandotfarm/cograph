@@ -14,12 +14,12 @@ import { state, onEvent } from "./state.js";
 import { mountReview } from "./review.js";
 import { errorMessage } from "../node/errors.js";
 import { MainView, Render } from "../api/types.js";
-import { mainStatus } from "./mainstatus.js";
+import { mainStatus, pickTarget } from "./mainstatus.js";
 
 export function mountMain(el: HTMLElement): () => void {
   let disposed = false;
   let data: MainView | null = null;
-  let target: string | null = null;
+  let target: string | null = state.mainTarget;
   let shown: string | null = null;
   let unmountPlayer: (() => void) | null = null;
   const bar = h("div.review-head");
@@ -30,7 +30,7 @@ export function mountMain(el: HTMLElement): () => void {
     const d = await get(`/api/projects/${state.projectId}/main`, MainView);
     if (disposed) return;
     data = d;
-    if (!target || !d.targets.some((x) => x.target === target)) target = d.targets[0]?.target ?? null;
+    target = pickTarget(d.targets, target);
     paint();
   }
 
@@ -49,7 +49,7 @@ export function mountMain(el: HTMLElement): () => void {
     // st.kind is "ok": the render of main is on the screen, so the bar shows no status.
     clear(bar,
       h("span.rtitle", null, "main "),
-      h("select.input", { onchange: (e: Event) => { target = (e.target as HTMLSelectElement).value; paint(); } },
+      h("select.input", { onchange: (e: Event) => { target = state.mainTarget = (e.target as HTMLSelectElement).value; paint(); } },
         (data.targets ?? []).map((x) => h("option", { value: x.target, selected: x.target === target }, x.target))),
       " ", ...status);
     // Mount the player again only when the render changes, so a progress event does not reset it.

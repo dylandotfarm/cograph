@@ -19,3 +19,9 @@ export function mainStatus(row: Row): MainStatus {
   if (cur) return { kind: "ok" };
   return row.approved ? { kind: "stale" } : { kind: "none" };
 }
+
+/** The target that the main tab shows: the wanted target when main has it, or else the first target. */
+export function pickTarget(targets: Row[], wanted: string | null): string | null {
+  if (wanted && targets.some((x) => x.target === wanted)) return wanted;
+  return targets[0]?.target ?? null;
+}
