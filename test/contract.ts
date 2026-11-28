@@ -7,6 +7,7 @@ import * as z from "zod/mini";
 import { checkAnswer } from "../src/api/check.ts";
 import * as T from "../src/api/types.ts";
 import { Machine, ToolRow } from "../src/api/inventory.ts";
+import * as E from "../src/api/extensions.ts";
 
 const sent = z.object({ sent: z.number() });
 
@@ -94,6 +95,37 @@ const ROUTES: [string, string, z.ZodMiniType][] = [
   ["POST", "/api/worker/progress/:id", z.object({ cancel: z.boolean() })],
   ["PUT", "/api/worker/result/:id", T.Ok],
   ["POST", "/api/worker/fail/:id", T.Ok],
+  ["GET", "/api/extensions", E.ExtList],
+  ["GET", "/api/extensions/all", E.ExtCatalog],
+  ["POST", "/api/extensions/new", E.NewExt],
+  ["GET", "/api/extensions/:id", E.ExtInfo],
+  ["DELETE", "/api/extensions/:id", T.Ok],
+  ["POST", "/api/extensions/:id/check", E.ExtChecked],
+  ["POST", "/api/extensions/:id/share", E.ExtInfo],
+  ["POST", "/api/extensions/:id/unshare", E.ExtInfo],
+  ["POST", "/api/extensions/:id/scope", E.ExtInfo],
+  ["POST", "/api/extensions/:id/actions/:id", E.ExtRun],
+  ["GET", "/api/extensions/:id/log", z.array(E.ExtLogLine)],
+  ["POST", "/api/extensions/:id/log", T.Ok],
+  ["GET", "/api/extensions/:id/data", z.object({ value: z.unknown() })],
+  ["POST", "/api/extensions/:id/data", T.Ok],
+  ["POST", "/api/me/theme", T.Ok],
+  ["POST", "/api/threads/:id/files", z.object({ path: z.string(), change: z.nullable(T.Change) })],
+  ["GET", "/api/extensions/:id/rooms", z.array(E.RoomInfo)],
+  ["GET", "/api/extensions/:id/rooms/:id", E.RoomState],
+  ["POST", "/api/extensions/:id/rooms/:id/append", E.RoomEntryOut],
+  ["POST", "/api/extensions/:id/rooms/:id/send", T.Ok],
+  ["POST", "/api/extensions/:id/rooms/:id/compact", E.RoomEntryOut],
+  ["DELETE", "/api/extensions/:id/rooms/:id", T.Ok],
+  ["POST", "/api/extensions/:id/items", z.array(E.ExtItemIn)],
+  ["DELETE", "/api/extensions/:id/items/:id", T.Ok],
+  ["GET", "/api/projects/:id/ext-items", z.array(E.ExtItem)],
+  ["GET", "/api/secrets", z.array(T.SecretInfo)],
+  ["POST", "/api/secrets", T.Ok],
+  ["POST", "/api/secrets/delete", T.Ok],
+  ["POST", "/api/secrets/scan", z.object({ found: z.array(z.string()) })],
+  ["GET", "/api/secrets/env", z.record(z.string(), z.string())],
+  ["GET", "/api/artifacts/:id/site", z.object({ url: z.string(), entry: z.nullable(z.string()) })],
 ];
 
 const patterns = ROUTES.map(([method, path, schema]) => ({

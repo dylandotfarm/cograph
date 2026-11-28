@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { builtinRef, builtinsIn, hasToken, mentionQuery, refToken, renderRefLine, renderRefName, uniqueRefNames, matchRank, refsInText, unknownBracketTokens, type Ref } from "../src/api/refs.ts";
+import { assetMenuName, assetMenuNames, builtinRef, builtinsIn, hasToken, mentionQuery, refToken, renderRefLine, renderRefName, uniqueRefNames, matchRank, refsInText, unknownBracketTokens, type Ref } from "../src/api/refs.ts";
 import { handleAt } from "../src/web/review/handles.ts";
 
 const player = { renderId: "r1234567890", frame: 12, workIn: 10, workOut: 40, frames: 100, loop: false };
@@ -95,4 +95,16 @@ test("a token in the text finds its reference without a pick, and the pick goes 
   const picked: Ref = { token: "@logo.png", kind: "asset", hash: "h0", name: "logo.png" };
   assert.equal((refsInText(text, [picked, ...listed]).find((r) => r.token === "@logo.png") as { hash: string }).hash, "h0");
   assert.deepEqual(unknownBracketTokens(text, refsInText(text, listed)), ["@[v9 gone]"]);
+});
+
+test("an asset is in the @ menu by the name of its file in the project, not by the name of the file that came in", () => {
+  assert.equal(assetMenuName({ name: "1128-051855-3c54_2.png", branches: [{ branch: "cograph/2b40c136", path: "assets/images/mainCharacter.png" }] }), "mainCharacter.png");
+  assert.equal(assetMenuName({ name: "logo.svg", branches: [] }), "logo.svg");
+  assert.equal(assetMenuName({ name: "thumb.png", branches: [{ branch: "extensions", path: "p.x.team-boards/frame-2" }] }), "thumb.png");
+});
+
+test("two assets with the same file name are in the @ menu by their folder and their file name", () => {
+  const at = (path: string) => ({ name: "x.jpg", branches: [{ branch: "main", path }] });
+  assert.deepEqual(assetMenuNames([at("assets/frames/walkClip/072.jpg"), at("assets/frames/walkClipFirst/072.jpg"), at("assets/images/canyon.png")]),
+    ["walkClip/072.jpg", "walkClipFirst/072.jpg", "canyon.png"]);
 });

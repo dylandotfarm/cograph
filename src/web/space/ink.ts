@@ -10,6 +10,7 @@ import { act, toast } from "../dom.js";
 import { currentThread, state } from "../state.js";
 import { addFileToChat, addToChat } from "../thread.js";
 import { UNIT, type SpaceView } from "./view.js";
+import { tok } from "../theme.js";
 
 /** The body of POST /api/projects/:p/drawovers. */
 interface DrawoverBody {
@@ -118,7 +119,7 @@ async function snapshotToChat(sv: SpaceView, all: DOMRect, shapes: Shape[]): Pro
   c.width = Math.round(reg.width * scale); c.height = Math.round(reg.height * scale);
   const x = c.getContext("2d");
   if (!x) { toast("The browser gave no 2D context, so it cannot make a snapshot of the drawing.", "error"); return false; }
-  x.fillStyle = "#110f16"; x.fillRect(0, 0, c.width, c.height);
+  x.fillStyle = tok("--canvas"); x.fillRect(0, 0, c.width, c.height);
   x.setTransform(scale, 0, 0, scale, -reg.x * scale, -reg.y * scale);
   for (const it of sv.items) drawCardSnapshot(sv, x, it, reg);
   x.setTransform(1, 0, 0, 1, 0, 0);
@@ -135,10 +136,10 @@ function drawCardSnapshot(sv: SpaceView, x: CanvasRenderingContext2D, it: SpaceC
   if (!el) return;
   const cr = new DOMRect(it.x, it.y, el.offsetWidth, el.offsetHeight);
   if (cr.right < reg.x || cr.x > reg.right || cr.bottom < reg.y || cr.y > reg.bottom) return;
-  x.fillStyle = "#1c1924"; x.fillRect(cr.x, cr.y, cr.width, cr.height);
-  x.fillStyle = "#aba4b5"; x.font = "14px monospace"; x.fillText(it.title, cr.x + 6, cr.y + 14);
+  x.fillStyle = tok("--surface"); x.fillRect(cr.x, cr.y, cr.width, cr.height);
+  x.fillStyle = tok("--muted"); x.font = "14px monospace"; x.fillText(it.title, cr.x + 6, cr.y + 14);
   const pr = pictureRect(sv, it);
   const pic = el.querySelector<HTMLImageElement | HTMLCanvasElement | HTMLVideoElement>(".card-media img, .card-media canvas, .card-media video");
   if (pr && pic) { try { x.drawImage(pic, pr.x, pr.y, pr.width, pr.height); } catch { /* not loaded */ } }
-  if (it.kind === "text") { x.fillStyle = "#ece6da"; x.fillText(String(it.meta.text).slice(0, 80), cr.x + 8, cr.y + 40); }
+  if (it.kind === "text") { x.fillStyle = tok("--text"); x.fillText(String(it.meta.text).slice(0, 80), cr.x + 8, cr.y + 40); }
 }

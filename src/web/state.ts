@@ -22,7 +22,9 @@ export type LocalEvent =
   /** Move the view of the space to a card, and mark it. */
   | (Scope & { type: "highlight-item"; itemId: string })
   /** Open a render in the space. */
-  | (Scope & { type: "focus-render"; renderId: string });
+  | (Scope & { type: "focus-render"; renderId: string })
+  /** The list of extensions of the view loaded. */
+  | (Scope & { type: "extensions-loaded" });
 
 /** Each event that a listener of onEvent gets: from the server, or from the client itself. */
 export type ClientEvent = ServerEvent | LocalEvent;

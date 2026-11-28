@@ -28,8 +28,10 @@ const frameRef = z.object({ token: z.string(), kind: z.literal("frame"), renderI
 const rangeRef = z.object({ token: z.string(), kind: z.literal("range"), renderId: z.string(), frameIn: z.number(), frameOut: z.number(), loop: z.boolean() });
 const renderRef = z.object({ token: z.string(), kind: z.literal("render"), renderId: z.string() });
 const assetRef = z.object({ token: z.string(), kind: z.literal("asset"), hash: z.string(), name: z.string() });
+/** An item that an extension gives to the menu: a frame of a board, a document. */
+const extRef = z.object({ token: z.string(), kind: z.literal("ext"), ext: z.string(), id: z.string() });
 
-export const Ref = z.discriminatedUnion("kind", [frameRef, rangeRef, renderRef, assetRef]);
+export const Ref = z.discriminatedUnion("kind", [frameRef, rangeRef, renderRef, assetRef, extRef]);
 export type Ref = z.infer<typeof Ref>;
 
 /** The state of the player that the built-in references read. */
@@ -96,7 +98,7 @@ function at(r: RenderFacts, f: number): string {
 }
 
 /** The line that the agent reads for a reference to a render. */
-export function renderRefLine(ref: Exclude<Ref, { kind: "asset" }>, r: RenderFacts): string {
+export function renderRefLine(ref: Exclude<Ref, { kind: "asset" | "ext" }>, r: RenderFacts): string {
   const of = renderLabel(r);
   if (ref.kind === "render") return `${ref.token}: ${of}, ${r.info?.frames ?? "?"} frames.`;
   if (ref.kind === "frame") return `${ref.token}: ${at(r, ref.frame)} of ${of}. \`cograph frame ${r.id.slice(0, 8)} ${ref.frame}\` writes the image.`;
@@ -121,7 +123,7 @@ export function mentionQuery(before: string): { at: number; query: string } | nu
   return { at, query: m[1].replace(/^\[/, "") };
 }
 
-export type RefKind = "render" | "asset";
+export type RefKind = "render" | "asset" | "item";
 
 /**
  * The names of the renders and the assets in the @ menu, with no two the
@@ -170,4 +172,25 @@ export function refsInText(text: string, known: Ref[]): Ref[] {
 export function unknownBracketTokens(text: string, refs: Ref[]): string[] {
   const tokens = new Set(refs.map((r) => r.token));
   return [...new Set(text.match(/@\[[^\]\n]+\]/g) ?? [])].filter((t) => !tokens.has(t));
+}
+
+/**
+ * The name of an asset in the @ menu: the file name of its path in a branch
+ * (the name that a person or an agent gave it, for example mainCharacter.png
+ * for assets/images/mainCharacter.png), or else its name in the store.
+ */
+export function assetMenuName(a: { name: string; branches: { branch: string; path: string }[] }, parts = 1): string {
+  // An extension keeps an image for an item; that path is not a name that a person gave.
+  const path = a.branches.find((b) => b.path && b.branch !== "extensions")?.path;
+  return path ? path.split("/").slice(-parts).join("/") || a.name : a.name;
+}
+
+/**
+ * The menu names of the assets: the file name, or the folder and the file
+ * name when two assets have the same file name (walkClip/072.jpg and
+ * walkClipFirst/072.jpg).
+ */
+export function assetMenuNames(list: { name: string; branches: { branch: string; path: string }[] }[]): string[] {
+  const short = list.map((a) => assetMenuName(a));
+  return list.map((a, i) => (short.filter((n) => n === short[i]).length > 1 ? assetMenuName(a, 2) : short[i]));
 }

@@ -1,7 +1,7 @@
 /** The tabs of the right column, and what the overview tab of a project shows. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fitPaneOf, hasPane, isPane, paneView, panesOf } from "../src/web/panes.ts";
+import { extPaneId, fitPaneOf, hasPane, isPane, paneView, panesOf, setExtPanes } from "../src/web/panes.ts";
 import { mainRenders, queueRows, threadCounts } from "../src/web/overviewdata.ts";
 import type { MainView, Merge, Render, Thread } from "../src/api/types.ts";
 
@@ -13,11 +13,30 @@ const render = (id: string, status: Render["status"]): Render => ({ id, status }
 
 test("a thread view has the space and the assets, and a project view has the overview and the project tabs", () => {
   assert.deepEqual(panesOf("t1").map((x) => x.id), ["space", "assets"]);
-  assert.deepEqual(panesOf(null).map((x) => x.id), ["overview", "main", "assets", "artifacts", "fleet"]);
+  assert.deepEqual(panesOf(null).map((x) => x.id), ["overview", "main", "assets", "artifacts", "fleet", "extensions"]);
   assert.equal(hasPane("t1", "main"), false);
   assert.equal(hasPane(null, "space"), false);
   assert.equal(isPane("overview"), true);
   assert.equal(isPane("nope"), false);
+});
+
+test("the panels of extensions are tabs after the tabs of cograph, in the views that they name", () => {
+  const fx = extPaneId("user", "render-fx", "main");
+  const tl = extPaneId("project", "timeline", "edit");
+  assert.equal(fx, "ext:h.render-fx.main");
+  assert.equal(tl, "ext:p.timeline.edit");
+  assert.equal(isPane(fx), true);
+  assert.equal(isPane("ext:h.render-fx"), false);
+  assert.equal(isPane("ext:x.a.b"), false);
+  setExtPanes([{ id: fx, label: "fx" }], [{ id: fx, label: "fx" }, { id: tl, label: "timeline" }]);
+  try {
+    assert.deepEqual(panesOf("t1").map((x) => x.id), ["space", "assets", fx]);
+    assert.deepEqual(panesOf(null).map((x) => x.id).slice(-2), [fx, tl]);
+    assert.equal(hasPane("t1", tl), false);
+    assert.equal(fitPaneOf("t1", tl, { thread: "space", project: "overview" }), "space");
+  } finally {
+    setExtPanes([], []);
+  }
 });
 
 test("a tab that the view does not have gives the last tab of that view", () => {

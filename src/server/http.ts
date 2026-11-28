@@ -24,6 +24,13 @@ import { reviewRoutes } from "./routes/review.js";
 import { changeRoutes } from "./routes/changes.js";
 import { workerRoutes } from "./routes/workers.js";
 import { skillRoutes } from "./routes/skills.js";
+import { extensionRoutes } from "./routes/extensions.js";
+import { serveExtFile, unwatchAll, watchHome } from "./ext/serve.js";
+import { roomUpgrade } from "./ext/roomws.js";
+import { serveSiteFile } from "./ext/sites.js";
+import { roomRoutes } from "./routes/rooms.js";
+import { extChatRoutes } from "./routes/extchat.js";
+import { secretRoutes } from "./routes/secrets.js";
 
 export type { Services };
 export { publicThread } from "./app.js";
@@ -60,7 +67,8 @@ function serveStatic(req: IncomingMessage, res: ServerResponse, url: URL, fontFi
   if (url.pathname.startsWith("/fonts/")) {
     const f = fontFiles.get(basename(url.pathname));
     if (!f) throw new HttpError(404, "no such font");
-    return serveFile(req, res, f, { cache: true, trusted: true });
+    // The panels of extensions have no origin, and a font loads with CORS.
+    return serveFile(req, res, f, { cache: true, trusted: true, headers: { "access-control-allow-origin": "*" } });
   }
   const rel = url.pathname === "/" ? "index.html" : url.pathname.slice(1);
   const f = inside(webRoot, rel);
@@ -73,6 +81,8 @@ function makeHandler(s: Services, routes: CompiledRoute[]) {
   return async (req: IncomingMessage, res: ServerResponse) => {
     const url = new URL(req.url ?? "/", "http://localhost");
     try {
+      if (url.pathname.startsWith("/ext/")) return serveExtFile(s.app, req, res, url);
+      if (url.pathname.startsWith("/site/")) return serveSiteFile(s.app, req, res, url);
       if (!url.pathname.startsWith("/api/")) return serveStatic(req, res, url, fontFiles);
       const actor = s.app.actorFor(bearer(req, url));
       for (const r of routes) {
@@ -99,6 +109,7 @@ function makeUpgrade(s: Services) {
   const wss = new WebSocketServer({ noServer: true });
   return (req: IncomingMessage, socket: Duplex, head: Buffer) => {
     const url = new URL(req.url ?? "/", "http://localhost");
+    if (roomUpgrade(s.app, req, socket, head)) return;
     if (url.pathname !== "/ws") { socket.destroy(); return; }
     const actor = s.app.actorFor(bearer(req, url));
     if (!actor || actor.kind !== "person") { socket.write("HTTP/1.1 401 Unauthorized\r\n\r\n"); socket.destroy(); return; }
@@ -146,14 +157,17 @@ function makeListener(port: number, handler: ReturnType<typeof makeHandler>, onU
     close() {
       for (const server of servers.values()) { server.close(); server.closeAllConnections(); }
       servers.clear();
+      // A recursive watch of Linux holds the process open: the server stops it.
+      unwatchAll();
     },
   };
 }
 
 export async function startHttp(s: Services, hosts: string[]): Promise<Listener> {
   const routes = compile([
-    ...fleetRoutes, ...projectRoutes, ...threadRoutes, ...spaceRoutes, ...renderRoutes, ...reviewRoutes, ...changeRoutes, ...workerRoutes, ...skillRoutes,
+    ...fleetRoutes, ...projectRoutes, ...threadRoutes, ...spaceRoutes, ...renderRoutes, ...reviewRoutes, ...changeRoutes, ...workerRoutes, ...skillRoutes, ...extensionRoutes, ...roomRoutes, ...extChatRoutes, ...secretRoutes,
   ]);
+  watchHome(s.app);
   const listener = makeListener(s.app.config.port, makeHandler(s, routes), makeUpgrade(s));
   await listener.listen(hosts);
   return listener;

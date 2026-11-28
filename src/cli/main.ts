@@ -28,6 +28,8 @@ import { errorMessage } from "../node/errors.js";
 import { api, clientConfig, die, download, joinFleet } from "./api.js";
 import { InventoryFeed, cmdProbe, cmdTools } from "./tools.js";
 import { cmdSkills } from "./skills.js";
+import { cmdExt } from "./ext.js";
+import { cmdEnv } from "./env.js";
 import { cmdTranscribe } from "./transcribe.js";
 import { Artifact, Change, Drawover, FleetInfo, Materialized, Note, Ok, Render, RenderWait, SpaceCard, SpaceItem, Thread, Uploaded, WorkerJob } from "../api/types.js";
 
@@ -114,6 +116,29 @@ Make a skill (agents): read "Make a skill" in the cograph skill first.
   cograph skills scout "<what the skill does>"
                                    a subagent that reads the web and runs no code finds public skills and
                                    scripts: the URL, the license and a note for each
+
+Secrets (agents): API keys that people keep on the server, for the fleet, a project or a thread.
+  cograph env                      the names of the secrets that this thread gets. Read $NAME; never print a value
+  cograph env exec -- <command>    run a command with the secrets (for a secret set after this session started)
+  cograph env set <NAME> --scope fleet|project|thread    (people) the value comes on stdin
+
+Extensions (agents): panels, actions, skills and themes that people add to cograph. Read \`cograph ext guide\` first.
+  cograph ext list [--all]         the extensions that this thread sees, or each one of the server
+  cograph ext new <name> --scope user|fleet|project
+                                   make the folder of an extension
+  cograph ext check <name>         find the problems, and load its panels again in each browser
+  cograph ext shot <name> [--panel ID]
+                                   a picture of a panel, as a person sees it
+  cograph ext logs <name>          the errors of its panels and its actions
+  cograph ext run <name> <action> [--input '<json>']
+                                   run an action of an extension
+  cograph ext share|unshare <name> <client>, cograph ext scope <name> user|fleet, cograph ext theme <name>|off
+  cograph ext room <name> [<room>] [--append '<json>']
+                                   read or write a room: what people have open in a panel changes at once
+  cograph ext items <name> [--set '<json list>']
+                                   the items that an extension gives to the @ menu of the chat
+  cograph ext bundle <name> <entry.js>
+                                   bundle a panel script and its npm packages into one file
 `;
 
 interface Args {
@@ -130,7 +155,7 @@ function parseArgs(argv: string[]): Args {
     if (a === "--") { out.rest = argv.slice(i + 1); break; }
     if (a.startsWith("--")) {
       const [k, v] = a.slice(2).split("=", 2);
-      const takesValue = v === undefined && i + 1 < argv.length && !argv[i + 1].startsWith("-") && !["draft", "check", "all", "no-wait", "no-agents", "no-review", "demo", "force", "quiet", "fresh", "json"].includes(k);
+      const takesValue = v === undefined && i + 1 < argv.length && !argv[i + 1].startsWith("-") && !["draft", "check", "all", "no-wait", "no-agents", "no-review", "demo", "force", "quiet", "fresh", "json", "replace"].includes(k);
       const val = v ?? (takesValue ? argv[++i] : true);
       if (multi.has(k)) out.flags[k] = [...((out.flags[k] as string[]) ?? []), String(val)];
       else out.flags[k] = val;
@@ -294,6 +319,17 @@ async function storeWorkingAssets(root: string, pid: string): Promise<string[]> 
   return changed;
 }
 
+/** Stop the commit when a staged file holds the value of a secret. The server says only the names. */
+async function refuseSecrets(root: string) {
+  const diff = spawnSync("git", ["diff", "--cached", "--no-color", "-U0", "HEAD"], { cwd: root, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 }).stdout ?? "";
+  const added = diff.split("\n").filter((l) => l.startsWith("+") && !l.startsWith("+++")).join("\n");
+  if (!added) return;
+  const r = await api("POST", "/api/secrets/scan", z.object({ found: z.array(z.string()) }), { text: added });
+  if (!r.found.length) return;
+  git(["reset", "-q"], root);
+  die(`nothing was committed: a file holds the value of the secret ${r.found.join(", ")}. Read $${r.found[0]} from the environment instead, and remove the value from the file`);
+}
+
 async function commitChange(root: string, reason: string, opts: { notes?: string[]; kind?: string; script?: string | null; force?: boolean }): Promise<string | null> {
   const pid = projectId();
   formatProject(root);
@@ -307,6 +343,7 @@ async function commitChange(root: string, reason: string, opts: { notes?: string
   for (const s of saved) console.log(`stored the new version of the working file ${s}`);
   const before = git(["rev-parse", "HEAD"], root);
   git(["add", "-A"], root);
+  await refuseSecrets(root);
   const merging = existsSync(join(git(["rev-parse", "--git-dir"], root), "MERGE_HEAD"));
   const raw = spawnSync("git", ["diff", "--cached", "--raw", "--no-abbrev", "HEAD"], { cwd: root, encoding: "utf8" }).stdout.trim();
   if (!raw && !merging) { console.log("nothing to commit"); return null; }
@@ -795,6 +832,8 @@ export async function main(argv: string[]): Promise<number> {
     case "sync": return cmdSync();
     case "ask": return cmdAsk(a);
     case "skills": return cmdSkills({ words: a._.slice(1), app: str(a.flags.app), scope: str(a.flags.scope), description: str(a.flags.description), message: str(a.flags.m), project: str(a.flags.project) });
+    case "ext": return cmdExt({ words: a._.slice(1), flags: a.flags });
+    case "env": return cmdEnv(a._.slice(1), a.flags, a.rest);
     case "transcribe": return cmdTranscribe(a._[1], str(a.flags.o), str(a.flags.model));
     default: die(`unknown command "${cmd}". Run \`cograph help\`.`);
   }

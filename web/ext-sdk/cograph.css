@@ -1,0 +1,73 @@
+/* The base look of an extension panel: the fonts, the color tokens and the
+   controls of cograph. The client sends the tokens of the theme of the
+   person when the panel starts and when the theme changes, so a panel that
+   uses var(--…) follows the theme. The values below are the colors of
+   cograph, for a page that is open with no client. */
+
+@font-face { font-family: "DejaVu Sans Mono"; src: local("DejaVu Sans Mono"), url("/fonts/DejaVuSansMono.ttf") format("truetype"); }
+@font-face { font-family: "DejaVu Sans Mono"; font-weight: bold; src: local("DejaVu Sans Mono Bold"), url("/fonts/DejaVuSansMono-Bold.ttf") format("truetype"); }
+
+:root {
+  --bg: #14121a; --surface: #1c1924; --surface-alt: #252130; --border: #3a3547; --line: #2f2b3a;
+  --text: #ece6da; --muted: #aba4b5; --subtle: #7d7690; --faint: #4a4558;
+  --accent: #ff48b0; --accent-dim: #5c1e44;
+  --success: #82d8d5; --info: #62a8e5; --warning: #ffe800; --danger: #f15060;
+  --working: #ff48b0; --code: #ffe800; --user-bg: #1f1a26;
+  --sunken: #100e15; --canvas: #110f16; --stage: #0e0c12; --grid: #2a2633;
+  --success-dim: #1e3a39; --warning-dim: #6b5f00; --danger-text: #f8a8b0;
+  --row: 18px;
+  font-family: "DejaVu Sans Mono", ui-monospace, Menlo, monospace;
+  font-size: 13px;
+  line-height: var(--row);
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+/* The classes below set display; an element with the hidden attribute stays hidden. */
+[hidden] { display: none !important; }
+html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--text); }
+body { padding: 4px 6px; }
+a { color: var(--accent); text-decoration: none; }
+.dim { color: var(--subtle); }
+.muted { color: var(--muted); }
+.err { color: var(--danger-text); }
+.warn { color: var(--warning); }
+.ok { color: var(--success); }
+.spacer { flex: 1; }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.col { display: flex; flex-direction: column; gap: 6px; }
+.grow { flex: 1; min-width: 0; }
+pre, code { font-family: inherit; }
+code { color: var(--code); }
+h1, h2, h3 { font-size: inherit; margin: 10px 0 4px; color: var(--muted); text-transform: lowercase; font-weight: normal; }
+
+button, select, input, textarea {
+  font: inherit; color: inherit; background: var(--surface-alt); border: 1px solid var(--border);
+  border-radius: 0; padding: 2px 8px; min-height: var(--row);
+}
+button { cursor: pointer; }
+button:hover { border-color: var(--accent); }
+button:disabled { opacity: .4; cursor: default; border-color: var(--border); }
+button.primary, button.on { background: var(--accent-dim); border-color: var(--accent); }
+button.ok { background: var(--success-dim); border-color: var(--success); color: inherit; }
+button.danger { border-color: var(--danger); color: var(--danger-text); }
+button.small { padding: 0 6px; font-size: 12px; }
+button.link { background: none; border: none; color: var(--accent); padding: 0; }
+input[type=range] { padding: 0; accent-color: var(--accent); background: none; border: none; }
+input[type=checkbox], input[type=radio] { min-height: 0; accent-color: var(--accent); }
+input[type=color] { padding: 0 2px; width: 4ch; }
+.input, input[type=text], input[type=number], textarea { background: var(--sunken); }
+label { color: var(--muted); }
+
+/* A box: a group with its title on the top border, as in the client. */
+.box { position: relative; border: 1px solid var(--line); margin: 12px 0 6px; padding: 10px 8px 6px; }
+.box-title { position: absolute; top: calc(var(--row) / -2); left: 8px; background: var(--bg); padding: 0 4px; color: var(--muted); text-transform: lowercase; }
+.box-title::before { content: "┤ "; color: var(--line); }
+.box-title::after { content: " ├"; color: var(--line); }
+
+/* Media: a frame or a video on the stage color. */
+.stage { background: var(--stage); border: 1px solid var(--line); display: block; max-width: 100%; }
+.list { display: flex; flex-direction: column; }
+.list > * { padding: 2px 0; border-bottom: 1px solid var(--line); }
+.chip { display: inline-flex; gap: 4px; border: 1px solid var(--border); padding: 0 4px; }
+.chip.on { border-color: var(--accent); color: var(--accent); }

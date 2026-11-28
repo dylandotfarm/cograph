@@ -2,11 +2,11 @@
  * The dot grid behind the cards of a space. Each dot is at a fixed point of
  * the canvas, so a person can see where they are while they pan and zoom.
  */
+import { tok } from "../theme.js";
+
 /** The space between the dots of the grid, in canvas pixels, at zoom 1. */
 export const GRID = 24;
 
-/** The color of a dot. */
-const DOT = "#2a2633";
 
 /**
  * The space between the dots of the grid, in screen pixels. Far out, the grid
@@ -56,7 +56,7 @@ export function paintGrid(canvas: HTMLCanvasElement, vx: number, vy: number, k: 
   const x = canvas.getContext("2d");
   if (!x) return;
   x.clearRect(0, 0, W, H);
-  x.fillStyle = DOT;
+  x.fillStyle = tok("--grid");
   for (const d of gridDots(vx, vy, k, w, h)) {
     x.globalAlpha = d.a;
     x.beginPath();

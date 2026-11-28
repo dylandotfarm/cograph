@@ -2,3 +2,7 @@
 /assets/
 /renders/
 /.cograph/
+# Keys go in the secrets of cograph, never in a file of the project.
+.env
+.env.*
+*.pem

@@ -23,6 +23,9 @@ import { mountFleet } from "./fleet.js";
 import { mountMachine } from "./machine.js";
 import { mountOverview } from "./overview.js";
 import { hasPane, paneView } from "./panes.js";
+import { loadExtensions, syncExtensions, watchExtensions } from "./extensions.js";
+import { mountExtPanel } from "./extpanel.js";
+import { mountExtensions } from "./extmanager.js";
 
 let sidebarEl: HTMLElement, threadEl: HTMLElement, paneEl: HTMLElement, paneHead: HTMLElement;
 let unmountPane: (() => void) | null = null;
@@ -145,12 +148,16 @@ function renderPane() {
     paneEl.append(h("div.empty", null, "Pick a project on the left, or make one."));
     return;
   }
-  const m = { space: mountSpace, overview: mountOverview, main: mountMain, assets: mountAssets, fleet: mountFleet, artifacts: mountArtifacts }[state.pane];
+  const pane = state.pane;
+  if (pane.startsWith("ext:")) { unmountPane = mountExtPanel(paneEl, pane); return; }
+  const builtin = { space: mountSpace, overview: mountOverview, main: mountMain, assets: mountAssets, fleet: mountFleet, artifacts: mountArtifacts, extensions: mountExtensions };
+  const m = builtin[pane as keyof typeof builtin];
   unmountPane = m(paneEl) ?? null;
 }
 
 export function rerender() {
   if (!state.me) return;
+  syncExtensions();
   renderSidebar(sidebarEl);
   renderThread(threadEl);
   renderPane();
@@ -232,12 +239,16 @@ async function start() {
     openProject(state.projectId);
   }
   if (state.threadId) state.items = await act(() => get(`/api/threads/${state.threadId}/items`, z.array(Item))) ?? [];
+  // The tabs of the panels of extensions must be known before the tab of the address is chosen.
+  await loadExtensions();
   state.pane = hash.pane ? fitPane(state.threadId, hash.pane) : paneFor(state.threadId);
+  watchExtensions();
   connect();
   onEvent((e) => {
     if (["threads", "projects", "connection"].includes(e.type)) rerender();
     if (e.type === "item" && e.threadId === state.threadId) renderThread(threadEl, e.item);
     if (e.type === "project-chat" || e.type === "project-chat-busy") projectChatEvent(e);
+    if (e.type === "extensions-loaded") { renderPane(); renderPaneHead(); writeHash(); }
     if (e.type === "rename") {
       // The rows of past work now show the new name.
       if (state.me && state.me.name === e.from) state.me.name = e.to;

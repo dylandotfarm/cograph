@@ -11,14 +11,17 @@
  */
 import { query, tool, createSdkMcpServer, type SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
+import { join } from "node:path";
 import type { Actor } from "./app.js";
-import { HttpError } from "./app.js";
+import { HttpError, PKG_ROOT } from "./app.js";
 import { now, type ProjectMessageRow } from "./db.js";
 import type { ProjectMessage } from "../api/types.js";
 import { errorMessage } from "../node/errors.js";
 import { findClaude, inputField } from "./claude.js";
 import type { CoreServices } from "./routes/common.js";
 import * as ops from "./projectops.js";
+import { extensionPrompt, extensionTools } from "./ext/agenttools.js";
+import { redact, secretEnv } from "./secrets.js";
 
 const TOOL_PREFIX = "mcp__project__";
 
@@ -40,7 +43,9 @@ function prompt(s: CoreServices, projectId: string): string {
     "",
     `Your working directory is the main checkout of the project. Read it, but do not change it and do not commit: work reaches main only through the merge queue. To change the project, make a thread or write to one. Write the files that you make in ${ops.scratchDir(s.app, projectId)}, and deliver them with deliver_artifact.`,
     "Do not run a command that needs a password or a browser login. Tell the person which command to run instead, for example `sudo tailscale up`.",
+    "Secrets (API keys) are in your environment by name: read $NAME in a command, and never print a value. A person sets a secret in the secrets box of the fleet tab, for the fleet, the project or one thread. When a key is missing, say which name to set there; never ask a person to paste a key into the chat.",
     "Keep the answers short. Messages start with the name of the person who wrote them.",
+    ...extensionPrompt(),
   ].join("\n");
 }
 
@@ -73,7 +78,7 @@ function threadTools(c: ops.OpsCtx) {
     tool("list_threads", "Each thread of the project: its id, title, kind, state (active, approved, merged, archived), status of its agent, branch, and the commits of main that it does not have.", {}, () => answer(() => ops.listThreads(app, c.projectId))),
     tool("read_thread", "What a thread did: the last items of its chat as lines (messages, tool calls, renders, commits, events).", { thread: threadRef, last: z.number().int().optional().describe("how many items, 40 if not given") }, ({ thread, last }) => answer(() => ops.readThread(app, c.projectId, thread, last))),
     tool("message_thread", "Write a message to the agent of a thread. It starts a turn of that agent.", { thread: threadRef, text: z.string() }, ({ thread, text }) => answer(() => ops.messageThread(c, thread, text))),
-    tool("make_thread", "Make a thread on a new branch from main, and give its agent the first message.", { title: z.string().optional(), kind: z.enum(["general", "script", "board", "shot", "sequence", "sound", "edit", "skill"]).optional(), prompt: z.string().optional().describe("the first message to the agent of the thread") }, (o) => answer(() => ops.makeThread(c, o))),
+    tool("make_thread", "Make a thread on a new branch from main, and give its agent the first message.", { title: z.string().optional(), kind: z.enum(["general", "script", "board", "shot", "sequence", "sound", "edit", "skill", "extension"]).optional(), prompt: z.string().optional().describe("the first message to the agent of the thread") }, (o) => answer(() => ops.makeThread(c, o))),
     tool("settle_thread", "Settle a thread: the person is done with it, and its branch goes into the merge queue. Only when a person asks.", { thread: threadRef }, ({ thread }) => answer(() => ops.settle(c, thread))),
     tool("archive_thread", "Archive a thread: its agent stops and its worktree goes. The branch stays. Only when a person asks.", { thread: threadRef }, ({ thread }) => answer(() => ops.archive(c, thread))),
   ];
@@ -176,9 +181,11 @@ export class ProjectAgents {
     const { app } = this.s;
     const p = app.project(projectId);
     const ctx: ops.OpsCtx = { s: this.s, projectId, asker: m.actor };
-    const tools = [...fleetTools(ctx), ...threadTools(ctx), ...workTools(ctx)];
-    const env: Record<string, string> = { ...(process.env as Record<string, string>) };
+    const extCtx = { app, projectId, asker: m.actor, scratch: ops.scratchDir(app, projectId) };
+    const tools = [...fleetTools(ctx), ...threadTools(ctx), ...workTools(ctx), ...extensionTools(extCtx, answer)];
+    const env: Record<string, string> = { ...(process.env as Record<string, string>), ...secretEnv(app, { projectId, threadId: null }) };
     delete env.NODE_ENV;
+    env.COGRAPH_YJS = join(PKG_ROOT, "node_modules", "yjs", "dist", "yjs.mjs");
     const q = query({
       prompt: `${m.actor.name}: ${m.text}`,
       options: {
@@ -191,7 +198,7 @@ export class ProjectAgents {
         allowDangerouslySkipPermissions: true,
         settingSources: [],
         mcpServers: { project: createSdkMcpServer({ name: "project", tools }) },
-        allowedTools: [...tools.map((t) => TOOL_PREFIX + t.name), "Bash", "Read", "Glob", "Grep", "Write"],
+        allowedTools: [...tools.map((t) => TOOL_PREFIX + t.name), "Bash", "Read", "Glob", "Grep", "Write", "Edit"],
         systemPrompt: { type: "preset", preset: "claude_code", append: prompt(this.s, projectId) },
       },
     });
@@ -213,9 +220,9 @@ export class ProjectAgents {
       this.s.app.db.run("UPDATE projects SET agent_session = ? WHERE id = ?", m.session_id, projectId);
     } else if (m.type === "assistant") {
       for (const b of m.message?.content ?? []) {
-        if (b.type === "text" && b.text?.trim()) this.add(projectId, "assistant", ops.PROJECT_AGENT.name, { text: b.text });
+        if (b.type === "text" && b.text?.trim()) this.add(projectId, "assistant", ops.PROJECT_AGENT.name, { text: redact(this.s.app, b.text) });
         // ToolSearch only loads the schemas of the project tools; a person has nothing to read in it.
-        else if (b.type === "tool_use" && b.name !== "ToolSearch") this.add(projectId, "tool", ops.PROJECT_AGENT.name, { name: String(b.name).replace(TOOL_PREFIX, ""), summary: toolSummary(b.name, b.input) });
+        else if (b.type === "tool_use" && b.name !== "ToolSearch") this.add(projectId, "tool", ops.PROJECT_AGENT.name, { name: String(b.name).replace(TOOL_PREFIX, ""), summary: redact(this.s.app, toolSummary(b.name, b.input)) });
       }
     } else if (m.type === "result" && m.subtype !== "success") {
       this.add(projectId, "error", null, { text: `the turn stopped: ${m.subtype}` });

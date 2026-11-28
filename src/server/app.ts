@@ -93,7 +93,7 @@ export function publicThread(t: ThreadRow): Thread {
   return { ...rest, meta: JSON.parse(t.meta ?? "{}") };
 }
 
-export const THREAD_KINDS: ThreadKind[] = ["general", "script", "board", "shot", "sequence", "sound", "edit", "merge", "skill"];
+export const THREAD_KINDS: ThreadKind[] = ["general", "script", "board", "shot", "sequence", "sound", "edit", "merge", "skill", "extension"];
 
 export class App {
   readonly db: Db;

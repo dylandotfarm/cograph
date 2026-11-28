@@ -44,6 +44,29 @@ The screen has three columns: the projects and threads, the conversation of the 
 8. The tabs of the project view are on the right: **overview**, **main** (the server render of main, so each machine shows the same pixels), the asset store, the artifacts and the fleet. An artifact is a file in any format that a person asks an agent for: a PSD, an SVG, a zip of an After Effects collect, p5.js code, a script as text. It can deliver an approved item in another format.
 9. Open **fleet** to bring in other machines. The invite box shows a QR code and one command at a time: for a browser, a terminal or a render worker. The network box sets how the server is served (localhost, lan or tailscale), and the join token is under "addresses and join token". Or ask the project agent in words, for example "serve this on tailscale".
 
+## Extensions
+
+People change cograph with extensions, not with changes to its code. Ask the project agent, for example "change my colors to this palette", "make me a panel where I add effects to a render", or "make a timeline editor for the team". The agent builds an extension, checks it, takes a picture of it, and fixes it. You keep the extension when cograph updates.
+
+An extension is a folder with `extension.json`. It can add:
+
+- **panels**: tabs in the right column. A panel is an HTML page in a sandboxed frame. It uses the SDK (`/ext-sdk/cograph.js`) to call the API as the person, to read and write the files of a thread, to run actions, and to write to the agents.
+- **actions**: scripts that the server runs for a panel, a person or an agent, for example ffmpeg on a render.
+- **skills**: instructions that let the agents use the extension too.
+- **a theme**: the color tokens of the client, for each person who chooses it.
+
+The scope says who sees an extension:
+
+| Scope | Where it is | Who sees it |
+| --- | --- | --- |
+| user | `~/.cograph/extensions/` | the owner, and the people the owner shares it with |
+| fleet | `~/.cograph/extensions/` | each person of the fleet |
+| project | `extensions/` of the project | each person of the project. It lands through a thread and the merge queue. |
+
+The **extensions** tab of the project view lists them, shows the log of each one, and sets your theme. Other people's user extensions are at the end of the list, so you can add one to yours. Or ask the project agent: "did somebody make a panel for X?"
+
+[web/ext-sdk/GUIDE.md](web/ext-sdk/GUIDE.md) is the guide that agents read. It is the contract of API version 1. `web/ext-sdk/cograph.d.ts` has the types of the SDK.
+
 ## Commands
 
 ```
@@ -75,4 +98,5 @@ The code:
 | `src/server/` | The server: database, threads and agent sessions, renders, review and the reviewer agent, change log, merge queue, asset store, HTTP and WebSocket. |
 | `src/cli/` | The `cograph` command. |
 | `src/web/` | The browser client. |
+| `src/server/ext/`, `src/extsdk/`, `web/ext-sdk/` | Extensions: the registry, the check, the actions and the panel files on the server; the SDK of the panels; the guide, the types and the base style of the panels. |
 | `templates/` | The project template, the demo project, and the skills that each project ships to its agents. |

@@ -31,6 +31,16 @@ export function addFileToChat(file: File) {
   composerInput?.focus();
 }
 
+/** Put words at the end of the text of the composer, for example a reference that a panel gives. */
+export function insertIntoComposer(text: string) {
+  if (!composerInput) return;
+  const ta = composerInput;
+  ta.value = ta.value && !/\s$/.test(ta.value) ? `${ta.value} ${text}` : `${ta.value}${text}`;
+  ta.dispatchEvent(new Event("input"));
+  ta.focus();
+  ta.setSelectionRange(ta.value.length, ta.value.length);
+}
+
 /** Put a drawover or a card into the composer of a thread. */
 export function addToChat(threadId: string, chip: Chip) {
   const list = chips.get(threadId) ?? [];

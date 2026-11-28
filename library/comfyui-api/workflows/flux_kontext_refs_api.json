@@ -1,0 +1,20 @@
+{
+  "1": {"class_type": "UNETLoader", "inputs": {"unet_name": "flux1-dev-kontext_fp8_scaled.safetensors", "weight_dtype": "default"}},
+  "2": {"class_type": "DualCLIPLoader", "inputs": {"clip_name1": "clip_l.safetensors", "clip_name2": "t5xxl_fp8_e4m3fn_scaled.safetensors", "type": "flux"}},
+  "3": {"class_type": "VAELoader", "inputs": {"vae_name": "ae.safetensors"}},
+  "10": {"class_type": "LoadImage", "_meta": {"title": "Ref1"}, "inputs": {"image": "ref1.png"}},
+  "11": {"class_type": "LoadImage", "_meta": {"title": "Ref2"}, "inputs": {"image": "ref2.png"}},
+  "12": {"class_type": "LoadImage", "_meta": {"title": "Ref3"}, "inputs": {"image": "ref3.png"}},
+  "13": {"class_type": "ImageStitch", "inputs": {"image1": ["10", 0], "image2": ["11", 0], "direction": "right", "match_image_size": true, "spacing_width": 0, "spacing_color": "white"}},
+  "14": {"class_type": "ImageStitch", "inputs": {"image1": ["13", 0], "image2": ["12", 0], "direction": "right", "match_image_size": true, "spacing_width": 0, "spacing_color": "white"}},
+  "15": {"class_type": "FluxKontextImageScale", "inputs": {"image": ["14", 0]}},
+  "16": {"class_type": "VAEEncode", "inputs": {"pixels": ["15", 0], "vae": ["3", 0]}},
+  "20": {"class_type": "CLIPTextEncode", "_meta": {"title": "Positive"}, "inputs": {"text": "the woman from the first image, wearing the outfit from the second image, standing in the place from the third image", "clip": ["2", 0]}},
+  "21": {"class_type": "ReferenceLatent", "inputs": {"conditioning": ["20", 0], "latent": ["16", 0]}},
+  "22": {"class_type": "FluxGuidance", "inputs": {"conditioning": ["21", 0], "guidance": 2.5}},
+  "23": {"class_type": "ConditioningZeroOut", "inputs": {"conditioning": ["20", 0]}},
+  "24": {"class_type": "EmptySD3LatentImage", "_meta": {"title": "Size"}, "inputs": {"width": 1024, "height": 1024, "batch_size": 1}},
+  "25": {"class_type": "KSampler", "_meta": {"title": "Sampler"}, "inputs": {"seed": 1, "steps": 20, "cfg": 1, "sampler_name": "euler", "scheduler": "simple", "denoise": 1, "model": ["1", 0], "positive": ["22", 0], "negative": ["23", 0], "latent_image": ["24", 0]}},
+  "26": {"class_type": "VAEDecode", "inputs": {"samples": ["25", 0], "vae": ["3", 0]}},
+  "27": {"class_type": "SaveImage", "_meta": {"title": "Save"}, "inputs": {"filename_prefix": "refs", "images": ["26", 0]}}
+}

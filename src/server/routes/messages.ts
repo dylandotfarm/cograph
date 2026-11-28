@@ -15,6 +15,8 @@ import { describe as describeDrawover } from "../drawover.js";
 import { publicRender, renderRow } from "../renders.js";
 import { readManifest } from "../store.js";
 import { Ref, hasToken, renderRefLine } from "../../api/refs.js";
+import { locate } from "../ext/registry.js";
+import { readItems } from "../ext/items.js";
 import { UNTITLED, nameThread } from "../title.js";
 import type { Ok } from "../../api/types.js";
 import { inProject, isRecord, json, list, MIME, person, recordAsset, type Ctx } from "./common.js";
@@ -109,7 +111,7 @@ function addRefs(c: Ctx, t: ThreadRow, refs: unknown[], m: Draft) {
     if (!parsed.success) throw new HttpError(400, "a reference of the message is not valid");
     const ref = parsed.data;
     if (!hasToken(m.display.text, ref.token) || lines.some((l) => l.startsWith(`${ref.token}:`))) continue;
-    lines.push(ref.kind === "asset" ? assetRefLine(c, t, ref) : renderRefLine(ref, projectRender(c, t, ref.renderId)));
+    lines.push(ref.kind === "asset" ? assetRefLine(c, t, ref) : ref.kind === "ext" ? extRefLine(c, t, ref, m) : renderRefLine(ref, projectRender(c, t, ref.renderId)));
   }
   if (lines.length) m.text += `\n\nReferences:\n${lines.map((l) => `- ${l}`).join("\n")}`;
 }
@@ -118,6 +120,15 @@ function projectRender(c: Ctx, t: ThreadRow, id: string) {
   const r = publicRender(renderRow(c.s.app, id));
   if (r.project_id !== t.project_id) throw new HttpError(400, "the render is not in this project");
   return r;
+}
+
+/** The line of an item of an extension: its label, its text, and its image, which the agent sees. */
+function extRefLine(c: Ctx, t: ThreadRow, ref: Extract<Ref, { kind: "ext" }>, m: Draft): string {
+  const loc = locate(c.s.app, ref.ext);
+  const item = readItems(c.s.app, loc, t.project_id).find((i) => i.id === ref.id);
+  if (!item) throw new HttpError(400, `the extension "${loc.name}" has no item "${ref.id}" now`);
+  if (item.image && c.s.app.store.has(item.image) && m.images.length < 12) m.images.push({ path: c.s.app.store.pathOf(item.image), mime: c.s.app.db.get<{ mime: string | null }>("SELECT mime FROM assets WHERE hash = ?", item.image)?.mime ?? "image/png" });
+  return `${ref.token}: ${item.label}, an item of the extension "${loc.name}" (${loc.scope}).${item.image ? " Its image is with this message." : ""} ${item.text}`;
 }
 
 function assetRefLine(c: Ctx, t: ThreadRow, ref: Extract<Ref, { kind: "asset" }>): string {

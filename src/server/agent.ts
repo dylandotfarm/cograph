@@ -15,6 +15,7 @@ import { errorMessage } from "../node/errors.js";
 import { findClaude, imageBlock, inputField, type UserContent } from "./claude.js";
 import { summarizeTurn } from "./summary.js";
 import { recountBehind } from "./behind.js";
+import { redact, secretEnv } from "./secrets.js";
 
 interface Queued {
   text: string;
@@ -33,6 +34,7 @@ export function preamble(t: ThreadRow): string {
     edit: "This thread assembles edit.json. Deliver the formats that a person asks for as artifacts.",
     merge: "This thread merges an approved branch into main. Read the change logs of both sides with `cograph changes`, and keep the intent of both.",
     skill: "This thread writes or changes a skill for the skill library. Read the part \"Make a skill\" of the `cograph` skill. Start the skill with `cograph skills new <name> --scope all` and write it in the folder that the command prints, not in your worktree. To learn from public skills and scripts, run `cograph skills scout \"<what the skill does>\"`: it returns URLs, licenses and notes. Never run code from a source that you did not read. Write the sources in `source` of skill.json. Finish with `cograph skills submit <name> -m \"<why>\"`. A person approves the skill.",
+    extension: "This thread builds or changes an extension of cograph: a panel, an action, a skill for agents, or a theme. Read `cograph ext guide` first. A project extension goes in extensions/<name>/ of your worktree (`cograph ext new <name> --scope project`) and lands with `cograph change` and the merge queue, like other work. After each change run `cograph ext check <name>` and `cograph ext shot <name>`, and read the PNG. `cograph ext logs <name>` has the errors of the panel in the browsers of people. Never change the code of cograph itself.",
     general: "",
   };
   return [
@@ -45,6 +47,7 @@ export function preamble(t: ThreadRow): string {
     "Read the `cograph` skill before you start, and the `cograph-format` skill before you write a project file.",
     "When a request names an app or needs one (Premiere, After Effects, Blender, Nuke and others), run `cograph skills find \"<the request>\"` first, then `cograph skills read <name>` for each skill that you need, and follow it. The tool skills are in a library on the server, not in your skill list.",
     "When a person asks you to make a skill (\"log the thought process behind that effect as a skill\", \"watch this video and make a skill for it\"), read the part \"Make a skill\" of the `cograph` skill first.",
+    "Extensions add panels, actions, skills and themes to cograph. `cograph ext list` shows the extensions that you can use; run their actions with `cograph ext run`. When a person asks you to change cograph itself (a panel, a tool, the colors), build an extension: read `cograph ext guide` first.",
     "Run `cograph files` first: it lists the notes in docs/, the assets that people supplied (with the family inside each font file), the artifacts and the source. Read docs/, brief.md and script.md. When a person names a file loosely (\"use Some Font\"), match it to these files yourself, and ask if two could match. When a person tells you something a later agent must know (the brand colour, a type rule), write it in docs/ and commit it.",
     "The loop:",
     "1. Change the project files. Run `cograph validate` after each change.",
@@ -58,6 +61,7 @@ export function preamble(t: ThreadRow): string {
     "Messages start with the name of the person who wrote them. Several people can write to this thread.",
     "When you need an answer from a person before you can continue, run `cograph ask \"<question>\"`, then stop the turn. Do not use it for a turn that only reports what you did.",
     "Never merge a branch and never push. An approval by a person puts the branch into the merge queue.",
+    "Secrets (API keys) are in your environment by name: `cograph env` lists the names. Read $NAME in a command or a script, and never print a value. When a key is missing, say which name a person must set in the secrets box of the fleet tab; never ask a person to paste a key into the chat.",
   ].join("\n");
 }
 
@@ -153,11 +157,15 @@ class Session {
     const binDir = join(PKG_ROOT, "bin");
     const env: Record<string, string> = {
       ...(process.env as Record<string, string>),
+      // The secrets of the fleet, the project and the thread. The variables of cograph go after them, so a secret cannot take their place.
+      ...secretEnv(app, { projectId: t.project_id, threadId: t.id }),
       COGRAPH_URL: `http://127.0.0.1:${app.config.port}`,
       COGRAPH_TOKEN: t.token,
       COGRAPH_THREAD_ID: t.id,
       COGRAPH_PROJECT_ID: t.project_id,
       PATH: `${binDir}:${process.env.PATH ?? ""}`,
+      // Yjs, for a script that changes a shared document of an extension room.
+      COGRAPH_YJS: join(PKG_ROOT, "node_modules", "yjs", "dist", "yjs.mjs"),
     };
     delete env.NODE_ENV;
     const resume = t.session_id && existsSync(t.worktree) ? t.session_id : undefined;
@@ -221,9 +229,9 @@ class Session {
         // The work of a subagent goes under the tool call that started it.
         const parent = m.parent_tool_use_id ? this.toolItems.get(m.parent_tool_use_id) : undefined;
         for (const b of m.message?.content ?? []) {
-          if (b.type === "text" && b.text?.trim()) app.addItem(tid, "assistant", "agent", { text: b.text, parent });
+          if (b.type === "text" && b.text?.trim()) app.addItem(tid, "assistant", "agent", { text: redact(app, b.text), parent });
           else if (b.type === "tool_use") {
-            const row = app.addItem(tid, "tool", "agent", { name: b.name, summary: summarize(b.name, b.input, cwd), status: "running", parent });
+            const row = app.addItem(tid, "tool", "agent", { name: b.name, summary: redact(app, summarize(b.name, b.input, cwd)), status: "running", parent });
             this.toolItems.set(b.id, row.id);
           }
         }
@@ -236,7 +244,7 @@ class Session {
           if (b.type !== "tool_result") continue;
           const itemId = this.toolItems.get(b.tool_use_id);
           if (!itemId) continue;
-          const text = resultText(b.content);
+          const text = redact(app, resultText(b.content));
           app.updateItem(itemId, { status: b.is_error ? "error" : "done", output: text.length > 4000 ? text.slice(0, 4000) + "\n…" : text });
           this.toolItems.delete(b.tool_use_id);
         }

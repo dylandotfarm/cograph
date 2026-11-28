@@ -3,7 +3,7 @@
  *
  * The rows hold what is not in git: the clients of the fleet and their
  * logins, threads and their timelines, renders, notes, approvals, the change
- * log, the merge queue, the artifacts, the fleet settings and the chat of each
+ * log, the merge queue, the artifacts, the fleet settings, the secrets and the chat of each
  * project agent.
  */
 import { DatabaseSync, type SQLInputValue, type SQLOutputValue } from "node:sqlite";
@@ -221,6 +221,27 @@ CREATE TABLE IF NOT EXISTS library_changes (
   created TEXT NOT NULL,
   updated TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS extensions (
+  name TEXT PRIMARY KEY,
+  scope TEXT NOT NULL CHECK (scope IN ('user', 'fleet')),
+  owner_id TEXT NOT NULL,
+  created TEXT NOT NULL,
+  updated TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS extension_users (
+  name TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  PRIMARY KEY (name, user_id)
+);
+CREATE TABLE IF NOT EXISTS secrets (
+  scope TEXT NOT NULL CHECK (scope IN ('fleet', 'project', 'thread')),
+  scope_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  value TEXT NOT NULL,
+  set_by TEXT NOT NULL,
+  updated TEXT NOT NULL,
+  PRIMARY KEY (scope, scope_id, name)
+);
 CREATE TABLE IF NOT EXISTS workers (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
@@ -244,6 +265,15 @@ export interface UserRow {
   token_hash: string;
   created: string;
   host: string | null;
+}
+
+/** A user or fleet extension. Its files are in <home>/extensions/<name>. */
+export interface ExtensionRow {
+  name: string;
+  scope: "user" | "fleet";
+  owner_id: string;
+  created: string;
+  updated: string;
 }
 
 export interface LoginRow {

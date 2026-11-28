@@ -26,8 +26,8 @@ export const SkillMeta = z.object({
 });
 export type SkillMeta = z.infer<typeof SkillMeta>;
 
-/** Where a skill is: in `skills/` of a project, or in the library for all projects. */
-export type SkillScope = "project" | "library";
+/** Where a skill is: in `skills/` of a project, in an extension, or in the library for all projects. */
+export type SkillScope = "project" | "extension" | "library";
 
 export interface CatalogSkill {
   name: string;
@@ -36,6 +36,8 @@ export interface CatalogSkill {
   routes: SkillMeta["routes"];
   runsOn: SkillMeta["runsOn"];
   scope: SkillScope;
+  /** The folder of a skill of an extension. The other skills are in the folder of their scope. */
+  dir?: string;
 }
 
 export interface Catalog {
@@ -70,10 +72,12 @@ export function frontmatter(text: string): Record<string, string> {
 export function readSkill(dir: string, name: string, scope: SkillScope = "library"): CatalogSkill | string {
   const md = join(dir, "SKILL.md"), meta = join(dir, "skill.json");
   if (!existsSync(md)) return `${name}: the folder has no SKILL.md`;
-  if (!existsSync(meta)) return `${name}: the folder has no skill.json`;
   const fm = frontmatter(readFileSync(md, "utf8"));
   if (fm.name !== name) return `${name}: the name in the frontmatter of SKILL.md must be the name of the folder`;
   if (!fm.description) return `${name}: SKILL.md has no description in its frontmatter`;
+  // A skill of an extension drives the extension through cograph, so skill.json is optional for it.
+  if (!existsSync(meta) && scope === "extension") return { name, description: fm.description, apps: [], routes: ["file"], runsOn: "server", scope, dir };
+  if (!existsSync(meta)) return `${name}: the folder has no skill.json`;
   let raw: unknown;
   try {
     raw = JSON.parse(readFileSync(meta, "utf8"));
@@ -82,7 +86,7 @@ export function readSkill(dir: string, name: string, scope: SkillScope = "librar
   }
   const r = checkAnswer(SkillMeta, raw);
   if (!r.ok) return `${name}: skill.json is not correct: ${r.problem}`;
-  return { name, description: fm.description, apps: r.data.apps, routes: r.data.routes, runsOn: r.data.runsOn, scope };
+  return { name, description: fm.description, apps: r.data.apps, routes: r.data.routes, runsOn: r.data.runsOn, scope, ...(scope === "extension" ? { dir } : {}) };
 }
 
 /** The catalog of the skills in `dir`, in the order of the names. */

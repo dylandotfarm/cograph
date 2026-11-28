@@ -1,17 +1,18 @@
 /**
  * The @ menu of the composer. A person types `@`, and the menu shows the
  * built-in references, the approved renders of the project, the renders of
- * the thread and the assets of the project. A pick puts the reference into
+ * the thread, the assets of the project and the items of extensions. A pick puts the reference into
  * the text. When the message goes, the composer asks for the references
  * that the text uses.
  */
 import * as z from "zod/mini";
 import { h, clear, toast } from "./dom.js";
-import { get } from "./api.js";
-import { state } from "./state.js";
+import { get, mediaUrl } from "./api.js";
+import { state, onEvent } from "./state.js";
 import { playerState } from "./playerstate.js";
 import { Render, StoreAsset } from "../api/types.js";
-import { BUILTIN_HELP, BUILTIN_REFS, builtinRef, builtinsIn, hasToken, mentionQuery, refToken, renderLabel, renderRefName, uniqueRefNames, matchRank, refsInText, unknownBracketTokens, type Ref } from "../api/refs.js";
+import { ExtItem } from "../api/extensions.js";
+import { BUILTIN_HELP, BUILTIN_REFS, assetMenuNames, builtinRef, builtinsIn, hasToken, mentionQuery, refToken, renderLabel, renderRefName, uniqueRefNames, matchRank, refsInText, unknownBracketTokens, type Ref } from "../api/refs.js";
 
 interface Candidate {
   /** What the menu shows: `@start (asset)`. */
@@ -21,6 +22,30 @@ interface Candidate {
   detail: string;
   /** The reference of a render or an asset. A built-in reference reads the player when the message goes. */
   ref: Ref | null;
+  /** A small picture: an image, a frame of a video or of a render. Null for the other kinds. */
+  thumb?: string | null;
+  /** A sign for a file with no picture: a font, a sound, another file. */
+  glyph?: string;
+}
+
+/** The small picture of an asset in the store, for the menu. */
+function assetThumb(hash: string): string {
+  return mediaUrl(`/api/assets/${encodeURIComponent(hash)}/thumb`);
+}
+
+/** The picture or the sign of an asset, by its type. */
+function assetLook(a: { hash: string; mime: string | null }): { thumb: string | null; glyph?: string } {
+  const mime = a.mime ?? "";
+  if (mime.startsWith("image/") || mime.startsWith("video/")) return { thumb: assetThumb(a.hash) };
+  if (mime.startsWith("font/") || /\.(ttf|otf|woff2?)$/i.test(mime)) return { thumb: null, glyph: "Aa" };
+  if (mime.startsWith("audio/")) return { thumb: null, glyph: "♪" };
+  return { thumb: null, glyph: "▤" };
+}
+
+/** The middle frame of a render, for the menu. */
+function renderThumb(r: Render): string | null {
+  if (!r.info) return null;
+  return mediaUrl(`/api/renders/${r.id}/file/frames/${String(Math.floor(r.info.frames / 2)).padStart(5, "0")}.jpg`);
 }
 
 /** The state of the menu of one composer. Each handler of the menu gets this object. */
@@ -40,24 +65,39 @@ interface Menu {
 /** The picked references of each thread. A new composer of the thread finds them here, as it finds its draft. */
 const pickedByThread = new Map<string, Map<string, Ref>>();
 
+/** The time that the items of extensions last changed. A list loaded before it loads again. */
+let itemsChanged = 0;
+onEvent((e) => { if (e.type === "ext-items" && e.projectId === state.projectId) itemsChanged = Date.now(); });
+
 const builtins: Candidate[] = BUILTIN_REFS.map((n) => ({ shown: `@${n}`, token: `@${n}`, detail: BUILTIN_HELP[n], ref: null }));
 
 async function loadCandidates(m: Menu): Promise<Candidate[]> {
-  if (m.loaded && Date.now() - m.loaded.at < 30_000) return m.loaded.list;
+  if (m.loaded && Date.now() - m.loaded.at < 30_000 && m.loaded.at > itemsChanged) return m.loaded.list;
   const pid = state.projectId;
-  const [renders, assets] = await Promise.all([
+  const [renders, assets, items] = await Promise.all([
     get(`/api/projects/${pid}/renders?drafts=1`, z.array(Render)).catch(() => []),
     get(`/api/projects/${pid}/assets`, z.array(StoreAsset)).catch(() => []),
+    get(`/api/projects/${pid}/ext-items?thread=${m.threadId}`, z.array(ExtItem)).catch(() => []),
   ]);
   const shown = renders.filter((r) => r.status === "done" && (r.review === "approved" || r.thread_id === m.threadId));
+  // An asset that only an item of an extension uses (a thumbnail of a board) is in the menu by its item.
+  const menuAssets = assets.filter((a) => a.present && !(a.branches.length && a.branches.every((b) => b.branch === "extensions")));
+  const assetNames = assetMenuNames(menuAssets);
   const entries = [
-    ...assets.filter((a) => a.present).map((a) => ({ name: a.name, kind: "asset" as const, detail: `asset${a.branches[0] ? ` ${a.branches[0].path}` : ""}`, ref: { kind: "asset" as const, hash: a.hash, name: a.name } })),
-    ...shown.map((r) => ({ name: renderRefName(r), kind: "render" as const, detail: renderLabel(r), ref: { kind: "render" as const, renderId: r.id } })),
+    ...menuAssets.map((a, i) => {
+      // The name of the file in the project, when it has one: an agent imports a generation as assets/images/mainCharacter.png, and a person writes @mainCharacter.
+      const name = assetNames[i];
+      const path = a.branches.find((b) => b.branch !== "extensions")?.path;
+      return { name, kind: "asset" as const, detail: `asset${path ? ` ${path}` : ""}`, ref: { kind: "asset" as const, hash: a.hash, name }, ...assetLook(a) };
+    }),
+    ...shown.map((r) => ({ name: renderRefName(r), kind: "render" as const, detail: renderLabel(r), ref: { kind: "render" as const, renderId: r.id }, thumb: renderThumb(r), glyph: undefined })),
+    // The items that extensions give: a frame of a board, a document.
+    ...items.map((i) => ({ name: i.label, kind: "item" as const, detail: `${i.extName}${i.detail ? `: ${i.detail}` : ""}`, ref: { kind: "ext" as const, ext: i.ext, id: i.id }, thumb: i.image ? assetThumb(i.image) : null, glyph: i.image ? undefined : "◇" })),
   ];
   const names = uniqueRefNames(entries);
   const list = entries.map((e, i): Candidate => {
     const token = refToken(names[i]);
-    return { shown: `@${names[i]}`, token, detail: e.detail, ref: { ...e.ref, token } };
+    return { shown: `@${names[i]}`, token, detail: e.detail, ref: { ...e.ref, token }, thumb: e.thumb, glyph: e.glyph };
   });
   m.loaded = { at: Date.now(), list };
   return list;
@@ -73,7 +113,8 @@ async function update(m: Menu) {
   if (document.activeElement !== m.ta) { close(m); return; }
   m.at = q.at;
   m.shown = all.map((c) => ({ c, rank: matchRank(c.shown.slice(1), words) })).filter((x) => x.rank < 2)
-    .sort((x, y) => x.rank - y.rank).map((x) => x.c).slice(0, 10);
+    // For a tie, the shorter name first: a name that a person gave goes before a frame in a folder.
+    .sort((x, y) => x.rank - y.rank || x.c.shown.length - y.c.shown.length).map((x) => x.c).slice(0, 10);
   m.index = Math.min(m.index, Math.max(0, m.shown.length - 1));
   paint(m);
 }
@@ -83,7 +124,9 @@ function paint(m: Menu) {
   clear(m.el, m.shown.map((c, i) => h(`div.mention${i === m.index ? ".on" : ""}`, {
     // A press on the menu must not take the focus from the text.
     onmousedown: (e: Event) => { e.preventDefault(); pick(m, c); },
-  }, h("b", null, c.shown), h("span.dim", null, ` ${c.detail}`))));
+  },
+  c.thumb ? h("img.mention-thumb", { src: c.thumb, loading: "lazy", alt: "" }) : c.glyph ? h("span.mention-thumb.glyph", null, c.glyph) : null,
+  h("b", null, c.shown), h("span.dim", null, ` ${c.detail}`))));
 }
 
 function close(m: Menu) {

@@ -3,13 +3,15 @@
  * store, the system fonts, the converters, and the chat of the project agent.
  */
 import { existsSync, readFileSync, rmSync, statSync } from "node:fs";
-import { basename } from "node:path";
+import { basename, join } from "node:path";
 import type { App } from "../app.js";
 import { HttpError, publicThread } from "../app.js";
 import type { ArtifactRow, AssetRow } from "../db.js";
 import { gitOk, git } from "../git.js";
 import { readManifest } from "../store.js";
 import { renderRow } from "../renders.js";
+import { thumbnail, videoPoster } from "../thumbs.js";
+import { itemImages } from "../ext/items.js";
 import { systemFonts } from "../../node/fonts.js";
 import { parseTarget } from "../../format/types.js";
 import { exportLottie, exportOtio, exportEdl, exportNotesOtio } from "../../format/export.js";
@@ -55,6 +57,12 @@ export async function assetExplorer(app: App, pid: string): Promise<StoreAsset[]
     const list = used.get(a.hash) ?? [];
     list.push({ branch: "artifacts", path: a.name });
     used.set(a.hash, list);
+  }
+  // The image of an item that an extension gives to the @ menu keeps its file alive too.
+  for (const i of itemImages(app, pid)) {
+    const list = used.get(i.hash) ?? [];
+    list.push({ branch: "extensions", path: `${i.ext}/${i.id}` });
+    used.set(i.hash, list);
   }
   const rows = app.db.all<AssetRow>("SELECT a.* FROM assets a JOIN project_assets pa ON pa.hash = a.hash WHERE pa.project_id = ? ORDER BY a.created DESC", pid);
   return rows.map((a): StoreAsset => ({ ...a, present: app.store.has(a.hash), branches: used.get(a.hash) ?? [] }));
@@ -225,6 +233,21 @@ export const projectRoutes: Route[] = [
     return assetExplorer(c.s.app, c.params[0]);
   }],
   ["POST", "/api/projects/:p/cleanup", cleanup],
+  // A small picture of an asset, for the @ menu: a small copy of an image, a frame of a video, or the image itself.
+  ["GET", "/api/assets/:h/thumb", async (c) => {
+    const h = decodeURIComponent(c.params[0]);
+    if (!c.s.app.store.has(h)) throw new HttpError(404, "no such asset");
+    const mime = c.s.app.db.get<{ mime: string | null }>("SELECT mime FROM assets WHERE hash = ?", h)?.mime ?? undefined;
+    const dir = join(c.s.app.config.home, "thumbs");
+    if (mime?.startsWith("video/")) {
+      const poster = await videoPoster(c.s.app.store, h, dir);
+      if (!poster) throw new HttpError(404, "no frame of the video");
+      return serveFile(c.req, c.res, poster, { cache: true, type: "image/jpeg" });
+    }
+    if (!mime?.startsWith("image/")) throw new HttpError(404, "the asset is not an image or a video");
+    const small = await thumbnail(c.s.app.store, h, mime, dir, 160);
+    return small ? serveFile(c.req, c.res, small, { cache: true, type: "image/webp" }) : serveFile(c.req, c.res, c.s.app.store.pathOf(h), { cache: true, type: mime });
+  }],
   ["GET", "/api/assets/:h", (c) => {
     const h = decodeURIComponent(c.params[0]);
     if (!c.s.app.store.has(h)) throw new HttpError(404, "no such asset");
