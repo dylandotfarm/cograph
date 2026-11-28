@@ -8,6 +8,7 @@ import { get, post } from "./api.js";
 import { state, currentProject, type ClientEvent } from "./state.js";
 import { errorMessage } from "../node/errors.js";
 import { Ok, ProjectChatLog, type ProjectMessage } from "../api/types.js";
+import { projectReply, projectTurns, type ProjectTurn } from "../api/projectturns.js";
 
 /** The chat that shows. The view paints again on each event, and keeps its elements. */
 interface ProjectChatView {
@@ -65,16 +66,44 @@ function paint(v: ProjectChatView) {
 function message(m: ProjectMessage): HTMLElement {
   const d = m.data;
   if (m.kind === "user") return h("div.fmsg.user", null, h("div.who", null, h("span.name", null, m.author), h("span.time", null, ago(m.created))), md(d.text ?? ""));
-  if (m.kind === "assistant") return h("div.fmsg", null, h("div.who", null, h("span.name", null, "project agent")), md(d.text ?? ""));
+  if (m.kind === "assistant") return h("div.fmsg.assistant", null, h("div.who", null, h("span.name", null, "project agent")), md(d.text ?? ""));
   if (m.kind === "tool") return h("div.fmsg.tool.dim", null, `▸ ${d.name} `, h("code", null, d.summary));
+  if (m.kind === "result") return h(`div.item.result${d.ok ? "" : ".bad"}`, null, `── turn ${d.ok ? "done" : d.text ?? "ended"}${d.durationMs ? ` in ${Math.round(d.durationMs / 1000)} s` : ""} ──`);
   return h("div.fmsg.err", null, d.text);
+}
+
+/** The keys of the turns that a person opened. They stay open when the chat paints again. */
+const opened = new Set<string>();
+
+/** One turn: the message, one line for the work, and the reply. A click on the line shows each step. */
+function turnView(v: ProjectChatView, t: ProjectTurn, live: boolean): HTMLElement {
+  const el = h("div.turn", null, t.start ? message(t.start) : null);
+  if (!t.body.length && !live && !t.end) return el;
+  const open = opened.has(t.key);
+  const tools = t.body.filter((m) => m.kind === "tool");
+  const failed = t.end?.kind === "error" || (t.end?.kind === "result" && !t.end.data.ok);
+  const last = tools[tools.length - 1];
+  const label = live ? `working…${last ? ` ${last.data.name} ${last.data.summary ?? ""}` : ""}`
+    : failed ? `ended: ${t.end?.data.text ?? "error"}` : `${tools.length} step${tools.length === 1 ? "" : "s"}`;
+  const secs = t.end?.kind === "result" && t.end.data.durationMs ? `${Math.round(t.end.data.durationMs / 1000)} s` : "";
+  el.append(h(`div.fold-head${open ? ".open" : ""}`, {
+    title: open ? "close" : "open: each step",
+    onclick: () => { if (opened.has(t.key)) opened.delete(t.key); else opened.add(t.key); paintLog(v); },
+  }, h("span.caret", null, open ? "▾" : "▸"),
+  h(`span.glyph${live ? ".live" : failed ? ".bad" : ""}`, null, live ? "◐" : failed ? "✕" : "◆"),
+  h("span.label", { title: label }, label), h("span.stats", null, secs)));
+  if (open) { el.append(h("div.fold-body", null, t.body.map(message))); return el; }
+  const reply = projectReply(t);
+  if (reply) el.append(message(reply));
+  return el;
 }
 
 function paintLog(v: ProjectChatView) {
   const atBottom = v.log.scrollHeight - v.log.scrollTop - v.log.clientHeight < 40;
-  clear(v.log,
-    v.messages.map(message),
-    v.busy ? h("div.fmsg.dim", null, h("span.spin", null, "◐"), " working…") : null);
+  const turns = projectTurns(v.messages);
+  // Only the first turn that did not end runs. The turns after it wait.
+  const live = v.busy ? turns.find((t) => !t.done) ?? null : null;
+  clear(v.log, turns.map((t) => turnView(v, t, t === live)));
   if (atBottom) v.log.scrollTop = v.log.scrollHeight;
 }
 
@@ -97,9 +126,15 @@ function paintComposer(v: ProjectChatView) {
   ta.addEventListener("input", () => drafts.set(v.projectId, ta.value));
   projectInput = ta;
   const send = async () => {
-    const text = ta.value.trim();
+    const raw = ta.value;
+    const text = raw.trim();
     if (!text) return;
-    if (await act(() => post(`/api/projects/${v.projectId}/agent`, Ok, { text }))) { drafts.delete(v.projectId); ta.value = ""; }
+    // The box is empty at once. The words come back only when the message does not go.
+    drafts.delete(v.projectId);
+    ta.value = "";
+    if (await act(() => post(`/api/projects/${v.projectId}/agent`, Ok, { text }))) return;
+    const box = projectInput && projectInput.isConnected ? projectInput : ta;
+    if (!box.value) { box.value = raw; drafts.set(v.projectId, raw); }
   };
   ta.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } });
   const focused = document.activeElement?.closest(".composer") === v.composer;

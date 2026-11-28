@@ -1,0 +1,43 @@
+/**
+ * The turns of the chat of a project agent: how its messages fold.
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { projectReply, projectTurns } from "../src/api/projectturns.ts";
+import type { ProjectMessage } from "../src/api/types.ts";
+
+let seq = 0;
+const msg = (kind: ProjectMessage["kind"], data: ProjectMessage["data"] = {}): ProjectMessage =>
+  ({ seq: ++seq, project_id: "p", kind, author: kind === "user" ? "dylan" : null, data, created: new Date(2026, 10, 28).toISOString() });
+
+test("a turn folds its tool calls, and its reply is the last words of the agent", () => {
+  const u = msg("user", { text: "what waits in the merge queue?" });
+  const t1 = msg("tool", { name: "merge_queue", summary: "{}" });
+  const a1 = msg("assistant", { text: "I look at the queue." });
+  const t2 = msg("tool", { name: "list_threads", summary: "{}" });
+  const a2 = msg("assistant", { text: "Two branches wait." });
+  const end = msg("result", { ok: true, durationMs: 4000 });
+  const [t] = projectTurns([u, t1, a1, t2, a2, end]);
+  assert.equal(t.start, u);
+  assert.deepEqual(t.body, [t1, a1, t2, a2]);
+  assert.equal(t.end, end);
+  assert.equal(t.done, true);
+  assert.equal(projectReply(t), a2);
+});
+
+test("a message that comes during a turn starts its turn after the result", () => {
+  const u1 = msg("user"), tool = msg("tool"), u2 = msg("user"), a1 = msg("assistant"), r1 = msg("result", { ok: true }), a2 = msg("assistant");
+  const turns = projectTurns([u1, tool, u2, a1, r1, a2]);
+  assert.deepEqual(turns.map((t) => t.start), [u1, u2]);
+  assert.deepEqual(turns[0].body, [tool, a1]);
+  assert.deepEqual(turns[1].body, [a2]);
+  assert.equal(turns[1].done, false);
+});
+
+test("an error ends a turn, and a chat from before the results ends each turn at the next message", () => {
+  const u1 = msg("user"), e = msg("error", { text: "the turn stopped" }), u2 = msg("user"), a = msg("assistant");
+  const turns = projectTurns([u1, e, u2, a]);
+  assert.equal(turns[0].end, e);
+  const old = projectTurns([msg("user"), msg("assistant"), msg("user"), msg("tool")]);
+  assert.deepEqual(old.map((t) => t.done), [true, false]);
+});

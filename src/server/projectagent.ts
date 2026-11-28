@@ -224,8 +224,10 @@ export class ProjectAgents {
         // ToolSearch only loads the schemas of the project tools; a person has nothing to read in it.
         else if (b.type === "tool_use" && b.name !== "ToolSearch") this.add(projectId, "tool", ops.PROJECT_AGENT.name, { name: String(b.name).replace(TOOL_PREFIX, ""), summary: redact(this.s.app, toolSummary(b.name, b.input)) });
       }
-    } else if (m.type === "result" && m.subtype !== "success") {
-      this.add(projectId, "error", null, { text: `the turn stopped: ${m.subtype}` });
+    } else if (m.type === "result") {
+      // The end of the turn: the chat folds the tool calls of the turn up to it.
+      const ok = m.subtype === "success" && !m.is_error;
+      this.add(projectId, "result", null, { ok, durationMs: m.duration_ms, costUsd: m.total_cost_usd, ...(ok ? {} : { text: `the turn stopped: ${m.subtype}` }) });
     }
   }
 }
