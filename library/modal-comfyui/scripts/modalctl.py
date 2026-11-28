@@ -6,9 +6,9 @@
     python scripts/modalctl.py status [--config workflows/comfy.json]
 
 The Modal client reads MODAL_TOKEN_ID and MODAL_TOKEN_SECRET (secrets of
-cograph). The address needs MODAL_PROXY_KEY and MODAL_PROXY_SECRET, a proxy
-auth token of the workspace: give them to comfy.py as the headers Modal-Key
-and Modal-Secret. The last line of `up` is JSON: {"url": ..., "headers": ...}.
+cograph). The server needs COMFY_KEY, a secret of cograph too: each request
+gives it as `Authorization: Bearer $COMFY_KEY`. The last line of `up` is JSON:
+{"url": ..., "up": true}.
 """
 import argparse
 import json
@@ -33,8 +33,8 @@ def modal(args, cfg_path):
 
 
 def headers():
-    k, s = os.environ.get("MODAL_PROXY_KEY"), os.environ.get("MODAL_PROXY_SECRET")
-    return {"Modal-Key": k, "Modal-Secret": s} if k and s else {}
+    k = os.environ.get("COMFY_KEY")
+    return {"Authorization": f"Bearer {k}"} if k else {}
 
 
 def wait_up(url, timeout=900):
@@ -63,7 +63,7 @@ def main(argv=None):
         if not url:
             sys.exit("modal deploy gave no address")
         ok = wait_up(url)
-        print(json.dumps({"url": url, "up": ok, "headers": "Modal-Key: $MODAL_PROXY_KEY / Modal-Secret: $MODAL_PROXY_SECRET" if headers() else None}))
+        print(json.dumps({"url": url, "up": ok}))
     elif a.cmd == "models":
         print(modal(["run", "comfy_modal.py::download_models"], a.config)[-2000:])
     elif a.cmd == "down":

@@ -319,6 +319,17 @@ async function storeWorkingAssets(root: string, pid: string): Promise<string[]> 
   return changed;
 }
 
+/** Stop the commit when a staged file holds the value of a secret. The server says only the names. */
+async function refuseSecrets(root: string) {
+  const diff = spawnSync("git", ["diff", "--cached", "--no-color", "-U0", "HEAD"], { cwd: root, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 }).stdout ?? "";
+  const added = diff.split("\n").filter((l) => l.startsWith("+") && !l.startsWith("+++")).join("\n");
+  if (!added) return;
+  const r = await api("POST", "/api/secrets/scan", z.object({ found: z.array(z.string()) }), { text: added });
+  if (!r.found.length) return;
+  git(["reset", "-q"], root);
+  die(`nothing was committed: a file holds the value of the secret ${r.found.join(", ")}. Read $${r.found[0]} from the environment instead, and remove the value from the file`);
+}
+
 async function commitChange(root: string, reason: string, opts: { notes?: string[]; kind?: string; script?: string | null; force?: boolean }): Promise<string | null> {
   const pid = projectId();
   formatProject(root);
@@ -332,6 +343,7 @@ async function commitChange(root: string, reason: string, opts: { notes?: string
   for (const s of saved) console.log(`stored the new version of the working file ${s}`);
   const before = git(["rev-parse", "HEAD"], root);
   git(["add", "-A"], root);
+  await refuseSecrets(root);
   const merging = existsSync(join(git(["rev-parse", "--git-dir"], root), "MERGE_HEAD"));
   const raw = spawnSync("git", ["diff", "--cached", "--raw", "--no-abbrev", "HEAD"], { cwd: root, encoding: "utf8" }).stdout.trim();
   if (!raw && !merging) { console.log("nothing to commit"); return null; }

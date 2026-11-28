@@ -13,6 +13,7 @@ import { HttpError } from "../app.js";
 import { authorEnv, git, gitOk } from "../git.js";
 import { recordChange } from "../changes.js";
 import { inside } from "../routes/common.js";
+import { secretsIn } from "../secrets.js";
 import type { Change } from "../../api/types.js";
 
 const MAX_TEXT = 8 * 1024 * 1024;
@@ -42,6 +43,8 @@ export async function writeThreadFile(app: App, threadId: string, actor: Actor, 
   const same = existsSync(f) && readFileSync(f, "utf8") === text;
   if (!same) writeFileSync(f, text);
   if (!message?.trim()) return { path: rel, change: null };
+  const leaked = secretsIn(app, text);
+  if (leaked.length) throw new HttpError(400, `the file holds the value of the secret ${leaked.join(", ")}: it stays out of git. Read the secret from the environment instead`);
   const before = await gitOk(t.worktree, ["rev-parse", "HEAD"]);
   await gitOk(t.worktree, ["add", "--", rel]);
   const files = await stagedFiles(t.worktree, rel);

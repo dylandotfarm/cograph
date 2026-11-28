@@ -100,3 +100,8 @@ export function redact(app: App, text: string): string {
   for (const r of redaction) if (out.includes(r.value)) out = out.split(r.value).join(`[secret ${r.name}]`);
   return out;
 }
+
+/** The names of the secrets whose values are in the text. A value of fewer than 6 characters is not looked for. */
+export function secretsIn(app: App, text: string): string[] {
+  return [...new Set(app.db.all<Row>("SELECT name, value FROM secrets").filter((r) => r.value.length >= 6 && text.includes(r.value)).map((r) => r.name))];
+}

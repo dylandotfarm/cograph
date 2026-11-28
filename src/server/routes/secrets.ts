@@ -5,7 +5,7 @@
  */
 import { HttpError } from "../app.js";
 import type { Ok, SecretInfo } from "../../api/types.js";
-import { deleteSecret, listSecrets, secretEnv, setSecret, type SecretScope, type SecretView } from "../secrets.js";
+import { deleteSecret, listSecrets, secretEnv, secretsIn, setSecret, type SecretScope, type SecretView } from "../secrets.js";
 import { json, optString, type Ctx, type Route } from "./common.js";
 
 /** The view of a request: the thread of an agent, or the project and the thread that a person names. */
@@ -33,6 +33,8 @@ export const secretRoutes: Route[] = [
     deleteSecret(c.s.app, c.actor, scopeOf(b.scope), view(c, b), String(b.name ?? ""));
     return { ok: true };
   }],
+  // A check before a commit: the names of the secrets whose values are in the text. It gives no value.
+  ["POST", "/api/secrets/scan", async (c): Promise<{ found: string[] }> => ({ found: secretsIn(c.s.app, String((await json(c)).text ?? "")) })],
   // The values, for `cograph env exec`: the command puts them in the environment of one process and prints none of them.
   ["GET", "/api/secrets/env", (c): Record<string, string> => secretEnv(c.s.app, view(c))],
 ];

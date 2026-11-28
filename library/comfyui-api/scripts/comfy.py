@@ -35,6 +35,11 @@ EDITABLE = {
     "EmptySD3LatentImage": ["width", "height", "batch_size"],
     "LoadImage": ["image"],
     "SaveImage": ["filename_prefix"],
+    "SaveVideo": ["filename_prefix"],
+    "FluxGuidance": ["guidance"],
+    "Wan22ImageToVideoLatent": ["width", "height", "length"],
+    "WanImageToVideo": ["width", "height", "length"],
+    "CreateVideo": ["fps"],
 }
 
 

@@ -123,6 +123,7 @@ const ROUTES: [string, string, z.ZodMiniType][] = [
   ["GET", "/api/secrets", z.array(T.SecretInfo)],
   ["POST", "/api/secrets", T.Ok],
   ["POST", "/api/secrets/delete", T.Ok],
+  ["POST", "/api/secrets/scan", z.object({ found: z.array(z.string()) })],
   ["GET", "/api/secrets/env", z.record(z.string(), z.string())],
   ["GET", "/api/artifacts/:id/site", z.object({ url: z.string(), entry: z.nullable(z.string()) })],
 ];

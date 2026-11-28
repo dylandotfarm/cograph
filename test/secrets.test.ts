@@ -94,3 +94,14 @@ test("an action gets the secrets of its project, and its output does not show a 
   assert.match(r.log, /the key is \[secret MODAL_TOKEN_ID\]/);
   assert.ok(!JSON.stringify(r).includes("ak-project"));
 });
+
+test("a commit that holds the value of a secret is refused, by the command of an agent and by a panel", async () => {
+  const t = await call("POST", `/api/projects/${pid}/threads`, { title: "leaky" });
+  const row = s.app.thread(t.id);
+  writeFileSync(join(row.worktree, "config.json"), JSON.stringify({ key: "sk-openai-abcdef" }));
+  await assert.rejects(cli({ ...row, token: row.token }, ["change", "-m", "add the config"]), /holds the value of the secret OPENAI_API_KEY/);
+  const log = await new Promise<string>((r) => execFile("git", ["log", "--oneline", "-1"], { cwd: row.worktree }, (_e, out) => r(out)));
+  assert.doesNotMatch(log, /add the config/);
+  await assert.rejects(call("POST", `/api/threads/${t.id}/files`, { path: "k.txt", text: "sk-openai-abcdef", message: "save" }), (e: any) => e.status === 400 && /OPENAI_API_KEY/.test(e.message));
+  assert.deepEqual((await call("POST", "/api/secrets/scan", { text: "no keys here" })).found, []);
+});
