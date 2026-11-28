@@ -5,7 +5,7 @@ import * as z from "zod/mini";
 import { get, getToken } from "./api.js";
 import { type Item, type Me as ApiMe, ProjectInfo, type Scope, ServerEvent, Thread } from "../api/types.js";
 import { checkAnswer } from "../api/check.js";
-import { fitPaneOf, hasPane, isPane, type Pane } from "./panes.js";
+import { fitPaneOf, hasPane, homePane, isPane, logPane, viewKeyOf, type Pane } from "./panes.js";
 
 export { PROJECT_PANES, THREAD_PANES, panesOf, type Pane } from "./panes.js";
 
@@ -29,8 +29,11 @@ export type LocalEvent =
 /** Each event that a listener of onEvent gets: from the server, or from the client itself. */
 export type ClientEvent = ServerEvent | LocalEvent;
 
-/** The last tab of each view, kept for the next visit. */
+/** The last tab of each kind of view: for a view that has no tab in the log. */
 const lastPane: { thread: Pane; project: Pane } = { thread: "space", project: "overview", ...readLastPane() };
+
+/** The last tab of each project and each thread. */
+const paneLog = readPaneLog();
 
 function readLastPane(): Partial<{ thread: Pane; project: Pane }> {
   try {
@@ -45,19 +48,43 @@ function readLastPane(): Partial<{ thread: Pane; project: Pane }> {
   } catch { return {}; }
 }
 
-/** The tab to show when a view opens: the last tab of that view. */
-export function paneFor(threadId: string | null): Pane {
-  return threadId ? lastPane.thread : lastPane.project;
+function readPaneLog(): Map<string, Pane> {
+  const log = new Map<string, Pane>();
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem("cograph-pane-log") ?? "[]");
+    if (!Array.isArray(v)) return log;
+    for (const e of v) if (Array.isArray(e) && typeof e[0] === "string" && isPane(e[1])) log.set(e[0], e[1]);
+  } catch { /* an old or broken log starts empty */ }
+  return log;
+}
+
+/**
+ * The tab to show when a view opens: the tab that the log has for that
+ * project or thread, else the last tab of that kind of view. The tab of a
+ * panel can be in the log before the list of extensions loads; renderPane
+ * checks it when the list is there.
+ */
+export function paneFor(projectId: string | null, threadId: string | null): Pane {
+  const key = viewKeyOf(projectId, threadId);
+  const logged = key ? paneLog.get(key) : undefined;
+  if (logged) return logged;
+  // A panel of an extension can be in one project only, so a view with no tab in the log opens a tab of cograph.
+  const last = threadId ? lastPane.thread : lastPane.project;
+  return last.startsWith("ext:") ? homePane(threadId) : fitPaneOf(threadId, last, lastPane);
 }
 
 /** Keep the tab of the view that shows, so that the view opens on it the next time. */
-export function rememberPane(threadId: string | null, pane: Pane) {
+export function rememberPane(projectId: string | null, threadId: string | null, pane: Pane) {
   if (!hasPane(threadId, pane)) return;
   lastPane[threadId ? "thread" : "project"] = pane;
   localStorage.setItem("cograph-last-pane", JSON.stringify(lastPane));
+  const key = viewKeyOf(projectId, threadId);
+  if (!key) return;
+  logPane(paneLog, key, pane);
+  localStorage.setItem("cograph-pane-log", JSON.stringify([...paneLog]));
 }
 
-/** The tab to show: the pane when the view has it, else the last tab of the view. */
+/** The tab to show: the pane when the view has it, else the last tab of the view, else its first tab. */
 export function fitPane(threadId: string | null, pane: Pane): Pane {
   return fitPaneOf(threadId, pane, lastPane);
 }

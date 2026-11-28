@@ -23,7 +23,7 @@ import { mountFleet } from "./fleet.js";
 import { mountMachine } from "./machine.js";
 import { mountOverview } from "./overview.js";
 import { hasPane, paneView } from "./panes.js";
-import { loadExtensions, syncExtensions, watchExtensions } from "./extensions.js";
+import { extsReady, loadExtensions, syncExtensions, watchExtensions } from "./extensions.js";
 import { mountExtPanel } from "./extpanel.js";
 import { mountExtensions } from "./extmanager.js";
 
@@ -64,7 +64,7 @@ export function selectProject(id: string | null) {
   state.renderId = null;
   state.boardId = null;
   state.threads = (id && threadsByProject.get(id)) || [];
-  state.pane = paneFor(null);
+  state.pane = paneFor(id, null);
   refreshThreads();
   rerender();
 }
@@ -73,7 +73,7 @@ export async function selectThread(id: string | null) {
   state.threadId = id;
   state.machine = null;
   state.items = [];
-  state.pane = paneFor(id);
+  state.pane = paneFor(state.projectId, id);
   rerender();
   if (id) {
     const items = await get(`/api/threads/${id}/items`, z.array(Item));
@@ -92,7 +92,7 @@ export function selectPane(pane: Pane) {
     state.items = [];
   }
   state.pane = pane;
-  rememberPane(state.threadId, pane);
+  rememberPane(state.projectId, state.threadId, pane);
   rerender();
 }
 
@@ -101,7 +101,7 @@ export function openMachine(key: string) {
   state.threadId = null;
   state.items = [];
   state.pane = "fleet";
-  rememberPane(null, "fleet");
+  rememberPane(state.projectId, null, "fleet");
   state.machine = key;
   rerender();
 }
@@ -117,6 +117,14 @@ export function openRender(renderId: string) {
   state.renderId = renderId;
   if (state.pane !== "space") selectPane("space");
   emitLocal({ type: "focus-render", renderId });
+}
+
+/** Take the tab out of the right column. The next renderPane mounts a tab again. */
+function clearPane() {
+  paneKey = "";
+  unmountPane?.();
+  unmountPane = null;
+  paneEl.replaceChildren();
 }
 
 /** The tabs of the right column: the tabs of the thread view, or the tabs of the project view. */
@@ -135,13 +143,13 @@ function renderPaneHead() {
 }
 
 function renderPane() {
+  // The tab of a panel waits for the list of extensions of this view: the panel may be in another project only.
+  if (state.pane.startsWith("ext:") && !extsReady()) { clearPane(); return; }
   state.pane = fitPane(state.threadId, state.pane);
   const key = `${state.projectId}|${state.threadId}|${state.pane}|${state.machine}`;
   if (key === paneKey) return;
+  clearPane();
   paneKey = key;
-  unmountPane?.();
-  unmountPane = null;
-  paneEl.replaceChildren();
   const view = paneView(state);
   if (view === "machine" && state.machine) { unmountPane = mountMachine(paneEl, state.machine); return; }
   if (view === "empty") {
@@ -241,7 +249,7 @@ async function start() {
   if (state.threadId) state.items = await act(() => get(`/api/threads/${state.threadId}/items`, z.array(Item))) ?? [];
   // The tabs of the panels of extensions must be known before the tab of the address is chosen.
   await loadExtensions();
-  state.pane = hash.pane ? fitPane(state.threadId, hash.pane) : paneFor(state.threadId);
+  state.pane = hash.pane ? fitPane(state.threadId, hash.pane) : paneFor(state.projectId, state.threadId);
   watchExtensions();
   connect();
   onEvent((e) => {

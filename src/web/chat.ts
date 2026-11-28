@@ -202,13 +202,15 @@ function groupHead(g: Group, turns: Turn[], live: boolean): (Node | string)[] {
   ];
 }
 
-/** What a closed fold still shows: the outputs, the renders, the artifacts, the errors, and the last reply. */
+/** What a closed fold still shows: the messages, the outputs, the renders, the artifacts, the errors, and the last reply. */
 function highlights(turns: Turn[]): HTMLElement[] {
   const out: HTMLElement[] = [];
   const artifacts: string[] = [];
   for (const t of turns) {
     for (const it of t.body) {
       if (isOutput(it)) out.push(outputView(it));
+      // A message that a person wrote while the turn ran stays in sight.
+      else if (it.kind === "user") out.push(itemView(it));
       else if (it.kind === "render" || it.kind === "review" || it.kind === "error") out.push(itemView(it));
       else if (it.kind === "event" && it.data.event === "artifact") artifacts.push(/the artifact (\S+)/.exec(it.data.text)?.[1] ?? "?");
     }
