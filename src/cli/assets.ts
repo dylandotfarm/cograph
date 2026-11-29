@@ -12,7 +12,7 @@ import * as z from "zod/mini";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { StoreAsset } from "../api/types.js";
-import { pickAssets, type AssetQuery, type Kind } from "../api/assetfilter.js";
+import { MIN_HASH, pickAssets, size, type AssetQuery, type Kind } from "../api/assetfilter.js";
 import { api, die, download } from "./api.js";
 
 const USAGE = `usage:
@@ -28,15 +28,11 @@ export interface AssetsArgs {
   project: string;
 }
 
-function size(n: number): string {
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
-  if (n < 1024 * 1024 * 1024) return `${(n / 1024 / 1024).toFixed(1)} MB`;
-  return `${(n / 1024 / 1024 / 1024).toFixed(2)} GB`;
-}
-
 function queryOf(flags: Record<string, unknown>, hashes: string[]): AssetQuery {
   const kind = flags.kind;
   if (kind !== undefined && !KINDS.includes(kind as Kind)) die(`--kind is one of ${KINDS.join(", ")}`);
+  const short = hashes.find((x) => x.replace(/^sha256:/, "").length < MIN_HASH);
+  if (short) die(`the hash "${short}" is too short: give ${MIN_HASH} characters or more`);
   return {
     kind: kind as Kind | undefined,
     ext: typeof flags.ext === "string" ? flags.ext : undefined,

@@ -8,7 +8,7 @@ import { get, post, upload, mediaUrl } from "./api.js";
 import { state, onEvent, currentThread } from "./state.js";
 import { errorMessage } from "../node/errors.js";
 import { StoreAsset, Uploaded } from "../api/types.js";
-import { filterCounts, isUnused, matches, removable, type Filter } from "../api/assetfilter.js";
+import { filterCounts, isUnused, matches, removable, size, type Filter } from "../api/assetfilter.js";
 
 /** The state of the asset tab. The filter and the selection stay when the tab paints again. */
 interface AssetsView {
@@ -17,13 +17,6 @@ interface AssetsView {
   assets: StoreAsset[];
   filter: Filter | null;
   chosen: Set<string>;
-}
-
-export function size(n: number): string {
-  if (n < 1024) return `${n} B`;
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
-  if (n < 1024 * 1024 * 1024) return `${(n / 1024 / 1024).toFixed(1)} MB`;
-  return `${(n / 1024 / 1024 / 1024).toFixed(2)} GB`;
 }
 
 export function mountAssets(el: HTMLElement): () => void {
@@ -37,10 +30,15 @@ async function loadAssets(v: AssetsView) {
   const assets = await get(`/api/projects/${state.projectId}/assets`, z.array(StoreAsset));
   if (v.disposed) return;
   v.assets = assets;
-  const hashes = new Set(assets.map((a) => a.hash));
-  for (const hash of v.chosen) if (!hashes.has(hash)) v.chosen.delete(hash);
   if (v.filter && !assets.some((a) => matches(a, v.filter))) v.filter = null;
+  keepShown(v);
   paintAssets(v);
+}
+
+/** A file that is gone, or that the filter hides, leaves the selection. Thus an action never touches a file that you cannot see. */
+function keepShown(v: AssetsView) {
+  const visible = new Set(shown(v).map((a) => a.hash));
+  for (const hash of v.chosen) if (!visible.has(hash)) v.chosen.delete(hash);
 }
 
 function shown(v: AssetsView): StoreAsset[] {
@@ -120,9 +118,7 @@ function filterButtons(v: AssetsView): HTMLElement | null {
   if (!counts.length) return null;
   const pick = (f: Filter | null) => {
     v.filter = f;
-    // A file that the filter hides leaves the selection, so an action never touches a file that you cannot see.
-    const visible = new Set(shown(v).map((a) => a.hash));
-    for (const hash of v.chosen) if (!visible.has(hash)) v.chosen.delete(hash);
+    keepShown(v);
     paintAssets(v);
   };
   return h("div.btns", null,

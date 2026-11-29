@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { filterCounts, kindOf, matches, pickAssets, removable } from "../src/api/assetfilter.ts";
+import { filterCounts, kindOf, matches, pickAssets, removable, size } from "../src/api/assetfilter.ts";
 
 const used = [{ branch: "main", path: "assets/x" }];
 const a = (hash: string, name: string, mime: string | null, branches = used) => ({ hash: `sha256:${hash}`, name, mime, branches });
@@ -33,4 +33,8 @@ test("cograph assets picks by kind, extension, use and the start of a hash", () 
   assert.deepEqual(names({ kind: "image", unused: true }), ["comp.psd"]);
   assert.deepEqual(names({ hashes: ["cc3", "sha256:aa"] }), ["frame.png", "take.mov"]);
   assert.equal(names({}).length, 4);
+});
+
+test("a size shows bytes, KB, MB and GB", () => {
+  assert.deepEqual([300, 2048, 5 * 1024 * 1024, 3 * 1024 ** 3].map(size), ["300 B", "2.0 KB", "5.0 MB", "3.00 GB"]);
 });

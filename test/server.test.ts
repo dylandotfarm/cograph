@@ -316,6 +316,7 @@ test("an agent lists, downloads and cleans up the asset store with cograph asset
   const out = join(t.worktree, ".cograph", "got");
   await agentCli(t, ["assets", "get", "--ext", "txt", "--out", out]);
   assert.equal(readFileSync(join(out, "notes.txt"), "utf8"), "unused words");
+  await assert.rejects(agentCli(t, ["assets", "cleanup", "a"]), /too short/);
   assert.match(await agentCli(t, ["assets", "cleanup", "--ext", "txt", "--dry-run"]), /would remove 1 files/);
   assert.ok((await call("GET", `/api/projects/${p.id}/assets`)).some((a: any) => a.hash === hash), "a dry run removes nothing");
   assert.match(await agentCli(t, ["assets", "cleanup", "--ext", "txt"]), /removed 1 files/);

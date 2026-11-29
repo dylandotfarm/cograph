@@ -4,7 +4,7 @@
 import * as z from "zod/mini";
 import { h, clear, act, toast, box, ago } from "./dom.js";
 import { api, get, post, mediaUrl } from "./api.js";
-import { size } from "./assets.js";
+import { size } from "../api/assetfilter.js";
 import { state, onEvent, currentThread } from "./state.js";
 import { selectThread } from "./main.js";
 import { errorMessage } from "../node/errors.js";

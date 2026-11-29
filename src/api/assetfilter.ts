@@ -26,6 +26,14 @@ export function kindOf(a: Pick<StoreAsset, "name" | "mime">): Kind | null {
   return null;
 }
 
+/** A count of bytes, for a person to read. */
+export function size(n: number): string {
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  if (n < 1024 * 1024 * 1024) return `${(n / 1024 / 1024).toFixed(1)} MB`;
+  return `${(n / 1024 / 1024 / 1024).toFixed(2)} GB`;
+}
+
 export function isUnused(a: Pick<StoreAsset, "branches">): boolean {
   return a.branches.length === 0;
 }
@@ -47,6 +55,9 @@ export function filterCounts(assets: Pick<StoreAsset, "name" | "mime" | "branche
 export function removable(assets: Pick<StoreAsset, "hash" | "branches">[], chosen: Set<string>): string[] {
   return assets.filter((a) => chosen.has(a.hash) && isUnused(a)).map((a) => a.hash);
 }
+
+/** The shortest start of a hash that picks a file, so that a typo does not pick many files. */
+export const MIN_HASH = 6;
 
 /** What `cograph assets` picks. Each part that is set must match; a hash matches by its start, with or without "sha256:". */
 export interface AssetQuery {
