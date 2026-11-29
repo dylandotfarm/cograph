@@ -548,6 +548,14 @@ test("a chat message carries its files to the agent, into the asset store and in
   assert.equal(d2.meta.path, "assets/fonts/someFont.ttf", "the same file keeps its one path");
   const d3 = await drop("someFont.ttf", "another font");
   assert.equal(d3.meta.path, "assets/fonts/someFont-2.ttf", "a new file never replaces an asset");
+  // A file is served under its own name, not the hash that the store keeps it under.
+  const get = (path: string) => fetch(`${base}${path}`, { headers: { authorization: `Bearer ${owner}` } });
+  assert.match((await get(`/api/space/${d1.id}/file?download=1`)).headers.get("content-disposition") ?? "", /^attachment; filename="someFont\.ttf"/);
+  assert.match((await get(`/api/space/${d1.id}/file`)).headers.get("content-disposition") ?? "", /^inline; filename="someFont\.ttf"/);
+  const asset = await get(`/api/assets/${encodeURIComponent(d1.ref)}?download=1`);
+  assert.match(asset.headers.get("content-disposition") ?? "", /^attachment; filename="someFont\.ttf"/);
+  const accents = await drop("café notes.txt", "a note");
+  assert.match((await get(`/api/space/${accents.id}/file?download=1`)).headers.get("content-disposition") ?? "", /filename="caf_ notes\.txt"; filename\*=UTF-8''caf%C3%A9%20notes\.txt$/);
   // A file that the agent shows is its own output; it does not go into the manifest.
   writeFileSync(join(t.worktree, "out.png"), "an output");
   await agentCli(t, ["show", "out.png"]);

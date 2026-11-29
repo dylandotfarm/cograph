@@ -79,9 +79,15 @@ export function paintTransport(v: ReviewView) {
     workIsAll(v) ? null : h("button.small", { onclick: () => resetWork(v), title: "work area: drag the handles on the timeline, or press i and o. Click to use all the frames (x)" }, `${v.workIn}–${v.workOut} ×`),
     render.info?.hasAudio ? h("button.small", { onclick: () => { v.muted = !v.muted; if (v.audio) v.audio.gain.gain.value = v.muted ? 0 : 1; paintTransport(v); } }, v.muted ? "♪ muted" : "♪ sound") : h("span.dim", null, "no sound"),
     h("span.spacer"),
-    h("a.small", { href: mediaUrl(`/api/renders/${render.id}/file/video.mp4?download=1`) }, "⇩ mp4"),
+    downloadLink(v, render.id),
     h("button.small", { title: "open the contact sheet to draw on it", onclick: () => openSheet(v) }, "contact sheet"));
   paintFrameLabel(v);
+}
+
+/** A file card downloads the file that was put in the space, under its own name. A render downloads its MP4. */
+function downloadLink(v: ReviewView, renderId: string): HTMLElement {
+  if (v.opts.fileItem && v.opts.itemId) return h("a.small", { href: mediaUrl(`/api/space/${v.opts.itemId}/file?download=1`) }, "⇩ download");
+  return h("a.small", { href: mediaUrl(`/api/renders/${renderId}/file/video.mp4?download=1`) }, "⇩ mp4");
 }
 
 function paintTools(v: ReviewView) {

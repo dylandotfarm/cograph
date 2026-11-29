@@ -63,24 +63,46 @@ function renderPoster(it: SpaceCard, r: Render | null | undefined): HTMLElement 
     r.checks && it.kind === "render" ? h(`span.badge.right.${r.checks.status}`, null, `checks ${r.checks.status}`) : null,
     r.review && r.review !== "none" ? h(`span.badge.bottom.review-state.${r.review}`, null, r.review) : null);
   // Zoomed in far enough, a card plays where it is, with no need to open it.
-  if (r.info?.width) addPlayButton(media, r.id, r.info.rate ? r.info.rate[0] / r.info.rate[1] : 30);
+  if (r.info?.width) addPlayButton(media, r, isSound(it));
   return media;
 }
 
-/** A button that puts the video of the render in place of its frame. */
-function addPlayButton(media: HTMLElement, renderId: string, fps: number) {
+/** True for the card of a sound file. Its package has a frame for each frame of time and audio.wav, but no video.mp4. */
+function isSound(it: SpaceCard): boolean {
+  return it.kind === "media" && it.meta.class === "audio";
+}
+
+/** A button that plays the render where the card is: the video in place of its frame, or the sound under its waveform. */
+function addPlayButton(media: HTMLElement, r: Render, sound: boolean) {
+  const fps = r.info?.rate ? r.info.rate[0] / r.info.rate[1] : 30;
   const playBtn = h("button.card-play", { title: "play here" }, "▶") as HTMLButtonElement;
   playBtn.addEventListener("pointerdown", (e) => e.stopPropagation());
   playBtn.addEventListener("click", (e) => {
     e.stopPropagation();
-    const v = h("video", { src: mediaUrl(`/api/renders/${renderId}/file/video.mp4`), controls: true, autoplay: true, playsinline: true, preload: "auto" }) as HTMLVideoElement;
-    v.dataset.fps = String(fps);
-    v.addEventListener("pointerdown", (ev) => ev.stopPropagation());
-    v.addEventListener("dblclick", (ev) => ev.stopPropagation());
-    media.querySelector("img")?.replaceWith(v);
+    const player = sound ? soundPlayer(media, r, fps) : h("video", { src: mediaUrl(`/api/renders/${r.id}/file/video.mp4`), controls: true, autoplay: true, playsinline: true, preload: "auto" }) as HTMLVideoElement;
+    player.dataset.fps = String(fps);
+    player.addEventListener("pointerdown", (ev) => ev.stopPropagation());
+    player.addEventListener("dblclick", (ev) => ev.stopPropagation());
+    if (sound) media.append(player);
+    else media.querySelector("img")?.replaceWith(player);
     playBtn.remove();
   });
   media.append(playBtn);
+}
+
+/** An audio player for a sound card. The waveform frame above it follows the time, so the line moves with the sound. */
+function soundPlayer(media: HTMLElement, r: Render, fps: number): HTMLAudioElement {
+  const a = h("audio.card-audio", { src: mediaUrl(`/api/renders/${r.id}/file/audio.wav`), controls: true, autoplay: true, preload: "auto" }) as HTMLAudioElement;
+  const img = media.querySelector("img");
+  const last = Math.max(0, (r.info?.frames ?? 1) - 1);
+  let shown = -1;
+  a.addEventListener("timeupdate", () => {
+    const f = Math.min(last, Math.floor(a.currentTime * fps));
+    if (!img || f === shown) return;
+    shown = f;
+    img.src = mediaUrl(`/api/renders/${r.id}/file/frames/${String(f).padStart(5, "0")}.jpg`);
+  });
+  return a;
 }
 
 function imagePoster(sv: SpaceView, it: SpaceCard): HTMLElement {

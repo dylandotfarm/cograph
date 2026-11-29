@@ -143,6 +143,16 @@ export async function recordAsset(app: App, projectId: string, file: string, nam
 }
 
 /**
+ * The content-disposition header: the browser saves the file under this name. The store keeps a file
+ * under its hash, so with no name a download is a file called "sha256-…". filename* keeps a name
+ * that is not ASCII; filename is the copy for an old browser.
+ */
+export function disposition(kind: "attachment" | "inline", name: string): string {
+  const ascii = name.replace(/[^\x20-\x7e]|["\\]/g, "_");
+  return `${kind}; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)}`;
+}
+
+/**
  * Serve a file, with HTTP range requests for media.
  *
  * A file is untrusted unless the caller says otherwise: an agent or a person
@@ -151,7 +161,7 @@ export async function recordAsset(app: App, projectId: string, file: string, nam
  * policy (no script, no origin) and with no type sniffing. An <img> or a
  * <video> tag still shows it. Only the files of the client itself are trusted.
  */
-export function serveFile(req: IncomingMessage, res: ServerResponse, file: string, opts: { download?: string; cache?: boolean; type?: string; trusted?: boolean; headers?: Record<string, string> } = {}) {
+export function serveFile(req: IncomingMessage, res: ServerResponse, file: string, opts: { download?: string; name?: string; cache?: boolean; type?: string; trusted?: boolean; headers?: Record<string, string> } = {}) {
   if (!existsSync(file) || !statSync(file).isFile()) throw new HttpError(404, "no such file");
   const size = statSync(file).size;
   const type = opts.type ?? MIME[extname(file).toLowerCase()] ?? "application/octet-stream";
@@ -159,7 +169,8 @@ export function serveFile(req: IncomingMessage, res: ServerResponse, file: strin
     "content-type": type, "accept-ranges": "bytes",
     "cache-control": opts.cache ? "private, max-age=31536000, immutable" : "no-cache",
   };
-  if (opts.download) headers["content-disposition"] = `attachment; filename="${opts.download.replace(/[^\x20-\x7e]|"/g, "_")}"`;
+  if (opts.download) headers["content-disposition"] = disposition("attachment", opts.download);
+  else if (opts.name) headers["content-disposition"] = disposition("inline", opts.name);
   if (!opts.trusted) {
     headers["content-security-policy"] = "sandbox; default-src 'none'; img-src data:; media-src data:; style-src 'unsafe-inline'";
     headers["x-content-type-options"] = "nosniff";

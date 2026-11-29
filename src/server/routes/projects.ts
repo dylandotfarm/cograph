@@ -252,7 +252,10 @@ export const projectRoutes: Route[] = [
   ["GET", "/api/assets/:h", (c) => {
     const h = decodeURIComponent(c.params[0]);
     if (!c.s.app.store.has(h)) throw new HttpError(404, "no such asset");
-    return serveFile(c.req, c.res, c.s.app.store.pathOf(h), { cache: true });
+    // The assets table keeps the name of the first upload of the bytes. The same bytes under a second name download under the first name.
+    const a = c.s.app.db.get<{ name: string; mime: string | null }>("SELECT name, mime FROM assets WHERE hash = ?", h);
+    const name = a ? basename(a.name) : undefined;
+    return serveFile(c.req, c.res, c.s.app.store.pathOf(h), { cache: true, name, download: c.url.searchParams.get("download") ? name : undefined, type: a?.mime ?? undefined });
   }],
   ["GET", "/api/fonts", (c): FontFace[] => fontFaces(c).map((f, i) => ({ i, weight: f.weight, italic: f.italic }))],
   ["GET", "/api/fonts/file", (c) => {
