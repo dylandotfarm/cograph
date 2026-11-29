@@ -102,7 +102,8 @@ function workTools(c: ops.OpsCtx) {
 /** The chat of one project, and the turn that runs now. */
 interface Chat {
   busy: boolean;
-  queue: { text: string; actor: Actor }[];
+  /** The messages that wait. `seq` is the row of each one, and the rows of its turn name it in `of`. */
+  queue: { text: string; actor: Actor; seq: number }[];
   current: ReturnType<typeof query> | null;
   /** True when the project is deleted. A turn that still runs writes nothing more. */
   closed: boolean;
@@ -130,18 +131,20 @@ export class ProjectAgents {
       .reverse().map((m) => ({ ...m, data: JSON.parse(m.data) }) as ProjectMessage);
   }
 
-  private add(projectId: string, kind: ProjectMessage["kind"], author: string | null, data: ProjectMessage["data"]) {
+  /** Add a row to the chat. The answer is its seq. */
+  private add(projectId: string, kind: ProjectMessage["kind"], author: string | null, data: ProjectMessage["data"]): number {
     const { app } = this.s;
     app.db.insert("project_messages", { project_id: projectId, kind, author, data: JSON.stringify(data), created: now() });
     const row = app.db.get<ProjectMessageRow>("SELECT * FROM project_messages WHERE project_id = ? ORDER BY seq DESC LIMIT 1", projectId)!;
     app.hub.emit({ type: "project-chat", projectId, message: { ...row, kind, data } });
+    return row.seq;
   }
 
   send(projectId: string, text: string, actor: Actor) {
     if (!this.s.app.config.agents) throw new HttpError(503, "agents are off on this server");
     this.s.app.project(projectId);
-    this.add(projectId, "user", actor.name, { text });
-    this.chat(projectId).queue.push({ text, actor });
+    const seq = this.add(projectId, "user", actor.name, { text });
+    this.chat(projectId).queue.push({ text, actor, seq });
     this.pump(projectId);
   }
 
@@ -169,7 +172,7 @@ export class ProjectAgents {
     if (c.busy || c.queue.length === 0) return;
     const m = c.queue.shift()!;
     this.setBusy(projectId, true);
-    this.turn(projectId, c, m).catch((e) => { if (!c.closed) this.add(projectId, "error", null, { text: errorMessage(e) }); }).finally(() => {
+    this.turn(projectId, c, m).catch((e) => { if (!c.closed) this.add(projectId, "error", null, { text: errorMessage(e), of: m.seq }); }).finally(() => {
       c.current = null;
       if (c.closed) return;
       this.setBusy(projectId, false);
@@ -177,7 +180,7 @@ export class ProjectAgents {
     });
   }
 
-  private async turn(projectId: string, c: Chat, m: { text: string; actor: Actor }) {
+  private async turn(projectId: string, c: Chat, m: { text: string; actor: Actor; seq: number }) {
     const { app } = this.s;
     const p = app.project(projectId);
     const ctx: ops.OpsCtx = { s: this.s, projectId, asker: m.actor };
@@ -206,7 +209,7 @@ export class ProjectAgents {
     try {
       for await (const msg of q) {
         if (c.closed) break;
-        this.handle(projectId, msg);
+        this.handle(projectId, msg, m.seq);
       }
     } catch (e) {
       // A session that cannot resume fails each turn. The next turn starts a new session.
@@ -215,19 +218,20 @@ export class ProjectAgents {
     }
   }
 
-  private handle(projectId: string, m: SDKMessage) {
+  /** Write the rows of one message of the SDK. `of` is the message of the person that the turn answers. */
+  private handle(projectId: string, m: SDKMessage, of: number) {
     if (m.type === "system" && m.subtype === "init" && m.session_id) {
       this.s.app.db.run("UPDATE projects SET agent_session = ? WHERE id = ?", m.session_id, projectId);
     } else if (m.type === "assistant") {
       for (const b of m.message?.content ?? []) {
-        if (b.type === "text" && b.text?.trim()) this.add(projectId, "assistant", ops.PROJECT_AGENT.name, { text: redact(this.s.app, b.text) });
+        if (b.type === "text" && b.text?.trim()) this.add(projectId, "assistant", ops.PROJECT_AGENT.name, { text: redact(this.s.app, b.text), of });
         // ToolSearch only loads the schemas of the project tools; a person has nothing to read in it.
-        else if (b.type === "tool_use" && b.name !== "ToolSearch") this.add(projectId, "tool", ops.PROJECT_AGENT.name, { name: String(b.name).replace(TOOL_PREFIX, ""), summary: redact(this.s.app, toolSummary(b.name, b.input)) });
+        else if (b.type === "tool_use" && b.name !== "ToolSearch") this.add(projectId, "tool", ops.PROJECT_AGENT.name, { name: String(b.name).replace(TOOL_PREFIX, ""), summary: redact(this.s.app, toolSummary(b.name, b.input)), of });
       }
     } else if (m.type === "result") {
       // The end of the turn: the chat folds the tool calls of the turn up to it.
       const ok = m.subtype === "success" && !m.is_error;
-      this.add(projectId, "result", null, { ok, durationMs: m.duration_ms, costUsd: m.total_cost_usd, ...(ok ? {} : { text: `the turn stopped: ${m.subtype}` }) });
+      this.add(projectId, "result", null, { ok, durationMs: m.duration_ms, costUsd: m.total_cost_usd, ...(ok ? {} : { text: `the turn stopped: ${m.subtype}` }), of });
     }
   }
 }

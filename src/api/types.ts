@@ -117,6 +117,8 @@ export const ProjectMessage = z.object({
   data: z.object({
     text: z.optional(str), name: z.optional(str), summary: z.optional(str),
     ok: z.optional(bool), durationMs: z.optional(num), costUsd: z.optional(num),
+    /** The seq of the message of the person that the turn answers. Rows from before this field have none. */
+    of: z.optional(num),
   }),
   created: str,
 });

@@ -41,3 +41,26 @@ test("an error ends a turn, and a chat from before the results ends each turn at
   const old = projectTurns([msg("user"), msg("assistant"), msg("user"), msg("tool")]);
   assert.deepEqual(old.map((t) => t.done), [true, false]);
 });
+
+test("a row goes to the message that it names, when a turn before it ended with no result", () => {
+  // An old turn that the server stopped: it has no result, and the message after it waited in a queue that went.
+  const old = msg("user", { text: "check the queue" }), lost = msg("user", { text: "i installed codex" });
+  const clean = msg("user", { text: "can we clean up the unused assets?" });
+  const a1 = msg("assistant", { text: "Should I remove all 282?", of: clean.seq }), r1 = msg("result", { ok: true, of: clean.seq });
+  const ping = msg("user", { text: "ping" }), yes = msg("user", { text: "yes" });
+  const a2 = msg("assistant", { text: "Here.", of: ping.seq }), r2 = msg("result", { ok: true, of: ping.seq });
+  const tool = msg("tool", { name: "Bash", of: yes.seq });
+  const turns = projectTurns([old, msg("assistant"), msg("result", { ok: true }), lost, clean, a1, r1, ping, a2, r2, yes, tool]);
+  const of = (m: ProjectMessage) => turns.find((t) => t.start === m)!;
+  assert.deepEqual(turns.map((t) => t.start), [old, lost, clean, ping, yes]);
+  assert.equal(projectReply(of(clean)), a1);
+  assert.equal(projectReply(of(ping)), a2);
+  assert.deepEqual(of(yes).body, [tool]);
+  assert.equal(of(yes).done, false, "the turn of the last message runs");
+});
+
+test("a message with no rows before a turn that started got no answer, and does not run", () => {
+  const lost = msg("user"), next = msg("user"), a = msg("assistant", { text: "on it", of: next.seq });
+  const turns = projectTurns([lost, next, a]);
+  assert.deepEqual(turns.map((t) => [t.start, t.done]), [[lost, true], [next, false]]);
+});
