@@ -44,6 +44,16 @@ The screen has three columns: the projects and threads, the conversation of the 
 8. The tabs of the project view are on the right: **overview**, **main** (the server render of main, so each machine shows the same pixels), the asset store, the artifacts and the fleet. An artifact is a file in any format that a person asks an agent for: a PSD, an SVG, a zip of an After Effects collect, p5.js code, a script as text. It can deliver an approved item in another format.
 9. Open **fleet** to bring in other machines. The invite box shows a QR code and one command at a time: for a browser, a terminal or a render worker. The network box sets how the server is served (localhost, lan or tailscale), and the join token is under "addresses and join token". Or ask the project agent in words, for example "serve this on tailscale".
 
+## Update the fleet
+
+The **update fleet** button of the fleet tab updates cograph on the server and on each online render worker. The **update** button on the page of a machine updates that machine only. Each machine pulls its cograph checkout from GitHub with a fast-forward, builds it, and starts again. The fleet tab shows the commit that each machine runs, and the state of its last update.
+
+- `cograph serve`, `cograph demo` and `cograph worker` start again only when you start them with `bin/cograph`. That launcher starts cograph again after an update. Without it, the update builds the new commit, and you start cograph again yourself.
+- The server stops the agent turns that run, and starts its renders again. A worker updates when it has no render.
+- An update stops when the checkout has local changes. When the build fails, the checkout goes back to the commit before.
+- A browser loads the new client when the server starts again. A machine that only joined from a browser or a terminal runs no cograph process, so it has nothing to update.
+- A worker from before this change cannot update itself. Update it by hand one time: `git pull`, `npm run build`, and start the worker again.
+
 ## Extensions
 
 People change cograph with extensions, not with changes to its code. Ask the project agent, for example "change my colors to this palette", "make me a panel where I add effects to a render", or "make a timeline editor for the team". The agent builds an extension, checks it, takes a picture of it, and fixes it. You keep the extension when cograph updates.
