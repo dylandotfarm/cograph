@@ -114,8 +114,9 @@ async function upload(c: Ctx): Promise<Uploaded> {
   }
 }
 
+/** A person or an agent of the project removes files. A file in use stays, so an agent cannot break a branch. */
 async function cleanup(c: Ctx): Promise<{ removed: string[] }> {
-  person(c.actor);
+  inProject(c.s.app, c.actor, c.params[0]);
   const b = await json(c);
   return { removed: await removeUnusedAssets(c.s.app, c.params[0], list(b.hashes).filter((h): h is string => typeof h === "string")) };
 }

@@ -10,11 +10,9 @@ import { h } from "../dom.js";
 import type { SpaceView } from "./view.js";
 import { tok } from "../theme.js";
 
-export function size(n: number): string {
-  if (n < 1024) return `${n} B`;
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
-  return `${(n / 1024 / 1024).toFixed(1)} MB`;
-}
+import { size } from "../../api/assetfilter.js";
+
+export { size };
 
 export function kindLabel(it: SpaceCard): string {
   if (it.kind === "media") return it.meta.class ?? "";

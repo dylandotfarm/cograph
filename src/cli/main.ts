@@ -31,6 +31,7 @@ import { cmdSkills } from "./skills.js";
 import { cmdWait, followRender, reportRender } from "./wait.js";
 import { cmdExt } from "./ext.js";
 import { cmdEnv } from "./env.js";
+import { cmdAssets } from "./assets.js";
 import { cmdTranscribe } from "./transcribe.js";
 import { cmdMigrate } from "./migrate.js";
 import { Artifact, Change, Drawover, FleetInfo, Materialized, Note, Ok, Render, SpaceCard, SpaceItem, Thread, Uploaded, WorkerJob } from "../api/types.js";
@@ -93,6 +94,14 @@ In a thread (agents):
                                    deliver a file in any format that a person asks for: a PSD, an SVG, a zip of an
                                    After Effects collect, p5.js code, a script. --of names the item that it delivers
   cograph artifacts                the artifacts of this thread
+  cograph assets [--kind image|video|audio|text] [--ext psd] [--unused] [--json]
+                                   the files of the asset store of the project, and where each one is used
+  cograph assets get [<filters>] [<hash>...] --out <dir>
+                                   download the files that match. To give a batch to a person, zip it and
+                                   deliver the zip with \`cograph artifact\`
+  cograph assets cleanup [<filters>] [<hash>...] [--dry-run]
+                                   remove the files that match and that nothing uses, when a person asks.
+                                   With no filter, it removes each unused file. A file in use stays
   cograph drawover <id>            the JSON of a drawover from a person: each shape, its place and its text
   cograph crop <id> [--shape N | --rect x,y,w,h] [--pad P] [-o file.png]
                                    a full-size crop of a drawover's source: the region of shape N,
@@ -166,7 +175,7 @@ function parseArgs(argv: string[]): Args {
     if (a === "--") { out.rest = argv.slice(i + 1); break; }
     if (a.startsWith("--")) {
       const [k, v] = a.slice(2).split("=", 2);
-      const takesValue = v === undefined && i + 1 < argv.length && !argv[i + 1].startsWith("-") && !["draft", "check", "all", "no-wait", "no-agents", "no-review", "demo", "force", "quiet", "fresh", "json", "replace", "live"].includes(k);
+      const takesValue = v === undefined && i + 1 < argv.length && !argv[i + 1].startsWith("-") && !["draft", "check", "all", "no-wait", "no-agents", "no-review", "demo", "force", "quiet", "fresh", "json", "replace", "live", "unused", "dry-run"].includes(k);
       const val = v ?? (takesValue ? argv[++i] : true);
       if (multi.has(k)) out.flags[k] = [...((out.flags[k] as string[]) ?? []), String(val)];
       else out.flags[k] = val;
@@ -823,6 +832,7 @@ export async function main(argv: string[]): Promise<number> {
     case "files": return cmdFiles();
     case "artifact": return cmdArtifact(a);
     case "artifacts": return cmdArtifacts();
+    case "assets": return cmdAssets({ words: a._.slice(1), flags: a.flags, project: projectId() });
     case "note": return cmdNote(a);
     case "changes": return cmdChanges(a);
     case "sync": return cmdSync();

@@ -78,7 +78,11 @@ const opened = new Set<string>();
 /** One turn: the message, one line for the work, and the reply. A click on the line shows each step. */
 function turnView(v: ProjectChatView, t: ProjectTurn, live: boolean): HTMLElement {
   const el = h("div.turn", null, t.start ? message(t.start) : null);
-  if (!t.body.length && !live && !t.end) return el;
+  if (!t.body.length && !live && !t.end) {
+    // The server stopped before this turn, and the message left the queue. Say so, so that the person sends it again.
+    if (t.done && t.start) el.append(h("div.item.result.bad", null, "── no answer: send the message again ──"));
+    return el;
+  }
   const open = opened.has(t.key);
   const tools = t.body.filter((m) => m.kind === "tool");
   const failed = t.end?.kind === "error" || (t.end?.kind === "result" && !t.end.data.ok);
