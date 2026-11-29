@@ -11,6 +11,7 @@ import { selectPane } from "./main.js";
 import { gigabytes } from "./chipstatus.js";
 import { errorMessage } from "../node/errors.js";
 import { Machine } from "../api/inventory.js";
+import { updateMachineButton, updateState } from "./machineupdate.js";
 
 export function mountMachine(el: HTMLElement, key: string): () => void {
   let disposed = false;
@@ -31,7 +32,7 @@ function paint(el: HTMLElement, key: string, m: Machine | null) {
   clear(el, h("div.scroll.fleet.machine-page", null,
     back,
     h("div.fleet-grid", null,
-      box(title(el, m), roles(m), "", h(`span.${m.online ? "ok" : "dim"}`, null, m.online ? "● online" : "○ offline")),
+      box(title(el, m), [roles(m), cograph(m)], "", h(`span.${m.online ? "ok" : "dim"}`, null, m.online ? "● online" : "○ offline")),
       box("capacity", capacity(m)),
     ),
     box(`software · ${m.apps.length}`, software(m)),
@@ -64,6 +65,17 @@ function title(el: HTMLElement, m: Machine): HTMLElement {
   const pencil = h("button.icon", { title: "Rename the machine. An empty name gives it the name of its host.", "aria-label": "rename", onclick: edit }, "✎");
   t.append(pencil);
   return t;
+}
+
+/** The cograph of the machine: its commit, its last update, and the update button. */
+function cograph(m: Machine): HTMLElement | null {
+  const button = updateMachineButton(m);
+  // A worker of a cograph from before the fleet updates says no commit.
+  const old = !button && m.roles.some((r) => r.role === "worker")
+    ? h("span.dim", null, "This worker cannot update itself. Update it by hand once: git pull, npm run build, and start the worker again.")
+    : null;
+  if (!button && !old && !m.commit && !m.update) return null;
+  return h("div.machine-update", null, h("span.dim", null, "cograph"), updateState(m), button, old);
 }
 
 function roles(m: Machine): HTMLElement {

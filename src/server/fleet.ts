@@ -11,6 +11,7 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import type { App } from "./app.js";
 import { HttpError } from "./app.js";
 import type { FleetInfo, ServeMode, Tailscale } from "../api/types.js";
+import { CHECKOUT } from "../node/update.js";
 
 export type { FleetInfo, ServeMode, Tailscale };
 export const SERVE_MODES: ServeMode[] = ["localhost", "lan", "tailscale"];
@@ -27,6 +28,12 @@ const TOKEN_RE = /^[A-Za-z0-9_.~-]{16,128}$/;
 
 export class Fleet {
   listener: Listener | null = null;
+  /** The cograph checkout that an update pulls and builds: the one that runs this server. */
+  checkout = CHECKOUT;
+  /** True while the server pulls and builds an update. */
+  updating = false;
+  /** Stop the server, and tell the launcher to start it again. main.ts sets it. */
+  restart: (() => void) | null = null;
   /** The address that `--host` gave, if it did. It wins over the mode setting until a person changes the mode. */
   private hostFlag: string | null;
 

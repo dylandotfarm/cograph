@@ -38,12 +38,19 @@ function errorField(data: unknown): unknown {
   return data && typeof data === "object" && "error" in data ? data.error : undefined;
 }
 
+/** A failed call of the API. `status` is null when the server did not answer. */
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number | null) {
+    super(message);
+  }
+}
+
 /**
- * Call the API, and stop the command when the call fails. The schema reads
- * the answer. An answer that does not match the schema also stops the
- * command: the server is probably of a different version.
+ * Call the API, and throw an ApiError when the call fails. The schema reads
+ * the answer. A long-running command (the worker) uses it, so it can wait
+ * while the server starts again.
  */
-export async function api<S extends z.ZodMiniType>(method: string, path: string, schema: S, body?: unknown, raw?: { data: Buffer | Readable; type: string }): Promise<z.infer<S>> {
+export async function tryApi<S extends z.ZodMiniType>(method: string, path: string, schema: S, body?: unknown, raw?: { data: Buffer | Readable; type: string }): Promise<z.infer<S>> {
   const { url, token } = clientConfig();
   const headers: Record<string, string> = { authorization: `Bearer ${token}` };
   const init: RequestInit & { duplex?: string } = { method, headers };
@@ -59,18 +66,31 @@ export async function api<S extends z.ZodMiniType>(method: string, path: string,
   try {
     res = await fetch(url + path, init);
   } catch (e) {
-    die(`cannot reach the server at ${url}: ${fetchError(e)}`);
+    throw new ApiError(`cannot reach the server at ${url}: ${fetchError(e)}`, null);
   }
   const text = await res.text();
   let data: unknown;
   try { data = JSON.parse(text); } catch { data = text; }
   if (!res.ok) {
     const error = errorField(data);
-    die(error ? String(error) : `HTTP ${res.status}: ${text.slice(0, 500)}`);
+    throw new ApiError(error ? String(error) : `HTTP ${res.status}: ${text.slice(0, 500)}`, res.status);
   }
   const r = checkAnswer(schema, data);
-  if (!r.ok) die(`the answer to ${method} ${path} is not correct: ${r.problem}. Use a server and a command of the same version.`);
+  if (!r.ok) throw new ApiError(`the answer to ${method} ${path} is not correct: ${r.problem}. Use a server and a command of the same version.`, res.status);
   return r.data;
+}
+
+/**
+ * Call the API, and stop the command when the call fails. The schema reads
+ * the answer. An answer that does not match the schema also stops the
+ * command: the server is probably of a different version.
+ */
+export async function api<S extends z.ZodMiniType>(method: string, path: string, schema: S, body?: unknown, raw?: { data: Buffer | Readable; type: string }): Promise<z.infer<S>> {
+  try {
+    return await tryApi(method, path, schema, body, raw);
+  } catch (e) {
+    die(errorMessage(e));
+  }
 }
 
 export async function download(path: string, file: string) {

@@ -11,16 +11,20 @@ import { gitOk } from "../git.js";
 import { infoOf, publicRender, renderDir, renderRow } from "../renders.js";
 import { fleetTools, saveMachine } from "../tools.js";
 import type { ToolRow } from "../../api/inventory.js";
-import type { Checks, Ok, RenderInfo, Worker, WorkerJob } from "../../api/types.js";
+import type { Checks, Ok, RenderInfo, Worker, WorkerClaim } from "../../api/types.js";
+import { workerShouldUpdate, workerUpdated } from "../update.js";
 import { json, person, type Ctx, type Route } from "./common.js";
 
-async function claim(c: Ctx): Promise<{ job: WorkerJob | null }> {
+async function claim(c: Ctx): Promise<WorkerClaim> {
   const { app, renders } = c.s;
   person(c.actor);
   const b = await json(c);
-  const name = `worker:${String(b.name ?? "remote").slice(0, 40)}`;
-  const info: unknown = b.info;
-  saveMachine(app, name, info && typeof info === "object" && !Array.isArray(info) ? info as Record<string, unknown> : {});
+  const raw = String(b.name ?? "remote").slice(0, 40);
+  const name = `worker:${raw}`;
+  const info: Record<string, unknown> = b.info && typeof b.info === "object" && !Array.isArray(b.info) ? b.info as Record<string, unknown> : {};
+  saveMachine(app, name, info);
+  // An update waits until the worker has no job; a worker asks for a job only when it has none.
+  if (workerShouldUpdate(app, raw, info)) return { job: null, update: true };
   const r = renders.claim(name);
   if (!r) return { job: null };
   const p = app.project(r.project_id);
@@ -80,6 +84,13 @@ export const workerRoutes: Route[] = [
     return { cancel: false };
   }],
   ["PUT", "/api/worker/result/:r", result],
+  // The worker reports the end of an update: { name, to, restart: true | false | "manual" } or { name, error }.
+  ["POST", "/api/worker/updated", async (c): Promise<Ok> => {
+    person(c.actor);
+    const b = await json(c);
+    workerUpdated(c.s.app, String(b.name ?? "remote").slice(0, 40), b);
+    return { ok: true };
+  }],
   ["POST", "/api/worker/fail/:r", async (c): Promise<Ok> => {
     person(c.actor);
     const b = await json(c);

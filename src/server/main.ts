@@ -17,6 +17,8 @@ import { Space } from "./space.js";
 import { haveFfmpeg } from "../node/media.js";
 import { errorMessage } from "../node/errors.js";
 import { startServerProbe } from "./tools.js";
+import { startUpdates } from "./update.js";
+import { RESTART_CODE } from "../node/update.js";
 
 export function defaultHome(): string {
   return process.env.COGRAPH_HOME ?? join(homedir(), ".cograph");
@@ -111,6 +113,7 @@ export async function serve(opts: ServeOptions = {}) {
   const app = new App(config);
   const s = services(app, opts.host ?? null);
   const stopProbe = startServerProbe(app);
+  await startUpdates(s);
   const server = await startHttp(s, await startHosts(s.fleet));
   s.fleet.listener = server;
 
@@ -125,14 +128,19 @@ export async function serve(opts: ServeOptions = {}) {
   }
   if (!opts.quiet) await printStart(s, url, login);
 
-  const stop = async () => {
+  let stopping = false;
+  const stop = async (code = 0) => {
+    // A terminal sends Ctrl+C to the launcher and to this process, and the launcher can send a signal too.
+    if (stopping) return;
+    stopping = true;
     stopProbe();
     await s.agents?.stopAll();
     server.close();
     app.db.close();
-    process.exit(0);
+    process.exit(code);
   };
-  process.on("SIGINT", stop);
-  process.on("SIGTERM", stop);
+  s.fleet.restart = () => void stop(RESTART_CODE);
+  process.on("SIGINT", () => void stop());
+  process.on("SIGTERM", () => void stop());
   return { ...s, server, url, login };
 }

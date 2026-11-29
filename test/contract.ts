@@ -6,7 +6,7 @@
 import * as z from "zod/mini";
 import { checkAnswer } from "../src/api/check.ts";
 import * as T from "../src/api/types.ts";
-import { Machine, ToolRow } from "../src/api/inventory.ts";
+import { Machine, MachineUpdate, ToolRow } from "../src/api/inventory.ts";
 import * as E from "../src/api/extensions.ts";
 
 const sent = z.object({ sent: z.number() });
@@ -23,6 +23,8 @@ const ROUTES: [string, string, z.ZodMiniType][] = [
   ["GET", "/api/tools", z.array(ToolRow)],
   ["GET", "/api/machines", z.array(Machine)],
   ["POST", "/api/machines/:id/name", Machine],
+  ["POST", "/api/machines/:id/update", MachineUpdate],
+  ["POST", "/api/fleet/update", MachineUpdate],
   ["GET", "/api/projects", z.array(T.ProjectInfo)],
   ["POST", "/api/projects", T.ProjectInfo],
   ["GET", "/api/projects/:id", T.ProjectDetail],
@@ -92,7 +94,8 @@ const ROUTES: [string, string, z.ZodMiniType][] = [
   ["DELETE", "/api/artifacts/:id", T.Ok],
   ["POST", "/api/merges/:id/retry", T.Ok],
   ["POST", "/api/threads/:id/sync", z.object({ ok: z.boolean(), output: z.string() })],
-  ["POST", "/api/worker/claim", z.object({ job: z.nullable(T.WorkerJob) })],
+  ["POST", "/api/worker/claim", T.WorkerClaim],
+  ["POST", "/api/worker/updated", T.Ok],
   ["POST", "/api/worker/progress/:id", z.object({ cancel: z.boolean() })],
   ["PUT", "/api/worker/result/:id", T.Ok],
   ["POST", "/api/worker/fail/:id", T.Ok],

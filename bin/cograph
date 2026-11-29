@@ -1,16 +1,49 @@
 #!/usr/bin/env node
 // The cograph launcher. It follows its own symlink back to the checkout, so a
 // linked `cograph` always runs the build of this checkout.
+//
+// `serve`, `demo` and `worker` run in a child process. When the child exits
+// with code 75, the launcher starts it again: an update from the fleet tab
+// does that after it pulls and builds the checkout.
+import { spawn } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-const root = join(dirname(realpathSync(fileURLToPath(import.meta.url))), "..");
+const RESTART_CODE = 75;
+const SUPERVISE = new Set(["serve", "demo", "worker"]);
+
+const self = realpathSync(fileURLToPath(import.meta.url));
+const root = join(dirname(self), "..");
 const entry = join(root, "dist", "cli", "index.js");
 if (!existsSync(entry)) {
   process.stderr.write(`cograph: build the project first: (cd ${root} && npm install && npm run build)\n`);
   process.exit(1);
 }
-process.removeAllListeners("warning");
-process.on("warning", (w) => { if (w.name !== "ExperimentalWarning") console.warn(w); });
-await import(pathToFileURL(entry).href);
+
+function supervise(args) {
+  let child = null;
+  const start = () => {
+    child = spawn(process.execPath, [...process.execArgv, self, ...args], { stdio: "inherit", env: { ...process.env, COGRAPH_SUPERVISED: "1" } });
+    child.on("exit", (code, signal) => {
+      if (code === RESTART_CODE) {
+        console.log("cograph: starting again with the new build");
+        start();
+        return;
+      }
+      process.exit(signal ? 1 : code ?? 0);
+    });
+  };
+  // A terminal sends Ctrl+C to the child too, and the child stops only one time. The launcher exits with the child.
+  for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(sig, () => child?.kill(sig));
+  start();
+}
+
+const args = process.argv.slice(2);
+if (SUPERVISE.has(args[0]) && process.env.COGRAPH_SUPERVISED !== "1") {
+  supervise(args);
+} else {
+  process.removeAllListeners("warning");
+  process.on("warning", (w) => { if (w.name !== "ExperimentalWarning") console.warn(w); });
+  await import(pathToFileURL(entry).href);
+}
