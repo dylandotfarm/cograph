@@ -123,24 +123,28 @@ function composer(t: Thread): HTMLElement {
   paintAttachments = showFiles;
   showFiles();
   const send = async () => {
-    const text = ta.value.trim();
+    const raw = ta.value;
+    const text = raw.trim();
     const list = chips.get(t.id) ?? [];
-    if (!text && pending.length === 0 && list.length === 0) return;
-    const payload = await Promise.all(pending.map(async (f) => ({ name: f.name, data: await fileToBase64(f) })));
+    const files = pending;
+    if (!text && files.length === 0 && list.length === 0) return;
+    // The box is empty at once. The words come back only when the message does not go.
+    ta.value = "";
+    drafts.delete(t.id);
+    pending = [];
+    chips.delete(t.id);
+    showFiles();
     const ok = await act(async () => post(`/api/threads/${t.id}/messages`, Ok, {
-      text, files: payload,
+      text, files: await Promise.all(files.map(async (f) => ({ name: f.name, data: await fileToBase64(f) }))),
       drawovers: list.filter((c) => c.kind === "drawover").map((c) => c.id),
       items: list.filter((c) => c.kind === "item").map((c) => c.id),
       refs: await mentions.refs(text),
     }));
-    if (ok) {
-      ta.value = "";
-      drafts.delete(t.id);
-      mentions.sent();
-      pending = [];
-      chips.delete(t.id);
-      showFiles();
-    }
+    if (ok) { mentions.sent(); return; }
+    if (!ta.value) { ta.value = raw; drafts.set(t.id, raw); }
+    pending = [...files, ...pending];
+    chips.set(t.id, [...list, ...(chips.get(t.id) ?? [])]);
+    showFiles();
   };
   ta.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); }

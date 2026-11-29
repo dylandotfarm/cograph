@@ -4,8 +4,10 @@
  * uses the same rows to write the summary of a turn and of a group.
  *
  * A turn starts with a message and ends with the result of the session. A
- * message that arrives while a turn runs waits in a queue, so its turn starts
- * after the turn before it ends, not at the place of the message.
+ * message that arrives while a turn runs waits. When the agent reads it after
+ * a tool call of that turn, the message is "folded": it stays in the body of
+ * that turn. Else its turn starts after the turn before it ends, not at the
+ * place of the message.
  */
 import type { Item } from "./types.js";
 import { parseImportReason } from "./imports.js";
@@ -62,7 +64,8 @@ export function turnsOf(items: Item[]): (Turn | Loose)[] {
   };
   for (const it of items) {
     if (it.kind === "user") {
-      if (open) waiting.push(it);
+      if (open && it.data.folded) (open as Turn).body.push(it);
+      else if (open) waiting.push(it);
       else begin(it);
     } else if (open && endsTurn(it)) {
       (open as Turn).end = it;

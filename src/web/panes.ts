@@ -55,9 +55,39 @@ export function isPane(v: unknown): v is Pane {
   return (typeof v === "string" && /^ext:[hp]\.[a-z0-9-]+\.[a-z0-9-]+$/.test(v)) || [...THREAD_PANES, ...PROJECT_PANES].some((x) => x.id === v);
 }
 
-/** The tab to show: the pane when the view has it, else the last tab of that view. */
+/** The first tab of a view: the space of a thread, the overview of a project. */
+export function homePane(threadId: string | null): Pane {
+  return threadId ? THREAD_PANES[0].id : PROJECT_PANES[0].id;
+}
+
+/**
+ * The tab to show: the pane when the view has it, else the last tab of that
+ * view when the view has it, else the first tab of the view. A panel of an
+ * extension that this project does not have never shows.
+ */
 export function fitPaneOf(threadId: string | null, pane: Pane, last: { thread: Pane; project: Pane }): Pane {
-  return hasPane(threadId, pane) ? pane : threadId ? last.thread : last.project;
+  if (hasPane(threadId, pane)) return pane;
+  const l = threadId ? last.thread : last.project;
+  return hasPane(threadId, l) ? l : homePane(threadId);
+}
+
+/** The key of a view in the log of tabs: "t:<thread>" or "p:<project>". */
+export function viewKeyOf(projectId: string | null, threadId: string | null): string | null {
+  return threadId ? `t:${threadId}` : projectId ? `p:${projectId}` : null;
+}
+
+/** The most views that the log of tabs keeps. The oldest goes first. */
+export const PANE_LOG_MAX = 300;
+
+/**
+ * Put the tab of a view in the log, as its newest entry. The log keeps the
+ * last tab of each project and each thread, so a person who goes back to a
+ * view finds the tab that they left.
+ */
+export function logPane(log: Map<string, Pane>, key: string, pane: Pane) {
+  log.delete(key);
+  log.set(key, pane);
+  while (log.size > PANE_LOG_MAX) log.delete(log.keys().next().value!);
 }
 
 /**

@@ -1,12 +1,16 @@
 /**
  * Agent sessions: one Claude Agent SDK session for each thread.
  *
- * The messages of all writers go into one queue for each thread. The session
- * takes one message at a time: the next message starts when the turn before
- * it ends. Each message shows the name of its writer.
+ * Each message goes to the session at once, also while a turn runs. The
+ * Claude CLI keeps it until the next tool call of the turn ends, and then
+ * gives it to the model with the result of that call. A message that comes
+ * after the last tool call of a turn starts the next turn. The CLI tells the
+ * state of each message with a `command_lifecycle` frame. Each message shows
+ * the name of its writer.
  */
 import { query, type Query, type SDKMessage, type SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import { existsSync, readFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 import { join, relative } from "node:path";
 import type { App, Actor, Display } from "./app.js";
 import { PKG_ROOT } from "./app.js";
@@ -22,6 +26,24 @@ interface Queued {
   author: string;
   images?: { path: string; mime: string }[];
   itemId: string;
+  /** True when the chat shows the message as queued: a turn ran when it came. */
+  queued: boolean;
+}
+
+/** A message that went to the session, and that no turn has finished. */
+interface Pending extends Queued {
+  /** The uuid of the message in the session. The CLI names it in each `command_lifecycle` frame. */
+  uuid: ReturnType<typeof randomUUID>;
+  /** True when the model has the message. */
+  started: boolean;
+}
+
+/** A frame of the CLI about one message: queued, started, completed or cancelled. The SDK types do not have it. */
+export function lifecycleOf(m: unknown): { uuid: string; state: string } | null {
+  if (!m || typeof m !== "object") return null;
+  const f = m as Record<string, unknown>;
+  if (f.type !== "command_lifecycle" || typeof f.command_uuid !== "string" || typeof f.state !== "string") return null;
+  return { uuid: f.command_uuid, state: f.state };
 }
 
 export function preamble(t: ThreadRow): string {
@@ -59,6 +81,8 @@ export function preamble(t: ThreadRow): string {
     "",
     "A person does not read each message of a turn. The chat folds the turn into one row and shows only your last message. Make the last message complete: what you did, what you found, what you showed in the space, and what the person must decide or do. Do not refer to an earlier message of the turn for these.",
     "Messages start with the name of the person who wrote them. Several people can write to this thread.",
+    "A message of a person can come while you work. You get it when your tool call ends, with the result of that call. Read it, and change what you do when it asks for a change.",
+    "To wait for something (a render, a job on another server, a file), run `cograph wait <time>` (for example `cograph wait 10m`), or `cograph wait <time> --render <id>`. Do not run `sleep`: a message of a person stops `cograph wait` at once, and `sleep` keeps the message from you until it ends. `cograph render` also stops its wait for a message, and the render goes on. Give the Bash call a timeout that is longer than the wait, up to 3600000 ms.",
     "When you need an answer from a person before you can continue, run `cograph ask \"<question>\"`, then stop the turn. Do not use it for a turn that only reports what you did.",
     "Never merge a branch and never push. An approval by a person puts the branch into the merge queue.",
     "Secrets (API keys) are in your environment by name: `cograph env` lists the names. Read $NAME in a command or a script, and never print a value. When a key is missing, say which name a person must set in the secrets box of the fleet tab; never ask a person to paste a key into the chat.",
@@ -109,8 +133,14 @@ class Session {
   private closed = false;
   private toolItems = new Map<string, string>();
   private idleTimer: NodeJS.Timeout | null = null;
+  /** True from the first message until no message waits for a turn. */
   busy = false;
-  queue: Queued[] = [];
+  /** True between the start of a turn and its result. A message that starts in an open turn joins it. */
+  private turnOpen = false;
+  /** True when the CLI sent a `command_lifecycle` frame. An older CLI sends none. */
+  private lifecycle = false;
+  /** The messages that went to the session, by uuid, in the order that they came. */
+  pending = new Map<string, Pending>();
 
   constructor(private app: App, private threadId: string, private onGone: () => void) {}
 
@@ -118,30 +148,71 @@ class Session {
     return this.app.thread(this.threadId);
   }
 
-  enqueue(m: Queued) {
-    this.queue.push(m);
-    this.pump();
+  /** The messages that the model does not have yet: they wait for the end of a tool call or of the turn. */
+  waiting(): number {
+    return [...this.pending.values()].filter((p) => !p.started).length;
   }
 
-  private pump() {
-    if (this.busy || this.queue.length === 0) return;
-    const m = this.queue.shift()!;
-    this.busy = true;
+  enqueue(m: Queued) {
+    const p: Pending = { ...m, uuid: randomUUID(), started: false };
+    this.pending.set(p.uuid, p);
+    this.deliver(p);
+  }
+
+  /** Give a message to the session. While a turn runs, the CLI keeps it until the next tool call ends. */
+  private deliver(p: Pending) {
     if (this.idleTimer) { clearTimeout(this.idleTimer); this.idleTimer = null; }
-    this.app.updateItem(m.itemId, { queued: false });
-    this.app.asked.delete(this.threadId);
-    this.app.updateThread(this.threadId, { status: "running" });
-    const content: UserContent = [{ type: "text", text: `${m.author}: ${m.text}` }];
-    for (const img of m.images ?? []) {
+    if (!this.busy) {
+      this.busy = true;
+      this.app.asked.delete(this.threadId);
+      this.app.updateThread(this.threadId, { status: "running" });
+    }
+    const content: UserContent = [{ type: "text", text: `${p.author}: ${p.text}` }];
+    for (const img of p.images ?? []) {
       if (!existsSync(img.path)) continue;
       content.push(imageBlock(img.mime, readFileSync(img.path)));
     }
     if (!this.q || !this.inbox) this.start();
     const box = this.inbox!;
-    box.items.push({ type: "user", message: { role: "user", content }, parent_tool_use_id: null });
+    box.items.push({ type: "user", message: { role: "user", content }, parent_tool_use_id: null, uuid: p.uuid });
     const w = box.wake;
     box.wake = null;
     w?.();
+    // An older CLI sends no lifecycle frames. A message that comes when no turn runs starts a turn at once.
+    if (!this.lifecycle && !this.turnOpen) this.started(p.uuid);
+  }
+
+  /** The CLI cancelled a message that the model did not get. */
+  private cancelled(uuid: string) {
+    const p = this.pending.get(uuid);
+    if (!p || p.started) return;
+    this.pending.delete(uuid);
+    this.busy = this.turnOpen || this.pending.size > 0;
+  }
+
+  /** The model has the message: at the start of a turn, or in a turn that runs. */
+  private started(uuid: string) {
+    const p = this.pending.get(uuid);
+    if (!p || p.started) return;
+    p.started = true;
+    const folded = this.turnOpen;
+    this.turnOpen = true;
+    if (p.queued || folded) this.app.updateItem(p.itemId, { queued: false, ...(folded ? { folded: true } : {}) });
+  }
+
+  /** A turn ended. The messages that it answered are done; the others start the next turn. */
+  private finished(answered: string[] | undefined) {
+    this.turnOpen = false;
+    const before = this.pending.size;
+    for (const u of answered ?? []) this.pending.delete(u);
+    for (const [u, p] of this.pending) if (p.started) this.pending.delete(u);
+    // An older CLI tells nothing about the messages. It answers one message in each turn, and the next message starts the next turn.
+    if (!this.lifecycle) {
+      if (this.pending.size === before) this.pending.delete(this.pending.keys().next().value!);
+      const next = this.pending.keys().next();
+      if (!next.done) this.started(next.value);
+    }
+    this.busy = this.pending.size > 0;
   }
 
   private async *stream(box: Inbox): AsyncGenerator<SDKUserMessage> {
@@ -166,6 +237,8 @@ class Session {
       PATH: `${binDir}:${process.env.PATH ?? ""}`,
       // Yjs, for a script that changes a shared document of an extension room.
       COGRAPH_YJS: join(PKG_ROOT, "node_modules", "yjs", "dist", "yjs.mjs"),
+      // A Bash call of `cograph wait` or `cograph render` can run for an hour. A message of a person stops it early.
+      BASH_MAX_TIMEOUT_MS: "3600000",
     };
     delete env.NODE_ENV;
     const resume = t.session_id && existsSync(t.worktree) ? t.session_id : undefined;
@@ -207,10 +280,15 @@ class Session {
     closeInbox(this.inbox);
     this.inbox = null;
     try { this.app.addItem(this.threadId, "error", null, { text: message }); } catch { /* the thread is gone */ }
-    this.busy = false;
     this.q = null;
+    this.turnOpen = false;
+    // The messages that the failed turn had are gone with it. When it had none, the first message goes, so a session that fails at once does not fail again for ever.
+    const had = [...this.pending.values()].filter((p) => p.started);
+    for (const p of had.length ? had : [...this.pending.values()].slice(0, 1)) this.pending.delete(p.uuid);
+    this.busy = false;
     try { this.app.updateThread(this.threadId, { status: "error" }); } catch { /* the thread is gone */ }
-    this.pump();
+    // The other messages go to a new session.
+    for (const p of this.pending.values()) this.deliver(p);
   }
 
   private handle(m: SDKMessage) {
@@ -219,6 +297,13 @@ class Session {
     const app = this.app;
     const tid = this.threadId;
     const cwd = this.thread().worktree;
+    const life = lifecycleOf(m);
+    if (life) {
+      this.lifecycle = true;
+      if (life.state === "started") this.started(life.uuid);
+      else if (life.state === "cancelled") this.cancelled(life.uuid);
+      return;
+    }
     switch (m.type) {
       case "system":
         if (m.subtype === "init" && m.session_id) {
@@ -257,11 +342,11 @@ class Session {
           error: m.subtype !== "success" ? m.subtype : undefined,
         });
         summarizeTurn(app, tid, end.id).catch((e) => console.error("turn summary:", e));
-        this.busy = false;
-        app.updateThread(tid, { status: app.asked.delete(tid) ? "question" : "done" });
+        this.finished(m.user_message_uuids);
+        // A message that came after the last tool call starts the next turn, so the agent still works.
+        if (!this.busy) app.updateThread(tid, { status: app.asked.delete(tid) ? "question" : "done" });
         // The agent can merge main or commit in its turn.
         recountBehind(app, app.thread(tid).project_id);
-        this.pump();
         if (!this.busy) this.armIdle();
         return;
       }
@@ -288,6 +373,7 @@ class Session {
       this.busy = false;
       try { this.app.addItem(this.threadId, "result", null, { ok: false, error: "stopped" }); } catch { /* the thread is gone */ }
     }
+    this.pending.clear();
     closeInbox(this.inbox);
     this.inbox = null;
     try { this.q?.close(); } catch { /* already closed */ }
@@ -321,12 +407,12 @@ export class Agents {
 
   send(thread: ThreadRow, text: string, actor: Actor, images?: { path: string; mime: string }[], display?: Display) {
     const s = this.session(thread.id);
-    const queued = s.busy || s.queue.length > 0;
+    const queued = s.busy;
     const item = this.app.addItem(thread.id, "user", actor.name, {
       text: display ? display.text : text, chips: display?.chips ?? [], authorKind: actor.kind, queued,
       images: (images ?? []).map((i) => relative(thread.worktree, i.path)),
     });
-    s.enqueue({ text, author: actor.name, images, itemId: item.id });
+    s.enqueue({ text, author: actor.name, images, itemId: item.id, queued });
   }
 
   async interrupt(threadId: string) {
@@ -341,8 +427,9 @@ export class Agents {
     this.sessions.delete(threadId);
   }
 
+  /** The messages of a thread that its agent does not have yet. */
   queueLength(threadId: string): number {
-    return this.sessions.get(threadId)?.queue.length ?? 0;
+    return this.sessions.get(threadId)?.waiting() ?? 0;
   }
 
   async stopAll() {

@@ -28,11 +28,12 @@ import { errorMessage } from "../node/errors.js";
 import { api, clientConfig, die, download, joinFleet } from "./api.js";
 import { InventoryFeed, cmdProbe, cmdTools } from "./tools.js";
 import { cmdSkills } from "./skills.js";
+import { cmdWait, followRender, reportRender } from "./wait.js";
 import { cmdExt } from "./ext.js";
 import { cmdEnv } from "./env.js";
 import { cmdTranscribe } from "./transcribe.js";
 import { cmdMigrate } from "./migrate.js";
-import { Artifact, Change, Drawover, FleetInfo, Materialized, Note, Ok, Render, RenderWait, SpaceCard, SpaceItem, Thread, Uploaded, WorkerJob } from "../api/types.js";
+import { Artifact, Change, Drawover, FleetInfo, Materialized, Note, Ok, Render, SpaceCard, SpaceItem, Thread, Uploaded, WorkerJob } from "../api/types.js";
 
 const HELP = `cograph — motion-graphics work with many agents and many people
 
@@ -76,7 +77,11 @@ In a thread (agents):
   cograph change -m "<why>" [--note ID]... [--kind edit|import|merge] [-- <command>...]
                                    run a command (optional), then commit with a change record
   cograph render <target> [--draft] [--no-wait]
-                                   render for review (a full render needs a commit), or a quick draft
+                                   render for review (a full render needs a commit), or a quick draft.
+                                   A message of a person stops the wait for the render; the render goes on
+  cograph wait <time> [--render <id>]
+                                   wait for a time (90s, 5m, 1h30m), or until the render ends. Use it, not sleep:
+                                   a message of a person stops the wait, so you can read it at once
   cograph import <file> [--as assets/<path>] [--kind reference|working] [-m "<why>"]
                                    bring a binary file into the asset store and the manifest
   cograph show <what> [--title T] [--note "<what to look at>"]
@@ -394,29 +399,12 @@ async function cmdRender(a: Args): Promise<number> {
   const t = a._[1];
   if (!t) die("name a target: shot:<id>, sequence:<id> or edit");
   const draft = !!a.flags.draft;
-  let r = await api("POST", `/api/projects/${pid}/renders`, Render, { target: t, draft });
+  const r = await api("POST", `/api/projects/${pid}/renders`, Render, { target: t, draft });
   console.log(`${draft ? "draft" : `v${r.version}`} of ${r.target} is queued (render ${r.id.slice(0, 8)})`);
   if (a.flags["no-wait"]) return 0;
-  let key: string | null = null;
-  let lastPct = -1;
-  for (;;) {
-    const w: RenderWait = await api("GET", `/api/renders/${r.id}/wait${key ? `?since=${encodeURIComponent(key)}` : ""}`, RenderWait);
-    r = w.render;
-    key = w.key;
-    const pct = Math.round(r.progress * 100);
-    if (r.status === "rendering" && pct !== lastPct && pct % 20 === 0) { console.log(`rendering: ${pct}%`); lastPct = pct; }
-    if (["done", "failed", "cancelled"].includes(r.status)) break;
-  }
-  if (r.status !== "done") die(`the render ${r.status}: ${r.error ?? ""}`);
-  const dir = join(projectRoot(), ".cograph", "renders", r.id.slice(0, 8));
-  await download(`/api/renders/${r.id}/file/contact.png`, join(dir, "contact.png"));
-  console.log(`done in ${r.info?.seconds?.toFixed(1) ?? "?"} s: ${r.info?.frames} frames at ${r.info?.width}x${r.info?.height}${r.info?.hasAudio ? ", with sound" : ""}`);
-  console.log(`checks: ${r.checks?.status}`);
-  for (const c of r.checks?.checks ?? []) console.log(`  ${c.status.padEnd(4)} ${c.title}: ${c.detail}`);
-  console.log(`contact sheet: ${join(dir, "contact.png")}`);
-  console.log(`frames: GET ${clientConfig().url}/api/renders/${r.id}/file/frames/NNNNN.jpg, or \`cograph frame ${r.id.slice(0, 8)} <N>\``);
-  if (!draft) console.log("The automated reviewer and then a person review this render. Stop your turn now; the notes come back to you as a message.");
-  return 0;
+  const f = await followRender(r);
+  if (f.message) return 0;
+  return reportRender(f.render, projectRoot());
 }
 
 async function cmdFrame(a: Args): Promise<number> {
@@ -839,6 +827,7 @@ export async function main(argv: string[]): Promise<number> {
     case "changes": return cmdChanges(a);
     case "sync": return cmdSync();
     case "ask": return cmdAsk(a);
+    case "wait": return cmdWait({ time: a._[1], render: str(a.flags.render), root: projectRoot });
     case "skills": return cmdSkills({ words: a._.slice(1), app: str(a.flags.app), scope: str(a.flags.scope), description: str(a.flags.description), message: str(a.flags.m), project: str(a.flags.project) });
     case "ext": return cmdExt({ words: a._.slice(1), flags: a.flags });
     case "env": return cmdEnv(a._.slice(1), a.flags, a.rest);

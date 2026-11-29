@@ -198,6 +198,8 @@ cograph render edit
 
 A full render renders the last commit, so commit first. The command waits for the render and prints the checks: frame count, frame rate, black frames, frozen frames, loudness, missing assets, and a compare with the last approved render. Fix a failed check before review if you can.
 
+When a message of a person comes while the command waits, the wait stops and the render goes on. Read the message. To wait for the render again, run the `cograph wait --render <id>` command that the output gives.
+
 Then **stop your turn** and say what you did and what you rendered. The automated reviewer looks next, then a person. Do not render the same commit again while you wait.
 
 ## 7. Deliver artifacts
@@ -270,5 +272,6 @@ A reference file is read-only (a link into the store). A working file is a copy 
 - Work only in your worktree. The one exception is the folder of a skill for all projects that `cograph skills new --scope all` prints.
 - Never push and never merge into main. A person approves; the merge queue merges.
 - When you need an answer from a person before you can continue, run `cograph ask "<question>"` and stop the turn. The thread shows "question" in the sidebar until a person answers. A turn that only reports what it did ends with no `cograph ask`.
+- A message of a person can come while you work. You get it when a tool call ends. To wait for anything, run `cograph wait <time>` (`cograph wait 10m`, `cograph wait 1h --render <id>`), not `sleep`: a message stops `cograph wait` at once, but `sleep` keeps the message from you until it ends. Give the Bash call a timeout longer than the wait, up to 3600000 ms.
 - `cograph sync` merges main into your branch when you need work that merged after your thread started.
 - If a task is not possible in the format, say so. Do not fake it with an image of text.

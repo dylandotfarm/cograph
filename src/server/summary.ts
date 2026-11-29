@@ -38,6 +38,7 @@ function digestLine(it: Item, outputs: Item[]): string | null {
       return n >= 0 ? `[O${n + 1}] put "${outputTitle(it)}" in the space` : cut(it.data.text, 200);
     }
     case "error": return `error: ${cut(it.data.text, 200)}`;
+    case "user": return `${it.author} wrote during the turn: ${cut(it.data.text, 500)}`;
     default: return null;
   }
 }

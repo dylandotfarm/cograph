@@ -79,6 +79,7 @@ const ROUTES: [string, string, z.ZodMiniType][] = [
   ["POST", "/api/threads/:id/approve", T.Merging],
   ["POST", "/api/threads/:id/rename", T.Thread],
   ["POST", "/api/threads/:id/ask", T.Ok],
+  ["GET", "/api/threads/:id/wait", T.ThreadWait],
   ["POST", "/api/threads/:id/feedback", T.FeedbackSent],
   ["POST", "/api/threads/:id/materialize", T.Materialized],
   ["POST", "/api/threads/:id/give-asset", z.object({ path: z.string() })],

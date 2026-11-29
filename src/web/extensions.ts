@@ -24,6 +24,11 @@ function viewKey(): string {
   return `${state.projectId ?? ""}|${state.threadId ?? ""}`;
 }
 
+/** True when the list of extensions is the list of the view that shows. */
+export function extsReady(): boolean {
+  return exts.view === viewKey();
+}
+
 /** The panels of the list for one view. */
 function panesFor(view: "project" | "thread"): { id: `ext:${string}`; label: string }[] {
   return exts.list.filter((e) => e.ok).flatMap((e) => (e.manifest?.panels ?? [])

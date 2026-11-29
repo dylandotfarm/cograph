@@ -1,7 +1,7 @@
 /** The tabs of the right column, and what the overview tab of a project shows. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { extPaneId, fitPaneOf, hasPane, isPane, paneView, panesOf, setExtPanes } from "../src/web/panes.ts";
+import { extPaneId, fitPaneOf, hasPane, isPane, logPane, PANE_LOG_MAX, paneView, panesOf, setExtPanes, viewKeyOf, type Pane } from "../src/web/panes.ts";
 import { mainRenders, queueRows, threadCounts } from "../src/web/overviewdata.ts";
 import type { MainView, Merge, Render, Thread } from "../src/api/types.ts";
 
@@ -45,6 +45,26 @@ test("a tab that the view does not have gives the last tab of that view", () => 
   assert.equal(fitPaneOf(null, "space", last), "main");
   assert.equal(fitPaneOf(null, "fleet", last), "fleet");
   assert.equal(fitPaneOf("t1", "assets", last), "assets");
+});
+
+test("a panel that the view does not have gives the first tab, not a panel of another project", () => {
+  const other = extPaneId("project", "studio", "board");
+  assert.equal(fitPaneOf("t1", other, { thread: other, project: "overview" }), "space");
+  assert.equal(fitPaneOf(null, other, { thread: "space", project: other }), "overview");
+});
+
+test("the log of tabs keeps the last tab of each project and thread, and forgets the oldest view", () => {
+  assert.equal(viewKeyOf("p1", "t1"), "t:t1");
+  assert.equal(viewKeyOf("p1", null), "p:p1");
+  assert.equal(viewKeyOf(null, null), null);
+  const log = new Map<string, Pane>();
+  logPane(log, "p:p1", "main");
+  logPane(log, "t:t1", "assets");
+  logPane(log, "p:p1", "fleet");
+  assert.deepEqual([...log], [["t:t1", "assets"], ["p:p1", "fleet"]]);
+  for (let i = 0; i < PANE_LOG_MAX; i++) logPane(log, `t:x${i}`, "space");
+  assert.equal(log.size, PANE_LOG_MAX);
+  assert.equal(log.has("t:t1"), false);
 });
 
 test("the overview counts the threads for each status, and leaves out a status with no threads", () => {

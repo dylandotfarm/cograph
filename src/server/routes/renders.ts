@@ -11,6 +11,8 @@ import { listTargets } from "../../format/timeline.js";
 import { targetLabel } from "../../format/types.js";
 import type { MainView, Ok, Render, RenderApproved, RenderChanges, RenderWait } from "../../api/types.js";
 import { manifestAt } from "./projects.js";
+import { waitInThread } from "../wake.js";
+import { HttpError } from "../app.js";
 import { inProject, inside, json, optText, person, serveFile, type Ctx, type Route } from "./common.js";
 
 async function request(c: Ctx): Promise<Render> {
@@ -46,7 +48,11 @@ async function main(c: Ctx): Promise<MainView> {
   };
 }
 
-/** A long poll: answers when the render changes or after 25 seconds. */
+/**
+ * A long poll: answers when the render changes or after 25 seconds. With
+ * `?thread=<id>`, it also answers when a message to that thread waits, so the
+ * agent that waits for the render can read the message.
+ */
 async function wait(c: Ctx): Promise<RenderWait> {
   const { app } = c.s;
   const id = c.params[0];
@@ -55,13 +61,16 @@ async function wait(c: Ctx): Promise<RenderWait> {
   const since = c.url.searchParams.get("since");
   const key = (r: RenderRow) => `${r.status}:${r.review}:${Math.round(r.progress * 20)}`;
   if (since !== null && since !== key(r0)) return { render: publicRender(r0), key: key(r0) };
-  const r = await new Promise<RenderRow>((resolve_) => {
-    const done = (row: RenderRow) => { off(); clearTimeout(timer); resolve_(row); };
-    const off = app.hub.subscribe((e) => { if (e.type === "render" && e.render?.id === id) { const row = renderRow(app, id); if (key(row) !== key(r0)) done(row); } });
-    const timer = setTimeout(() => done(renderRow(app, id)), 25_000);
-    c.req.on("close", () => { off(); clearTimeout(timer); });
+  const threadId = c.url.searchParams.get("thread");
+  if (threadId && app.thread(threadId).project_id !== r0.project_id) throw new HttpError(404, "the thread is not in the project of this render");
+  const why = await waitInThread(app, c.req, {
+    threadId: threadId ?? "",
+    ms: 25_000,
+    waiting: threadId ? c.s.agents?.queueLength(threadId) ?? 0 : 0,
+    done: (e) => e.type === "render" && e.render?.id === id && key(renderRow(app, id)) !== key(r0),
   });
-  return { render: publicRender(r), key: key(r) };
+  const r = renderRow(app, id);
+  return { render: publicRender(r), key: key(r), ...(why === "message" ? { message: true } : {}) };
 }
 
 function file(c: Ctx) {

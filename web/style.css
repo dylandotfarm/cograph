@@ -147,9 +147,10 @@ input[type=checkbox] { min-height: 0; }
 .item .who .name { color: var(--text); font-weight: bold; }
 .item .tag { border: 1px solid var(--border); padding: 0 4px; font-size: 11px; line-height: 14px; }
 .item .time { color: var(--faint); margin-left: auto; font-size: 11px; }
-.item.user { background: var(--user-bg); border-left: 2px solid var(--accent); padding: 4px 8px; }
+/* A message of a person is on the right, and a message of the agent is on the left. */
+.item.user { background: var(--user-bg); border-right: 2px solid var(--accent); padding: 4px 8px; margin-left: 8%; }
 .item.user.queued { opacity: .6; }
-.item.assistant { padding: 2px 0 2px 10px; border-left: 2px solid var(--faint); }
+.item.assistant { padding: 2px 0 2px 10px; border-left: 2px solid var(--faint); margin-right: 22%; }
 .item.tool { color: var(--subtle); font-size: 12px; cursor: pointer; padding-left: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .item.tool .tname { color: var(--muted); }
 .item.tool.running .glyph { color: var(--working); }
@@ -415,8 +416,9 @@ details summary { cursor: pointer; color: var(--muted); }
 /* ---- the chat of the project agent ---- */
 .project-chat { flex: 1; display: flex; flex-direction: column; min-height: 0; }
 .project-log .fmsg.tool code { white-space: pre-wrap; word-break: break-all; }
-.fmsg { padding: 4px 0; border-bottom: 1px solid var(--line); }
-.fmsg.user { background: var(--user-bg); padding: 4px 6px; }
+.fmsg { padding: 4px 0; }
+.fmsg.user { background: var(--user-bg); padding: 4px 8px; border-right: 2px solid var(--accent); margin: 8px 0 4px 8%; }
+.fmsg.assistant { padding: 2px 0 2px 10px; border-left: 2px solid var(--faint); margin-right: 22%; }
 .fmsg .who { display: flex; gap: 8px; color: var(--muted); font-size: 12px; }
 .fmsg .who .name { color: var(--text); font-weight: bold; }
 .fmsg.err { color: var(--danger-text); }
