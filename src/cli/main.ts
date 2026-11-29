@@ -25,7 +25,7 @@ import { fontInfo } from "../format/fontname.js";
 import { fileKind } from "../format/filekind.js";
 import type { ExportResult } from "../format/export.js";
 import { errorMessage } from "../node/errors.js";
-import { api, clientConfig, die, download, joinFleet } from "./api.js";
+import { api, clientConfig, die, download, joinFleet, tryApi } from "./api.js";
 import { InventoryFeed, cmdProbe, cmdTools } from "./tools.js";
 import { cmdSkills } from "./skills.js";
 import { cmdWait, followRender, reportRender } from "./wait.js";
@@ -34,6 +34,7 @@ import { cmdEnv } from "./env.js";
 import { cmdAssets } from "./assets.js";
 import { cmdTranscribe } from "./transcribe.js";
 import { cmdMigrate } from "./migrate.js";
+import { claim, updateInfo, updateWorker } from "./workerupdate.js";
 import { Artifact, Change, Drawover, FleetInfo, Materialized, Note, Ok, Render, SpaceCard, SpaceItem, Thread, Uploaded, WorkerJob } from "../api/types.js";
 
 const HELP = `cograph — motion-graphics work with many agents and many people
@@ -754,7 +755,7 @@ async function renderJob(render: typeof renderPackage, job: WorkerJob, project: 
     onProgress: (d, n) => {
       if (Date.now() - last < 1000 && d !== n) return;
       last = Date.now();
-      api("POST", `/api/worker/progress/${job.id}`, z.object({ cancel: z.boolean() }), { progress: d / n }).then((r) => { if (r.cancel && !cancelled) { cancelled = true; ac.abort(); } }).catch(() => {});
+      tryApi("POST", `/api/worker/progress/${job.id}`, z.object({ cancel: z.boolean() }), { progress: d / n }).then((r) => { if (r.cancel && !cancelled) { cancelled = true; ac.abort(); } }).catch(() => {});
     },
     info: { renderId: job.id, commit: job.commit_sha, version: job.version, worker },
   });
@@ -772,10 +773,14 @@ async function cmdWorker(a: Args): Promise<number> {
   const { renderPackage } = await import("../node/renderer.js");
   console.log(`worker ${name}: waiting for render jobs from ${server}`);
   const feed = new InventoryFeed();
+  const version = await updateInfo();
   for (;;) {
     const inventory = feed.take();
-    const { job } = await api("POST", "/api/worker/claim", z.object({ job: z.nullable(WorkerJob) }), { name, info: { cpus: cpus().length, platform: process.platform, tools: ["cograph-render", "ffmpeg"], inventory } });
+    const claimed = await claim({ name, info: { cpus: cpus().length, platform: process.platform, tools: ["cograph-render", "ffmpeg"], inventory, ...version } });
+    if (!claimed) { await new Promise((r) => setTimeout(r, 5000)); continue; }
     if (inventory) feed.sent();
+    if (claimed.update) { await updateWorker(name, version.commit); continue; }
+    const { job } = claimed;
     if (!job) { await new Promise((r) => setTimeout(r, 3000)); continue; }
     console.log(`render ${job.id.slice(0, 8)}: ${job.target}${job.draft ? " (draft)" : ` v${job.version}`}`);
     const work = join(tmpdir(), `cograph-job-${job.id}`);
@@ -784,11 +789,11 @@ async function cmdWorker(a: Args): Promise<number> {
       const project = await jobSource(job, work, cache, joined.token);
       await renderJob(renderPackage, job, project, out, cache, name);
       const tar = spawn("tar", ["-c", "-C", out, "."]);
-      await api("PUT", `/api/worker/result/${job.id}`, Ok, undefined, { data: tar.stdout, type: "application/x-tar" });
+      await tryApi("PUT", `/api/worker/result/${job.id}`, Ok, undefined, { data: tar.stdout, type: "application/x-tar" });
       console.log(`render ${job.id.slice(0, 8)}: done`);
     } catch (e) {
       console.error(`render ${job.id.slice(0, 8)} failed: ${errorMessage(e)}`);
-      await api("POST", `/api/worker/fail/${job.id}`, Ok, { error: errorMessage(e) }).catch(() => {});
+      await tryApi("POST", `/api/worker/fail/${job.id}`, Ok, { error: errorMessage(e) }).catch(() => {});
     } finally {
       rmSync(work, { recursive: true, force: true });
     }

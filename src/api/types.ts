@@ -79,7 +79,8 @@ export type Actor = z.infer<typeof Actor>;
 export const Me = z.extend(Actor, {
   /** The host name that identifies this client in the fleet. */
   host: strOrNull,
-  server: z.object({ agents: bool, autoReview: bool, version: str, host: str }),
+  /** `commit` is the commit of cograph that the server runs, or null when it is not a git checkout. */
+  server: z.object({ agents: bool, autoReview: bool, version: str, host: str, commit: z.optional(strOrNull) }),
 });
 export type Me = z.infer<typeof Me>;
 
@@ -296,6 +297,10 @@ export const WorkerJob = z.extend(Render, {
   project: str,
 });
 export type WorkerJob = z.infer<typeof WorkerJob>;
+
+/** POST /api/worker/claim: a job, or none. `update` asks the worker to update cograph and start again. An older server sends no `update`. */
+export const WorkerClaim = z.object({ job: z.nullable(WorkerJob), update: z.optional(z.boolean()) });
+export type WorkerClaim = z.infer<typeof WorkerClaim>;
 
 // ------------------------------------------------------------ the timeline of a thread
 

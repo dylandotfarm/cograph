@@ -10,6 +10,7 @@ import { get, post } from "./api.js";
 import { onEvent } from "./state.js";
 import { openMachine } from "./main.js";
 import { secretsBox } from "./secrets.js";
+import { updateFleetButton, updateState } from "./machineupdate.js";
 import { errorMessage } from "../node/errors.js";
 import { Client, FleetInfo } from "../api/types.js";
 import { Machine } from "../api/inventory.js";
@@ -81,7 +82,7 @@ async function load(v: FleetView) {
   clear(v.el, h("div.scroll.fleet", null,
     h("div.fleet-grid", null,
       box("invite a machine", invite(v, f)),
-      box(`machines · ${list.length}`, machines(list, clients)),
+      box(`machines · ${list.length}`, machines(list, clients), "", updateFleetButton()),
       box("network", network(v, f)),
       box("secrets", secretsBox()),
     ),
@@ -105,7 +106,11 @@ function invite(v: FleetView, f: FleetInfo): HTMLElement {
   return h("div.join", null, code, body);
 }
 
-/** Each machine by name, and when it joined or when the server last saw it. A click on the name opens the page of the machine. */
+/**
+ * Each machine by name, the commit of cograph that it runs, its last update,
+ * and when it joined or when the server last saw it. A click on the name
+ * opens the page of the machine.
+ */
 function machines(list: Machine[], clients: Client[]): HTMLElement {
   // The server keeps the host of a client with the rule of a machine key, in its own case.
   const joined = new Map<string, string>();
@@ -120,7 +125,8 @@ function machines(list: Machine[], clients: Client[]): HTMLElement {
     return seen ? `seen ${ago(seen)} ago` : "";
   };
   return h("table.log", null, list.map((m) => h("tr", null,
-    h("td", null, h("button.link", { onclick: () => openMachine(m.key) }, m.name)),
+    h("td.nowrap", null, h("button.link", { onclick: () => openMachine(m.key) }, m.name)),
+    h("td", null, updateState(m)),
     h("td.dim.r", null, when(m)))));
 }
 

@@ -22,6 +22,7 @@ import { mountArtifacts } from "./panels.js";
 import { mountAssets } from "./assets.js";
 import { mountFleet } from "./fleet.js";
 import { mountMachine } from "./machine.js";
+import { watchServerVersion } from "./version.js";
 import { mountOverview } from "./overview.js";
 import { hasPane, paneView } from "./panes.js";
 import { extsReady, loadExtensions, syncExtensions, watchExtensions } from "./extensions.js";
@@ -252,6 +253,7 @@ async function start() {
   await loadExtensions();
   state.pane = hash.pane ? fitPane(state.threadId, hash.pane) : paneFor(state.projectId, state.threadId);
   watchExtensions();
+  watchServerVersion(me.server.commit);
   connect();
   onEvent((e) => {
     if (["threads", "projects", "connection"].includes(e.type)) rerender();

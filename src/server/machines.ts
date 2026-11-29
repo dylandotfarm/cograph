@@ -9,6 +9,7 @@ import type { Capacity, InventoryApp, Machine, MachineRole } from "../api/invent
 import { cleanName, HttpError, type App } from "./app.js";
 import type { WorkerRow } from "./db.js";
 import { inventoryOf } from "./tools.js";
+import { serverCommit, updateOf } from "./update.js";
 
 /** An idle worker asks for a job each 3 seconds. A worker that the server did not see for a minute is gone, or busy with a long render. */
 export const WORKER_FRESH_MS = 60_000;
@@ -57,7 +58,7 @@ function draftOf(out: Map<string, Draft>, name: string): Draft {
   const key = machineKeyOf(name) || "unknown";
   let d = out.get(key);
   if (!d) {
-    d = { machine: { key, name: cleanName(name) || name, online: false, roles: [], platform: null, probed: null, capacity: null, apps: [] }, probedAt: -1 };
+    d = { machine: { key, name: cleanName(name) || name, online: false, roles: [], platform: null, probed: null, capacity: null, apps: [], commit: null, canUpdate: false, update: null }, probedAt: -1 };
     out.set(key, d);
   }
   return d;
@@ -76,8 +77,13 @@ function addRole(d: Draft, role: MachineRole, online: boolean, seen: string | nu
 function addInventory(d: Draft, w: WorkerRow) {
   const inv = inventoryOf(w);
   const info: unknown = JSON.parse(w.info);
-  const platform = (info as { platform?: unknown }).platform;
+  const { platform, commit, canUpdate } = info as { platform?: unknown; commit?: unknown; canUpdate?: unknown };
   if (!d.machine.platform && typeof platform === "string") d.machine.platform = platform;
+  // The rows come newest first, so the first worker row that says it gives the commit.
+  if (!w.id.startsWith("server:") && !d.machine.commit && typeof commit === "string") {
+    d.machine.commit = commit;
+    d.machine.canUpdate ||= canUpdate === true;
+  }
   if (!inv) return;
   const at = new Date(inv.probed).getTime() || 0;
   if (at <= d.probedAt) return;
@@ -102,7 +108,11 @@ export function listMachines(app: App, at = Date.now()): Machine[] {
     if (!u.host) continue;
     addRole(draftOf(out, u.host), "client", app.online.has(u.id), null, u.name);
   }
-  for (const d of out.values()) d.machine.name = app.db.setting(nameKey(d.machine.key)) || d.machine.name;
+  for (const d of out.values()) {
+    d.machine.name = app.db.setting(nameKey(d.machine.key)) || d.machine.name;
+    if (d.machine.roles.some((r) => r.role === "worker")) d.machine.update = updateOf(app, { worker: d.machine.key });
+  }
+  Object.assign(server.machine, { commit: serverCommit(), canUpdate: true, update: updateOf(app, "server") });
   return [...out.values()].map((d) => d.machine).sort((a, b) =>
     Number(b === server.machine) - Number(a === server.machine) || Number(b.online) - Number(a.online) || a.name.localeCompare(b.name));
 }
