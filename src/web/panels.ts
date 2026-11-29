@@ -1,68 +1,14 @@
 /**
- * The smaller tabs: the asset store and artifacts.
+ * The artifacts tab.
  */
 import * as z from "zod/mini";
 import { h, clear, act, toast, box, ago } from "./dom.js";
-import { api, get, post, upload, mediaUrl } from "./api.js";
+import { api, get, post, mediaUrl } from "./api.js";
+import { size } from "./assets.js";
 import { state, onEvent, currentThread } from "./state.js";
 import { selectThread } from "./main.js";
 import { errorMessage } from "../node/errors.js";
-import { Approved, Artifact, Ok, StoreAsset, type Thread, Uploaded } from "../api/types.js";
-
-function size(n: number): string {
-  if (n < 1024) return `${n} B`;
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
-  if (n < 1024 * 1024 * 1024) return `${(n / 1024 / 1024).toFixed(1)} MB`;
-  return `${(n / 1024 / 1024 / 1024).toFixed(2)} GB`;
-}
-
-// ------------------------------------------------------------ assets
-
-export function mountAssets(el: HTMLElement): () => void {
-  let disposed = false;
-  const chosen = new Set<string>();
-  const load = async () => {
-    const assets = await get(`/api/projects/${state.projectId}/assets`, z.array(StoreAsset));
-    if (disposed) return;
-    const unused = assets.filter((a) => a.branches.length === 0);
-    const total = assets.reduce((n, a) => n + a.size, 0);
-    const t = currentThread();
-    const fileInput = h("input", { type: "file", multiple: true, style: { display: "none" } }) as HTMLInputElement;
-    fileInput.addEventListener("change", async () => {
-      for (const f of Array.from(fileInput.files ?? [])) {
-        const r = await act(() => upload(`/api/projects/${state.projectId}/assets?name=${encodeURIComponent(f.name)}`, f, Uploaded));
-        if (r && t) {
-          const text = prompt(`What should the agent of "${t.title}" do with ${f.name}? (optional)`, "") ?? "";
-          await act(() => post(`/api/threads/${t.id}/give-asset`, z.object({ path: z.string() }), { hash: r.hash, name: f.name, text }));
-        }
-      }
-      toast(t ? "uploaded, and the thread agent was told" : "uploaded to the store");
-      load();
-    });
-    clear(el, h("div.scroll", null,
-      box(`project asset store · ${assets.length} files · ${size(total)}`, [
-        h("div.btns", null,
-          h("button", { onclick: () => fileInput.click() }, t ? `+ upload and give to "${t.title}"` : "+ upload to the store"), fileInput,
-          h("button.danger", { disabled: chosen.size === 0, onclick: () => {
-            if (!confirm(`Remove ${chosen.size} unused files from the store? This cannot be undone.`)) return;
-            act(async () => { const r = await post(`/api/projects/${state.projectId}/cleanup`, z.object({ removed: z.array(z.string()) }), { hashes: [...chosen] }); toast(`removed ${r.removed.length} files`); chosen.clear(); load(); });
-          } }, `cleanup: remove ${chosen.size} selected`),
-          unused.length ? h("span.dim", null, ` ${unused.length} files (${size(unused.reduce((n, a) => n + a.size, 0))}) are not used on main or on a live branch`) : null),
-        assets.length ? h("table.log", null,
-          h("tr", null, h("th", null, ""), h("th", null, "name"), h("th", null, "size"), h("th", null, "hash"), h("th", null, "used by"), h("th", null, "from")),
-          assets.map((a) => h(`tr${a.branches.length ? "" : ".unused"}`, null,
-            h("td", null, a.branches.length === 0 ? h("input", { type: "checkbox", checked: chosen.has(a.hash), onchange: (e: Event) => { (e.target as HTMLInputElement).checked ? chosen.add(a.hash) : chosen.delete(a.hash); load(); } }) : null),
-            h("td", null, /\.(png|jpe?g|webp|gif|svg)$/i.test(a.name) ? h("img.thumb", { src: mediaUrl(`/api/assets/${encodeURIComponent(a.hash)}`) }) : null, " ", h("a", { href: mediaUrl(`/api/assets/${encodeURIComponent(a.hash)}`), target: "_blank" }, a.name)),
-            h("td.dim", null, size(a.size)),
-            h("td.dim.mono", null, a.hash.slice(7, 19)),
-            h("td", null, a.branches.length ? a.branches.map((b) => h("div", null, `${b.branch}: `, h("span.dim", null, b.path))) : h("span.dim", null, "unused")),
-            h("td.dim", null, `${a.supplied_by} · ${ago(a.created)}`)))) : null,
-      ])));
-  };
-  const off = onEvent((e) => { if (e.type === "assets" && e.projectId === state.projectId) load(); });
-  load().catch((e: unknown) => toast(errorMessage(e), "error"));
-  return () => { disposed = true; off(); };
-}
+import { Approved, Artifact, Ok, type Thread } from "../api/types.js";
 
 // ------------------------------------------------------------ artifacts
 

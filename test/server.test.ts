@@ -306,6 +306,22 @@ test("import puts a file in the store, the manifest and the worktree; cleanup re
   assert.deepEqual(removed2.removed, [e.hash]);
 });
 
+test("an agent lists, downloads and cleans up the asset store with cograph assets", async () => {
+  const [p] = await call("GET", "/api/projects");
+  const t = await call("POST", `/api/projects/${p.id}/threads`, { title: "asset chores", kind: "shot" });
+  const up = await fetch(`${base}/api/projects/${p.id}/assets?name=notes.txt`, { method: "POST", headers: { authorization: `Bearer ${owner}`, "content-type": "application/octet-stream" }, body: "unused words" });
+  const { hash } = await up.json();
+  const listed = await agentCli(t, ["assets", "--kind", "text", "--unused"]);
+  assert.match(listed, /notes\.txt  \(unused\)/);
+  const out = join(t.worktree, ".cograph", "got");
+  await agentCli(t, ["assets", "get", "--ext", "txt", "--out", out]);
+  assert.equal(readFileSync(join(out, "notes.txt"), "utf8"), "unused words");
+  assert.match(await agentCli(t, ["assets", "cleanup", "--ext", "txt", "--dry-run"]), /would remove 1 files/);
+  assert.ok((await call("GET", `/api/projects/${p.id}/assets`)).some((a: any) => a.hash === hash), "a dry run removes nothing");
+  assert.match(await agentCli(t, ["assets", "cleanup", "--ext", "txt"]), /removed 1 files/);
+  assert.ok(!(await call("GET", `/api/projects/${p.id}/assets`)).some((a: any) => a.hash === hash));
+});
+
 test("exports download from the API", async () => {
   const [p] = await call("GET", "/api/projects");
   const res = await fetch(`${base}/api/projects/${p.id}/export?kind=lottie&target=shot:logo`, { headers: { authorization: `Bearer ${owner}` } });

@@ -225,6 +225,22 @@ cograph artifacts                                   the artifacts of this thread
 
 The artifact goes into the artifacts tab of the project, next to the item that it delivers.
 
+### Work on the asset store
+
+The asset store holds each binary file of the project. A person can ask you to work on many of its files at once.
+
+```
+cograph assets --ext psd                            list the PSD files, and where each one is used
+cograph assets --kind video --unused                list the videos that nothing uses
+cograph assets get --ext psd --out /tmp/psd          download each PSD file
+cograph assets cleanup --dry-run                    show what cleanup would remove, and the space it frees
+cograph assets cleanup                              remove each file that nothing uses
+```
+
+- The filters are `--kind image|video|audio|text`, `--ext <ext>` and `--unused`. Give hashes after `get` or `cleanup` to pick single files.
+- To give a person a batch of files, download the batch, put it in one zip, and deliver the zip as an artifact: `zip -j psd.zip /tmp/psd/* && cograph artifact psd.zip --request "all my PSD files"`.
+- Run `cleanup` only when a person asks for it. Run it with `--dry-run` first, and tell the person how many files it removes. Cleanup cannot be undone. It keeps each file that main or a live branch uses.
+
 ## 8. Read drawovers
 
 A person draws on a frame, an image, a contact sheet or a board frame, and puts the drawing in the chat. You get an image of it, and a JSON block for each drawover:
