@@ -34,7 +34,7 @@ import { cmdEnv } from "./env.js";
 import { cmdAssets } from "./assets.js";
 import { cmdTranscribe } from "./transcribe.js";
 import { cmdMigrate } from "./migrate.js";
-import { claim, updateInfo, updateWorker } from "./workerupdate.js";
+import { claim, sendResult, updateInfo, updateWorker, whenBack } from "./workerupdate.js";
 import { Artifact, Change, Drawover, FleetInfo, Materialized, Note, Ok, Render, SpaceCard, SpaceItem, Thread, Uploaded, WorkerJob } from "../api/types.js";
 
 const HELP = `cograph — motion-graphics work with many agents and many people
@@ -788,12 +788,11 @@ async function cmdWorker(a: Args): Promise<number> {
     try {
       const project = await jobSource(job, work, cache, joined.token);
       await renderJob(renderPackage, job, project, out, cache, name);
-      const tar = spawn("tar", ["-c", "-C", out, "."]);
-      await tryApi("PUT", `/api/worker/result/${job.id}`, Ok, undefined, { data: tar.stdout, type: "application/x-tar" });
+      await sendResult(job.id, out);
       console.log(`render ${job.id.slice(0, 8)}: done`);
     } catch (e) {
       console.error(`render ${job.id.slice(0, 8)} failed: ${errorMessage(e)}`);
-      await tryApi("POST", `/api/worker/fail/${job.id}`, Ok, { error: errorMessage(e) }).catch(() => {});
+      await whenBack(() => tryApi("POST", `/api/worker/fail/${job.id}`, Ok, { error: errorMessage(e) })).catch(() => {});
     } finally {
       rmSync(work, { recursive: true, force: true });
     }

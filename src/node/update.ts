@@ -43,14 +43,19 @@ function run(cmd: string, args: string[], cwd: string, timeout: number): Promise
   });
 }
 
-/** The short commit of the checkout, or null when it is not a git checkout. */
+/** The length of a commit in a report. A full hash compares; the short form only shows. */
+const SHORT = 12;
+
+/** The commit of the checkout in SHORT characters, or null when it is not a git checkout. */
 export async function checkoutCommit(root = CHECKOUT): Promise<string | null> {
   if (!existsSync(join(root, ".git"))) return null;
-  return run("git", ["rev-parse", "--short=12", "HEAD"], root, 10_000).catch(() => null);
+  const head = await run("git", ["rev-parse", "HEAD"], root, 10_000).catch(() => null);
+  return head ? head.slice(0, SHORT) : null;
 }
 
+/** Build the checkout at `to`. `from` is the commit of the last build; when git cannot compare with it, npm install runs too. */
 async function build(root: string, from: string, to: string) {
-  const deps = await run("git", ["diff", "--name-only", from, to, "--", "package.json", "package-lock.json"], root, 10_000);
+  const deps = await run("git", ["diff", "--name-only", from, to, "--", "package.json", "package-lock.json"], root, 10_000).catch(() => "unknown");
   if (deps) await run("npm", ["install", "--no-audit", "--no-fund"], root, 10 * 60_000);
   await run("npm", ["run", "build"], root, 10 * 60_000);
 }
@@ -69,14 +74,17 @@ export async function updateCheckout(running: string | null, root = CHECKOUT): P
   const from = await run("git", ["rev-parse", "HEAD"], root, 10_000);
   await run("git", ["pull", "--ff-only"], root, 5 * 60_000);
   const to = await run("git", ["rev-parse", "HEAD"], root, 10_000);
-  if (to !== from) {
+  const restart = running !== to.slice(0, SHORT);
+  // A person can pull by hand while cograph runs. Then the pull gets nothing, but dist/ can be older than the checkout.
+  if (to !== from || restart) {
     try {
-      await build(root, from, to);
+      // After a pull by hand, the last build is of the commit that runs.
+      await build(root, to !== from ? from : running ?? from, to);
     } catch (e) {
       await run("git", ["reset", "--hard", from], root, 60_000);
       await build(root, to, from).catch(() => {});
       throw e;
     }
   }
-  return { from: from.slice(0, 12), to: to.slice(0, 12), restart: running !== to.slice(0, 12) };
+  return { from: from.slice(0, SHORT), to: to.slice(0, SHORT), restart };
 }

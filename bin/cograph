@@ -34,9 +34,8 @@ function supervise(args) {
       process.exit(signal ? 1 : code ?? 0);
     });
   };
-  // A terminal sends Ctrl+C to the child too. The child stops, and the launcher exits with it.
-  process.on("SIGINT", () => {});
-  for (const sig of ["SIGTERM", "SIGHUP"]) process.on(sig, () => child?.kill(sig));
+  // A terminal sends Ctrl+C to the child too, and the child stops only one time. The launcher exits with the child.
+  for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(sig, () => child?.kill(sig));
   start();
 }
 

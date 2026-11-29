@@ -52,6 +52,7 @@ The **update fleet** button of the fleet tab updates cograph on the server and o
 - The server stops the agent turns that run, and starts its renders again. A worker updates when it has no render.
 - An update stops when the checkout has local changes. When the build fails, the checkout goes back to the commit before.
 - A browser loads the new client when the server starts again. A machine that only joined from a browser or a terminal runs no cograph process, so it has nothing to update.
+- A render worker on the server machine uses the checkout of the server, so the update of the server does not start it again. Start that worker again yourself after an update.
 - A worker from before this change cannot update itself. Update it by hand one time: `git pull`, `npm run build`, and start the worker again.
 
 ## Extensions

@@ -105,6 +105,8 @@ export function workerShouldUpdate(app: App, name: string, info: { commit?: unkn
   const u = updateOf(app, { worker: key });
   if (!u) return false;
   if (u.state === "restarting" && typeof info.commit === "string") setUpdate(app, { worker: key }, "done", `runs ${info.commit}`);
+  // A worker does not ask for a job while it updates. A claim now means that it stopped, or crashed, before its report.
+  if (u.state === "updating") setUpdate(app, { worker: key }, "failed", "the worker stopped before the update was done");
   if (u.state !== "waiting" || info.canUpdate !== true) return false;
   setUpdate(app, { worker: key }, "updating", "pulls and builds cograph");
   return true;
