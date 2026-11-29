@@ -1,5 +1,5 @@
 /**
- * Update cograph on the machines of the fleet from the fleet tab.
+ * Update cograph on the machines of the fleet from the fleet page.
  *
  * The server pulls and builds its own checkout, then starts again (see
  * src/node/update.ts). A render worker gets the request with its next poll of

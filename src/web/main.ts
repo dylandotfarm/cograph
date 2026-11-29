@@ -98,8 +98,8 @@ export function selectPane(pane: Pane) {
   rerender();
 }
 
-/** Open the page of a machine of the fleet, in the fleet tab of the project view. */
-export function openMachine(key: string) {
+/** Open the fleet, or the page of one machine of the fleet, in the project view. */
+export function openMachine(key: string | null) {
   state.threadId = null;
   state.items = [];
   state.pane = "fleet";

@@ -36,9 +36,11 @@ export const PROJECT_PANES: { id: Pane; label: string }[] = [
   { id: "main", label: "main" },
   { id: "assets", label: "assets" },
   { id: "artifacts", label: "artifacts" },
-  { id: "fleet", label: "fleet" },
   { id: "extensions", label: "extensions" },
 ];
+
+/** The fleet has no tab: the title of the machines box in the sidebar opens it, in the project view. */
+const FLEET: Pane = "fleet";
 
 /** The tabs of the view that shows: the thread view when a thread is open, else the project view. */
 export function panesOf(threadId: string | null): { id: Pane; label: string }[] {
@@ -47,12 +49,12 @@ export function panesOf(threadId: string | null): { id: Pane; label: string }[] 
 
 /** True when the view has the tab. */
 export function hasPane(threadId: string | null, pane: Pane): boolean {
-  return panesOf(threadId).some((x) => x.id === pane);
+  return (!threadId && pane === FLEET) || panesOf(threadId).some((x) => x.id === pane);
 }
 
 /** True when the value names a tab. */
 export function isPane(v: unknown): v is Pane {
-  return (typeof v === "string" && /^ext:[hp]\.[a-z0-9-]+\.[a-z0-9-]+$/.test(v)) || [...THREAD_PANES, ...PROJECT_PANES].some((x) => x.id === v);
+  return (typeof v === "string" && /^ext:[hp]\.[a-z0-9-]+\.[a-z0-9-]+$/.test(v)) || v === FLEET || [...THREAD_PANES, ...PROJECT_PANES].some((x) => x.id === v);
 }
 
 /** The first tab of a view: the space of a thread, the overview of a project. */
@@ -92,10 +94,10 @@ export function logPane(log: Map<string, Pane>, key: string, pane: Pane) {
 
 /**
  * What the right column shows: the page of a machine, the empty text when no
- * project is open, or the tab. The page of a machine does not use the project,
- * so it shows also when no project is open.
+ * project is open, or the tab. The fleet and the page of a machine do not use
+ * the project, so they show also when no project is open.
  */
 export function paneView(s: { projectId: string | null; pane: Pane; machine: string | null }): "machine" | "empty" | "pane" {
-  if (s.pane === "fleet" && s.machine) return "machine";
-  return s.projectId ? "pane" : "empty";
+  if (s.pane === FLEET && s.machine) return "machine";
+  return s.projectId || s.pane === FLEET ? "pane" : "empty";
 }

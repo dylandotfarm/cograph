@@ -46,7 +46,7 @@ The screen has three columns: the projects and threads, the conversation of the 
 
 ## Update the fleet
 
-The **update fleet** button of the fleet tab updates cograph on the server and on each online render worker. The **update** button on the page of a machine updates that machine only. Each machine pulls its cograph checkout from GitHub with a fast-forward, builds it, and starts again. The fleet tab shows the commit that each machine runs, and the state of its last update.
+To open the fleet page, click the **machines** title in the sidebar. The **update fleet** button of the fleet page updates cograph on the server and on each online render worker. The **update** button on the page of a machine updates that machine only. Each machine pulls its cograph checkout from GitHub with a fast-forward, builds it, and starts again. The fleet page shows the commit that each machine runs, and the state of its last update.
 
 - `cograph serve`, `cograph demo` and `cograph worker` start again only when you start them with `bin/cograph`. That launcher starts cograph again after an update. Without it, the update builds the new commit, and you start cograph again yourself.
 - The server stops the agent turns that run, and starts its renders again. A worker updates when it has no render.

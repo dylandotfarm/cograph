@@ -100,7 +100,8 @@ function loadMachines() {
 function machinesBox(): HTMLElement {
   if (Date.now() - machinesAt > 30_000) loadMachines();
   paintMachines();
-  return box("machines", machinesEl, "machines");
+  const on = state.pane === "fleet" && !state.machine && !state.threadId;
+  return box(h(`span.box-link${on ? ".on" : ""}`, { title: "open the fleet", onclick: () => openMachine(null) }, "machines"), machinesEl, "machines");
 }
 
 /** A row for each machine: the status and the name. A click opens the page of the machine. */

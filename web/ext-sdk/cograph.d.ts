@@ -80,7 +80,7 @@ declare namespace cograph {
   const open: {
     render(id: string): Promise<unknown>;
     thread(id: string): Promise<unknown>;
-    /** A tab of the client: "space", "overview", "main", "assets", "artifacts", "fleet", "extensions", or ext:<h|p>.<extension>.<panel>. */
+    /** A tab of the client: "space", "overview", "main", "assets", "artifacts", "extensions", or ext:<h|p>.<extension>.<panel>. "fleet" opens the fleet page, which has no tab. */
     tab(id: string): Promise<unknown>;
   };
 

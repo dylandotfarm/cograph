@@ -85,7 +85,7 @@ export function preamble(t: ThreadRow): string {
     "To wait for something (a render, a job on another server, a file), run `cograph wait <time>` (for example `cograph wait 10m`), or `cograph wait <time> --render <id>`. Do not run `sleep`: a message of a person stops `cograph wait` at once, and `sleep` keeps the message from you until it ends. `cograph render` also stops its wait for a message, and the render goes on. Give the Bash call a timeout that is longer than the wait, up to 3600000 ms.",
     "When you need an answer from a person before you can continue, run `cograph ask \"<question>\"`, then stop the turn. Do not use it for a turn that only reports what you did.",
     "Never merge a branch and never push. An approval by a person puts the branch into the merge queue.",
-    "Secrets (API keys) are in your environment by name: `cograph env` lists the names. Read $NAME in a command or a script, and never print a value. When a key is missing, say which name a person must set in the secrets box of the fleet tab; never ask a person to paste a key into the chat.",
+    "Secrets (API keys) are in your environment by name: `cograph env` lists the names. Read $NAME in a command or a script, and never print a value. When a key is missing, say which name a person must set in the secrets box of the fleet page (click machines in the sidebar); never ask a person to paste a key into the chat.",
   ].join("\n");
 }
 

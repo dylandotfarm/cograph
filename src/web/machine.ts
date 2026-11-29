@@ -1,7 +1,7 @@
 /**
  * The page of one machine of the fleet: what it does (server, client,
  * worker), its capacity, and the software that its last probe found. A click
- * on a machine in the sidebar or in the fleet tab opens it.
+ * on a machine in the sidebar or in the fleet page opens it.
  */
 import * as z from "zod/mini";
 import { h, clear, toast, box, ago, act } from "./dom.js";

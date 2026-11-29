@@ -79,7 +79,7 @@ export const MachineRole = z.enum(["server", "client", "worker"]);
 export type MachineRole = z.infer<typeof MachineRole>;
 
 /**
- * The last update of a machine from the fleet tab. `waiting`: a worker gets
+ * The last update of a machine from the fleet page. `waiting`: a worker gets
  * the request with its next poll. `updating`: it pulls and builds cograph.
  * `restarting`: it starts again with the new build. `done` and `failed` end it.
  */
@@ -116,7 +116,7 @@ export const Machine = z.object({
   apps: z.array(InventoryApp),
   /** The commit of cograph that the machine runs, or null when it did not say. */
   commit: strOrNull,
-  /** True when the fleet tab can update cograph on the machine: the server, or a worker that runs a cograph that updates itself. */
+  /** True when the fleet page can update cograph on the machine: the server, or a worker that runs a cograph that updates itself. */
   canUpdate: z.boolean(),
   update: z.nullable(MachineUpdate),
 });
