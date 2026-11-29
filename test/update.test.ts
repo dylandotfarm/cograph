@@ -1,7 +1,7 @@
 /**
  * The update of the fleet: a checkout pulls and builds, the launcher starts
  * cograph again after RESTART_CODE, and the server and the workers report the
- * state of an update to the fleet tab.
+ * state of an update to the fleet page.
  */
 import { test, after } from "node:test";
 import assert from "node:assert/strict";

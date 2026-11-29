@@ -104,7 +104,7 @@ export interface State {
   /** A card to show in the space when the space has loaded. */
   highlightId: string | null;
   connected: boolean;
-  /** The key of the machine whose page the fleet tab shows, or null for the fleet itself. */
+  /** The key of the machine whose page the fleet page shows, or null for the fleet itself. */
   machine: string | null;
   /** The render target that the main tab shows, or null for the first target. */
   mainTarget: string | null;

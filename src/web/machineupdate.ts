@@ -1,5 +1,5 @@
 /**
- * The update buttons of the fleet tab and of the page of a machine, and the
+ * The update buttons of the fleet page and of the page of a machine, and the
  * state of the last update. See src/server/update.ts.
  */
 import { h, act, ago } from "./dom.js";

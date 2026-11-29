@@ -1,6 +1,6 @@
 /**
  * Load the new client when the server starts again with a new build, for
- * example after an update from the fleet tab. The old client may not read
+ * example after an update from the fleet page. The old client may not read
  * the answers of the new server.
  */
 import { get } from "./api.js";

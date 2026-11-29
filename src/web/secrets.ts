@@ -1,5 +1,5 @@
 /**
- * The secrets box of the fleet tab: the names of the secrets of the fleet,
+ * The secrets box of the fleet page: the names of the secrets of the fleet,
  * of the open project and of its threads, and a form to set one. A value
  * goes to the server and never comes back; agents read it as $NAME.
  */
@@ -52,7 +52,7 @@ function paint(v: SecretsView, list: SecretInfo[]) {
     form(v));
 }
 
-/** The secrets box, for the fleet tab. */
+/** The secrets box, for the fleet page. */
 export function secretsBox(): HTMLElement {
   const v: SecretsView = { el: h("div.secrets"), thread: state.threadId ?? "" };
   void load(v);

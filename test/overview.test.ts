@@ -114,7 +114,7 @@ test("the fleet has no tab, but the project view opens it from the machines box"
   assert.equal(isPane("fleet"), true);
 });
 
-test("the page of a machine shows in the fleet tab, also when no project is open", () => {
+test("the page of a machine shows in the fleet page, also when no project is open", () => {
   assert.equal(paneView({ projectId: null, pane: "fleet", machine: "studio" }), "machine");
   assert.equal(paneView({ projectId: "p1", pane: "fleet", machine: "studio" }), "machine");
   assert.equal(paneView({ projectId: "p1", pane: "fleet", machine: null }), "pane");

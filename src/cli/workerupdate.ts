@@ -1,5 +1,5 @@
 /**
- * The worker side of an update from the fleet tab. The server answers a claim
+ * The worker side of an update from the fleet page. The server answers a claim
  * with `update: true`; the worker then pulls and builds its own checkout,
  * reports the result, and exits with RESTART_CODE so that the launcher starts
  * it again with the new build.
