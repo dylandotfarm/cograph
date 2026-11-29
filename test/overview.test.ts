@@ -13,7 +13,7 @@ const render = (id: string, status: Render["status"]): Render => ({ id, status }
 
 test("a thread view has the space and the assets, and a project view has the overview and the project tabs", () => {
   assert.deepEqual(panesOf("t1").map((x) => x.id), ["space", "assets"]);
-  assert.deepEqual(panesOf(null).map((x) => x.id), ["overview", "main", "assets", "artifacts", "fleet", "extensions"]);
+  assert.deepEqual(panesOf(null).map((x) => x.id), ["overview", "main", "assets", "artifacts", "extensions"]);
   assert.equal(hasPane("t1", "main"), false);
   assert.equal(hasPane(null, "space"), false);
   assert.equal(isPane("overview"), true);
@@ -107,10 +107,18 @@ test("the overview shows the render of the head of main, or else the last approv
   assert.deepEqual(mainRenders(view).map((x) => [x.target, x.render.id]), [["shot:a", "a2"], ["shot:b", "b1"]]);
 });
 
+test("the fleet has no tab, but the project view opens it from the machines box", () => {
+  assert.equal(panesOf(null).some((x) => x.id === "fleet"), false);
+  assert.equal(hasPane(null, "fleet"), true);
+  assert.equal(hasPane("t1", "fleet"), false);
+  assert.equal(isPane("fleet"), true);
+});
+
 test("the page of a machine shows in the fleet tab, also when no project is open", () => {
   assert.equal(paneView({ projectId: null, pane: "fleet", machine: "studio" }), "machine");
   assert.equal(paneView({ projectId: "p1", pane: "fleet", machine: "studio" }), "machine");
   assert.equal(paneView({ projectId: "p1", pane: "fleet", machine: null }), "pane");
-  assert.equal(paneView({ projectId: null, pane: "fleet", machine: null }), "empty");
+  assert.equal(paneView({ projectId: null, pane: "fleet", machine: null }), "pane");
+  assert.equal(paneView({ projectId: null, pane: "main", machine: null }), "empty");
   assert.equal(paneView({ projectId: "p1", pane: "overview", machine: "studio" }), "pane");
 });

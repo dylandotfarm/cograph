@@ -43,7 +43,7 @@ function prompt(s: CoreServices, projectId: string): string {
     "",
     `Your working directory is the main checkout of the project. Read it, but do not change it and do not commit: work reaches main only through the merge queue. To change the project, make a thread or write to one. Write the files that you make in ${ops.scratchDir(s.app, projectId)}, and deliver them with deliver_artifact.`,
     "Do not run a command that needs a password or a browser login. Tell the person which command to run instead, for example `sudo tailscale up`.",
-    "Secrets (API keys) are in your environment by name: read $NAME in a command, and never print a value. A person sets a secret in the secrets box of the fleet tab, for the fleet, the project or one thread. When a key is missing, say which name to set there; never ask a person to paste a key into the chat.",
+    "Secrets (API keys) are in your environment by name: read $NAME in a command, and never print a value. A person sets a secret in the secrets box of the fleet page (click machines in the sidebar), for the fleet, the project or one thread. When a key is missing, say which name to set there; never ask a person to paste a key into the chat.",
     "Keep the answers short. Messages start with the name of the person who wrote them.",
     ...extensionPrompt(),
   ].join("\n");

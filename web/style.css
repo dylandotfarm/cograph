@@ -71,6 +71,9 @@ input[type=checkbox] { min-height: 0; }
 .box-title .t { background: var(--bg); padding: 0 4px; color: var(--muted); text-transform: lowercase; pointer-events: auto; }
 .box-title .t::before { content: "┤ "; color: var(--line); }
 .box-title .t::after { content: " ├"; color: var(--line); }
+.box-link { cursor: pointer; }
+.box-link:hover { color: var(--text); }
+.box-link.on { color: var(--accent); }
 .box-title .r { margin-left: auto; background: var(--bg); padding: 0 4px; pointer-events: auto; }
 
 /* ---- the sidebar ---- */

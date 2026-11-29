@@ -33,7 +33,7 @@ export async function cmdEnv(words: string[], flags: Record<string, unknown>, re
   const verb = words[0];
   if (!verb) {
     const list = await api("GET", `/api/secrets${query()}`, z.array(SecretInfo));
-    if (!list.length) console.log("no secrets. A person sets one in the secrets box of the fleet tab: for the fleet, the project or this thread.");
+    if (!list.length) console.log("no secrets. A person sets one in the secrets box of the fleet page (click machines in the sidebar): for the fleet, the project or this thread.");
     for (const s of list) console.log(`${s.name.padEnd(28)} ${s.scope}${s.hidden ? " (a narrower scope has the same name)" : ""}, set by ${s.set_by}`);
     return 0;
   }
