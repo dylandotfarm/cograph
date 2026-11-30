@@ -35,7 +35,7 @@ Non-goals for the first version:
 
 - A replacement for After Effects, Blender or an editor. cograph drives these tools; it does
   not edit pixels itself.
-- A public product. The repository is private, and it stays private until the owner decides.
+- A public product. The repository is public, but cograph is not yet ready for general use.
 
 ## 2. The shape of the system
 

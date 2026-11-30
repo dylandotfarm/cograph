@@ -4,7 +4,7 @@ cograph is a system for motion-graphics work with many agents and many people. A
 
 ![A logo image and a brief go into the text box, the hand-off mark animates, and a drawn note moves the key in toward the sparkle](https://github.com/user-attachments/assets/f7a2cde3-e627-412b-93ff-6d5480958133)
 
-cograph is a fork of [covey](https://github.com/dylandotfarm/covey). This repository is private.
+cograph is a fork of [covey](https://github.com/dylandotfarm/covey). cograph uses the MIT license. See [LICENSE](LICENSE).
 
 - [docs/DESIGN.md](docs/DESIGN.md): the design and the plan.
 - [docs/MVP.md](docs/MVP.md): what the MVP does, and how it differs from the design.
@@ -103,6 +103,16 @@ The data goes to `~/.cograph` (or `COGRAPH_HOME`): the database, the project rep
 5. On each other machine, run `cograph join` and `cograph worker` again with the new address. The join token did not change.
 
 The data on the old machine does not change. Do not start the old server again: two servers with one history go apart. Without ssh, use `cograph migrate pack -o server.tar` on the old machine and `cograph migrate unpack server.tar` on the new one. When the new data directory holds projects already, `--force` moves them to a backup folder first. An open library change does not move, because its worktree is in the cograph checkout of the old machine. Approve it or drop it first.
+
+## Security
+
+Read this before you serve cograph on a network.
+
+- By default, the server listens only on `127.0.0.1`. The `lan` and `tailscale` modes let other machines connect.
+- Give the join token only to people that you trust with your machine. Each person who joins can start agents, and the agents run commands on the server with no permission prompts.
+- In `lan` mode, the server uses plain HTTP. Another device on the network can read the token. Use `tailscale` mode when you can.
+- An extension panel runs with the login of the person who opens it. Add an extension only from a source that you trust. This includes the `extensions/` folder of a project that you clone.
+- An agent can read the files of the user that runs the server, and this includes `~/.cograph`. A file or a web page with hostile instructions can make an agent misuse them. Run the server as a separate user when the work uses files that you do not trust.
 
 ## Development
 

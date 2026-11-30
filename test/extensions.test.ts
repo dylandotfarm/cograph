@@ -5,12 +5,13 @@
  */
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFile } from "node:child_process";
 import { serve } from "../src/server/main.ts";
 import { resultOf } from "../src/server/ext/actions.ts";
+import { inside } from "../src/server/routes/common.ts";
 import { findChrome, hostUrl, shootPanel } from "../src/node/panelshot.ts";
 import { loadImage, createCanvas } from "@napi-rs/canvas";
 import { contractProblem, eventProblem } from "./contract.ts";
@@ -95,11 +96,33 @@ test("the files of a panel go out only at the address that the server signed, wi
   const ext = await call("GET", "/api/extensions/h.mine");
   const res = await fetch(`${base}${ext.base}panel.html`);
   assert.equal(res.status, 200);
-  assert.match(res.headers.get("content-security-policy") ?? "", /^sandbox allow-scripts/);
+  const csp = res.headers.get("content-security-policy") ?? "";
+  assert.match(csp, /^sandbox allow-scripts/);
+  assert.match(csp, /default-src 'self' /, "a panel holds the login, so it sends nothing to another server");
   assert.equal(res.headers.get("access-control-allow-origin"), "*");
   assert.match(await res.text(), /\/ext-sdk\/cograph\.js/);
   assert.equal((await fetch(`${base}/ext/h.mine~0000/panel.html`)).status, 404);
   assert.equal((await fetch(`${base}${ext.base}..%2F..%2Fcograph.sqlite`)).status, 400);
+});
+
+test("a path inside a directory cannot leave it through a link", () => {
+  const root = mkdtempSync(join(tmpdir(), "cograph-inside-"));
+  const out = mkdtempSync(join(tmpdir(), "cograph-outside-"));
+  writeFileSync(join(out, "id_ed25519"), "key");
+  mkdirSync(join(root, "sub"));
+  symlinkSync(join(out, "id_ed25519"), join(root, "key"));
+  symlinkSync(out, join(root, "dir"));
+  symlinkSync(join(out, "new"), join(root, "dangling"));
+  symlinkSync(join(root, "sub"), join(root, "here"));
+  const outside = (e: unknown) => e instanceof Error && /outside its directory|does not exist/.test(e.message);
+  assert.throws(() => inside(root, "key"), outside);
+  assert.throws(() => inside(root, "dir/id_ed25519"), outside);
+  assert.throws(() => inside(root, "dir/new.txt"), outside);
+  assert.throws(() => inside(root, "dangling"), outside);
+  assert.throws(() => inside(root, "../x"), outside);
+  assert.equal(inside(root, "sub/new.txt"), join(root, "sub", "new.txt"));
+  assert.equal(inside(root, "here/a.txt"), join(root, "here", "a.txt"), "a link that stays inside is fine");
+  assert.equal(inside(join(root, "here"), "a.txt"), join(root, "here", "a.txt"), "the root itself may be a link");
 });
 
 test("the check finds the problems of the manifest, the files, the scripts, the actions, the skills and the theme", async () => {
