@@ -19,7 +19,8 @@ import { inside, serveFile } from "../routes/common.js";
 import { homeExtDir, keyOfCap, locate } from "./registry.js";
 
 const PANEL_HEADERS = {
-  "content-security-policy": "sandbox allow-scripts allow-forms allow-modals allow-popups allow-downloads",
+  // A panel holds the login of the person, so it loads and sends nothing outside this server.
+  "content-security-policy": "sandbox allow-scripts allow-forms allow-modals allow-popups allow-downloads; default-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob:; form-action 'self'",
   // A frame with no origin loads a module script or fetches a file of its own folder with CORS.
   "access-control-allow-origin": "*",
   "cross-origin-resource-policy": "cross-origin",

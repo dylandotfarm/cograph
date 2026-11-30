@@ -3,8 +3,8 @@
  * file of a request, the answer, and the checks of who may act.
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { createReadStream, createWriteStream, existsSync, rmSync, statSync } from "node:fs";
-import { extname, join, normalize, resolve, sep } from "node:path";
+import { createReadStream, createWriteStream, existsSync, lstatSync, realpathSync, rmSync, statSync } from "node:fs";
+import { basename, dirname, extname, join, normalize, resolve, sep } from "node:path";
 import { tmpdir, hostname } from "node:os";
 import { reverse } from "node:dns/promises";
 import { randomUUID } from "node:crypto";
@@ -193,11 +193,35 @@ export function serveFile(req: IncomingMessage, res: ServerResponse, file: strin
   createReadStream(file).pipe(res);
 }
 
-/** A path inside root, or an error. */
+/** A path inside root, or an error. The check follows symlinks, so a link in the tree cannot point outside root. */
 export function inside(root: string, rel: string): string {
   const p = resolve(root, normalize(rel).replace(/^([/\\])+/, ""));
-  if (p !== root && !p.startsWith(root + sep)) throw new HttpError(400, "the path goes outside its directory");
+  if (!within(root, p)) throw new HttpError(400, "the path goes outside its directory");
+  const realRoot = realPath(root);
+  if (!within(realRoot, realPath(p))) throw new HttpError(400, "the path goes outside its directory");
   return p;
+}
+
+function within(root: string, p: string): boolean {
+  return p === root || p.startsWith(root + sep);
+}
+
+/**
+ * The real path of p. For a path that does not exist yet, the real path of its nearest parent that exists, and the rest.
+ * A link that points to no file is an error, because a write follows the link.
+ */
+function realPath(p: string): string {
+  try {
+    lstatSync(p);
+  } catch {
+    const parent = dirname(p);
+    return parent === p ? p : join(realPath(parent), basename(p));
+  }
+  try {
+    return realpathSync(p);
+  } catch {
+    throw new HttpError(400, "the path is a link to a file that does not exist");
+  }
 }
 
 export function person(actor: Actor) {

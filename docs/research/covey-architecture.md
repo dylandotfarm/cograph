@@ -1,6 +1,6 @@
 # Covey architecture, and what cograph can take from it
 
-Source: `/home/dylan/covey` (MIT licence, `LICENSE`). Paths below are relative to that
+Source: a checkout of [covey](https://github.com/dylandotfarm/covey) (MIT licence, `LICENSE`). Paths below are relative to that
 checkout. This report reads `README.md`, `CLAUDE.md`, `docs/DESIGN.md`, `docs/DESKTOP.md`,
 the `packages/` tree, the `desktop/crates/` tree and `plugin/skills/covey/SKILL.md`. Where
 this report gives an opinion and not a fact, it says so.
