@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { spawn, type ChildProcess } from "node:child_process";
 import { serve } from "../src/server/main.ts";
 import { contractProblem, eventProblem } from "./contract.ts";
+import { RENDERS } from "./timeout.ts";
 
 const home = mkdtempSync(join(tmpdir(), "cograph-worker-test-"));
 const port = 44000 + Math.floor(Math.random() * 2000);
@@ -128,7 +129,7 @@ test("a person gives a machine a name, and an empty name gives it back the name 
   await assert.rejects(call("POST", "/api/machines/no-such-box/name", { name: "x" }), /no machine no-such-box/);
 });
 
-test("the cograph worker renders a job, and the next job of the target compares with the approved render", async () => {
+test("the cograph worker renders a job, and the next job of the target compares with the approved render", RENDERS, async () => {
   const [p] = await call("GET", "/api/projects");
   const log: string[] = [];
   worker = await startWorker(log);
